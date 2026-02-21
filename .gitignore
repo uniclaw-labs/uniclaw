@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+
+# Environment / secrets
+.env
+kia_session.json
+secrets/
+
+# ZeroClaw state
+*.db
+*.db-wal
+*.db-shm
+
+# Process PIDs
+.pids/
+
+# Node (legacy)
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Claude Code
+.claude/

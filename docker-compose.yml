@@ -1,0 +1,72 @@
+services:
+  kia-service:
+    build:
+      context: .
+      target: kia-service
+    container_name: kia-ev9-api
+    ports:
+      - "8100:8100"
+    env_file:
+      - .env
+    volumes:
+      - kia-session:/app/data
+      - ./secrets:/app/secrets:ro
+    environment:
+      - TOKEN_PERSIST_PATH=/app/data/kia_session.json
+      - SECRETS_KEY_PATH=/app/secrets/encryption.key
+    restart: unless-stopped
+
+  zeroclaw:
+    build:
+      context: .
+      target: zeroclaw
+    container_name: zeroclaw-ev9
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - KIA_API_TOKEN=${KIA_API_TOKEN}
+      - KIA_SERVICE_URL=http://kia-service:8100
+      - WHATSAPP_PHONE=${WHATSAPP_PHONE}
+      - WHATSAPP_ALLOWED=${WHATSAPP_ALLOWED}
+    volumes:
+      - ./zeroclaw/config.toml.tmpl:/templates/config.toml:ro
+      - ./zeroclaw/SOUL.md.tmpl:/templates/SOUL.md:ro
+      - ./zeroclaw/AGENTS.md:/templates/AGENTS.md:ro
+      - zeroclaw-state:/root/.zeroclaw/state
+    depends_on:
+      kia-service:
+        condition: service_started
+    restart: unless-stopped
+
+  # ── Test runner (on-demand) ──────────────────────────────────────
+  test:
+    build:
+      context: .
+      target: test
+    environment:
+      - KIA_USERNAME=test@example.com
+      - KIA_PASSWORD=testpass
+      - KIA_VEHICLE_ID=TEST123
+      - KIA_API_TOKEN=test-token
+      - TOKEN_PERSIST_PATH=/tmp/test_session.json
+    profiles:
+      - test
+
+  # ── Encrypt password (on-demand) ────────────────────────────────
+  encrypt:
+    build:
+      context: .
+      target: kia-service
+    volumes:
+      - ./.env:/app/.env
+      - ./secrets:/app/secrets
+    command: python -m kia_service.encrypt
+    profiles:
+      - tools
+
+volumes:
+  kia-session:
+  zeroclaw-state:
