@@ -50,12 +50,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /build
 RUN git clone --depth 1 https://github.com/zeroclaw-labs/zeroclaw.git .
 
-# Upstream source patches (required for compilation)
-RUN sed -i '662,769d' src/providers/reliable.rs \
-    && sed -i '42i\        #[cfg(feature = "memory-postgres")]' src/memory/cli.rs \
-    && sed -i '56a\        #[cfg(not(feature = "memory-postgres"))]\n        MemoryBackendKind::Postgres => {\n            bail!("postgres memory backend requires the memory-postgres feature");\n        }' src/memory/cli.rs \
-    && sed -i 's/futures::future::join_all/futures_util::future::join_all/g' \
-       src/agent/agent.rs src/agent/loop_.rs
+# Patch: Filter WhatsApp messages by chat JID (WHATSAPP_ALLOWED_CHAT env var)
+RUN sed -i '271i\                                // Chat JID filter (env: WHATSAPP_ALLOWED_CHAT)\n                                if let Ok(allowed_chat) = std::env::var("WHATSAPP_ALLOWED_CHAT") {\n                                    if !allowed_chat.is_empty() \&\& !chat.contains(\&allowed_chat) {\n                                        tracing::debug!("Skipping message in chat {} (filter: {})", chat, allowed_chat);\n                                        return;\n                                    }\n                                }' src/channels/whatsapp_web.rs
 
 RUN cargo build --release --features whatsapp-web
 

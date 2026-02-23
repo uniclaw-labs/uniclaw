@@ -31,6 +31,7 @@ services:
       - KIA_SERVICE_URL=http://kia-service:8100
       - WHATSAPP_PHONE=${WHATSAPP_PHONE}
       - WHATSAPP_ALLOWED=${WHATSAPP_ALLOWED}
+      - WHATSAPP_ALLOWED_CHAT=${WHATSAPP_ALLOWED_CHAT:-}
     volumes:
       - ./zeroclaw/config.toml.tmpl:/templates/config.toml:ro
       - ./zeroclaw/SOUL.md.tmpl:/templates/SOUL.md:ro

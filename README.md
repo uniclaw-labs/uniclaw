@@ -68,6 +68,7 @@ Copy `.env.example` to `.env` and fill in:
 | `ANTHROPIC_API_KEY` | Your Anthropic API key |
 | `WHATSAPP_PHONE` | Your phone number (digits only, with country code) |
 | `WHATSAPP_ALLOWED` | Same number in E.164 format (e.g. `+11234567890`) |
+| `WHATSAPP_ALLOWED_CHAT` | (Optional) Restrict to a single WhatsApp group JID |
 
 ## Encrypting Secrets
 
@@ -206,6 +207,25 @@ EV9-automation/
     entrypoint.sh         # Renders templates and starts ZeroClaw
 ```
 
+## Restricting to a WhatsApp Group
+
+By default, ZeroClaw processes messages from all chats. To limit it to a single group (recommended for privacy — prevents your other messages from being sent to Anthropic's API):
+
+1. Create a WhatsApp group for EV9 control (you can be the only member)
+2. Send a test message in the group
+3. Find the group JID in the logs:
+   ```bash
+   docker compose logs zeroclaw | grep "WhatsApp Web message"
+   # Look for: WhatsApp Web message from +1234... in 120363012345678901@g.us: ...
+   ```
+4. Set `WHATSAPP_ALLOWED_CHAT` in your `.env`:
+   ```
+   WHATSAPP_ALLOWED_CHAT=120363012345678901@g.us
+   ```
+5. Restart: `docker compose restart zeroclaw`
+
+Messages from all other chats and DMs will be silently ignored.
+
 ## Security
 
 - **No plaintext secrets in code**: Config templates (`*.tmpl`) use environment variables injected at container startup via `envsubst`. No API tokens or passwords are hardcoded in committed files.
@@ -214,6 +234,7 @@ EV9-automation/
 - **Constant-time token comparison**: Bearer token validation uses `hmac.compare_digest` to prevent timing attacks.
 - **Restricted file permissions**: Session data files are written with `0600` permissions.
 - **Sensitive data redacted from logs**: OTP codes, session tokens, and refresh tokens are never logged.
+- **WhatsApp group isolation**: Set `WHATSAPP_ALLOWED_CHAT` to restrict ZeroClaw to a single group — messages from other chats never reach the LLM.
 - **Internal-only networking**: The Kia API service only needs to be reachable by the ZeroClaw container over Docker's internal network.
 
 ## Session Persistence
