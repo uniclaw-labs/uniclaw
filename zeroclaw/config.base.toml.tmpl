@@ -1,5 +1,6 @@
-# ZeroClaw configuration for EV9 WhatsApp assistant
+# ZeroClaw configuration for EV9 vehicle assistant
 # Template — rendered at container startup via entrypoint.sh
+# Channel sections are appended conditionally based on ENABLE_* env vars
 
 # ── LLM Provider ────────────────────────────────────────────────────
 default_provider = "anthropic"
@@ -20,17 +21,10 @@ auto_save = true
 [channels_config]
 cli = false
 
-# ── WhatsApp Web Channel ────────────────────────────────────────────
-[channels_config.whatsapp]
-session_path = "/root/.zeroclaw/state/whatsapp-web/session.db"
-pair_phone = "${WHATSAPP_PHONE}"
-allowed_numbers = ["${WHATSAPP_ALLOWED}"]
-
 # ── Gateway ────────────────────────────────────────────────────────
 [gateway]
-host = "0.0.0.0"
+host = "127.0.0.1"
 port = 3000
-allow_public_bind = false
 
 # ── HTTP Request Tool ──────────────────────────────────────────────
 [http_request]

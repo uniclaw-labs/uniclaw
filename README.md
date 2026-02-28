@@ -1,14 +1,14 @@
 # EV9 Automation
 
-Control your Kia EV9 electric vehicle via WhatsApp. Send natural language messages like "What's my battery level?" or "Lock the car" and get instant responses.
+Control your Kia EV9 electric vehicle via WhatsApp or Telegram. Send natural language messages like "What's my battery level?" or "Lock the car" and get instant responses.
 
 ## Architecture
 
 ```
-WhatsApp (phone)
+WhatsApp / Telegram (phone)
     |
     v
-ZeroClaw (AI agent + WhatsApp Web)
+ZeroClaw (AI agent — channels enabled via .env)
     |
     v
 Kia API Service (FastAPI on port 8100)
@@ -32,7 +32,7 @@ Your EV9
 - Docker and Docker Compose v2
 - A Kia Connect account (USA) with an EV9
 - An Anthropic API key ([console.anthropic.com](https://console.anthropic.com))
-- WhatsApp on your phone
+- WhatsApp and/or Telegram on your phone
 
 ## Quick Start
 
@@ -66,9 +66,13 @@ Copy `.env.example` to `.env` and fill in:
 | `KIA_VEHICLE_ID` | Your vehicle ID (found after first login via `/vehicle/list`) |
 | `KIA_API_TOKEN` | A random bearer token to protect the local API |
 | `ANTHROPIC_API_KEY` | Your Anthropic API key |
+| `ENABLE_WHATSAPP` | Enable WhatsApp channel (`true`/`false`, default: `true`) |
+| `ENABLE_TELEGRAM` | Enable Telegram channel (`true`/`false`, default: `false`) |
 | `WHATSAPP_PHONE` | Your phone number (digits only, with country code) |
 | `WHATSAPP_ALLOWED` | Same number in E.164 format (e.g. `+11234567890`) |
 | `WHATSAPP_ALLOWED_CHAT` | (Optional) Restrict to a single WhatsApp group JID |
+| `TELEGRAM_BOT_TOKEN` | Telegram bot token from @BotFather |
+| `TELEGRAM_ALLOWED_USER` | Your Telegram user ID or @username |
 
 ## Encrypting Secrets
 
@@ -137,7 +141,7 @@ Update `KIA_VEHICLE_ID` in `.env` and restart.
 
 ## What You Can Do
 
-Send these via WhatsApp:
+Send these via WhatsApp or Telegram:
 
 | Message | What happens |
 |---------|-------------|
@@ -200,12 +204,39 @@ EV9-automation/
       crypto.py           # Fernet encryption for secrets
       errors.py           # Exception classes
     tests/                # pytest test suite
-  zeroclaw/               # ZeroClaw AI agent configuration
-    config.toml.tmpl      # Agent config template (rendered at startup)
-    SOUL.md.tmpl          # Agent personality template (rendered at startup)
-    AGENTS.md             # Agent tool reference
-    entrypoint.sh         # Renders templates and starts ZeroClaw
+  zeroclaw/                   # ZeroClaw AI agent configuration
+    config.base.toml.tmpl     # Base config template (provider, agent, security)
+    config.whatsapp.toml.tmpl # WhatsApp channel fragment (appended if enabled)
+    config.telegram.toml.tmpl # Telegram channel fragment (appended if enabled)
+    SOUL.md.tmpl              # Agent personality template (rendered at startup)
+    AGENTS.md                 # Agent tool reference
+    entrypoint.sh             # Assembles config from fragments and starts ZeroClaw
 ```
+
+## Channels
+
+Channels are toggled via `ENABLE_*` variables in `.env`. You can run multiple channels simultaneously.
+
+| Channel | Privacy | Setup |
+|---------|---------|-------|
+| **WhatsApp** (`ENABLE_WHATSAPP=true`) | Personal account — use `WHATSAPP_ALLOWED_CHAT` to restrict to one group | Pair code flow |
+| **Telegram** (`ENABLE_TELEGRAM=true`) | Bot account — only sees messages sent to the bot | Create bot via @BotFather |
+
+### Setting Up Telegram
+
+1. Open Telegram and message **@BotFather**
+2. Send `/newbot`, follow the prompts, and copy the bot token
+3. Message **@userinfobot** to find your numeric user ID
+4. Add to `.env`:
+   ```
+   ENABLE_TELEGRAM=true
+   TELEGRAM_BOT_TOKEN=123456:ABCDEFGHijklmnopqrstuvwxyz
+   TELEGRAM_ALLOWED_USER=your-user-id
+   ```
+5. Restart: `docker compose restart zeroclaw`
+6. Open a chat with your bot on Telegram and send a message
+
+The bot only responds to users listed in `TELEGRAM_ALLOWED_USER`. Unlike WhatsApp Web, a Telegram bot has zero access to your personal messages.
 
 ## Restricting to a WhatsApp Group
 
@@ -227,6 +258,32 @@ By default, ZeroClaw processes messages from all chats. To limit it to a single 
 Messages from all other chats and DMs will be silently ignored.
 
 ## Security
+
+### Channel Privacy
+
+Not all messaging channels are equal when it comes to privacy. Some require access to your personal account and all your messages, while others use a dedicated bot account that only sees messages explicitly sent to it.
+
+**Channels that don't require full chat access (bot-based):**
+
+| Channel | How It Works | Privacy Model | iPhone App |
+|---------|-------------|---------------|------------|
+| **Telegram** | Bot API polling | Bot only sees messages sent directly to it — zero access to personal chats | Yes |
+| **Discord** | Bot via WebSocket | Bot only sees guilds/channels it's invited to | Yes |
+| **Slack** | Bot API polling | Bot only sees channels it's added to | Yes |
+| **Signal** | SSE via signal-cli | Dedicated number; supports `group_id` filter | Yes |
+| **Matrix** | Sync API | Dedicated account; supports `room_id` filter | Yes (Element) |
+| **Mattermost** | Bot API polling | Bot only sees channels via `channel_id` filter | Yes |
+
+**Channels that require personal account access:**
+
+| Channel | How It Works | Privacy Model | iPhone App |
+|---------|-------------|---------------|------------|
+| **WhatsApp Web** | Linked device (multi-device API) | Sees all chats by default — use `WHATSAPP_ALLOWED_CHAT` to restrict to one group | Yes |
+| **iMessage** | Local Messages.db access | Reads entire local message database | No (macOS only) |
+
+For maximum privacy, we recommend **Telegram** — the bot has zero access to your personal messages by design (enforced by the Telegram Bot API), and it requires no workarounds or source patches to filter messages.
+
+### Infrastructure Security
 
 - **No plaintext secrets in code**: Config templates (`*.tmpl`) use environment variables injected at container startup via `envsubst`. No API tokens or passwords are hardcoded in committed files.
 - **Password encryption**: Optional Fernet (AES-128-CBC) encryption for `KIA_PASSWORD` in `.env`. Run `docker compose run --rm --build encrypt` to encrypt.

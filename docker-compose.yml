@@ -29,11 +29,20 @@ services:
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
       - KIA_API_TOKEN=${KIA_API_TOKEN}
       - KIA_SERVICE_URL=http://kia-service:8100
-      - WHATSAPP_PHONE=${WHATSAPP_PHONE}
-      - WHATSAPP_ALLOWED=${WHATSAPP_ALLOWED}
+      # Channel toggles
+      - ENABLE_WHATSAPP=${ENABLE_WHATSAPP:-true}
+      - ENABLE_TELEGRAM=${ENABLE_TELEGRAM:-false}
+      # WhatsApp
+      - WHATSAPP_PHONE=${WHATSAPP_PHONE:-}
+      - WHATSAPP_ALLOWED=${WHATSAPP_ALLOWED:-}
       - WHATSAPP_ALLOWED_CHAT=${WHATSAPP_ALLOWED_CHAT:-}
+      # Telegram
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_ALLOWED_USER=${TELEGRAM_ALLOWED_USER:-}
     volumes:
-      - ./zeroclaw/config.toml.tmpl:/templates/config.toml:ro
+      - ./zeroclaw/config.base.toml.tmpl:/templates/config.base.toml:ro
+      - ./zeroclaw/config.whatsapp.toml.tmpl:/templates/config.whatsapp.toml:ro
+      - ./zeroclaw/config.telegram.toml.tmpl:/templates/config.telegram.toml:ro
       - ./zeroclaw/SOUL.md.tmpl:/templates/SOUL.md:ro
       - ./zeroclaw/AGENTS.md:/templates/AGENTS.md:ro
       - zeroclaw-state:/root/.zeroclaw/state
