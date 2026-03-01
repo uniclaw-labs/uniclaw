@@ -3,3 +3,4 @@ uvicorn[standard]>=0.34.0
 ask-sdk-core>=1.19.0
 ask-sdk-webservice-support>=1.4.0
 aiohttp>=3.9.0
+slowapi>=0.1.9

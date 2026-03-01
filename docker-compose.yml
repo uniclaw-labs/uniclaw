@@ -97,6 +97,7 @@ services:
       - VEHICLE_API_TOKEN=${VEHICLE_API_TOKEN}
       - VEHICLE_SERVICE_URL=http://vehicle-service:8100
       - GOOGLE_PROJECT_ID=${GOOGLE_PROJECT_ID}
+      - GOOGLE_HOME_TOKEN=${GOOGLE_HOME_TOKEN}
     depends_on:
       vehicle-service:
         condition: service_started

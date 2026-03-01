@@ -2,6 +2,7 @@
 
 import asyncio
 import hmac
+import re
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -400,10 +401,15 @@ async def handle_vehicle_error(request: Request, exc: VehicleApiError):
 # ── Helpers ─────────────────────────────────────────────────────────
 
 
+_VALID_VEHICLE_ID = re.compile(r"^[a-zA-Z0-9_\-]+$")
+
+
 async def _get_provider(
     vehicle_id: str, reg: VehicleRegistry,
 ) -> VehicleProvider:
     """Resolve provider for a vehicle and ensure it's authenticated."""
+    if not vehicle_id or not _VALID_VEHICLE_ID.match(vehicle_id):
+        raise HTTPException(status_code=400, detail="Invalid vehicle ID format")
     provider = reg.get_provider_for_vehicle(vehicle_id)
     if not provider.authenticated:
         success = await provider.authenticate()

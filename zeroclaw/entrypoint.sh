@@ -2,8 +2,8 @@
 set -e
 
 # ── Build config.toml from base + enabled channel fragments ─────────
-# Base config (no channel-specific variables to substitute)
-envsubst '' < /templates/config.base.toml > /home/zeroclaw/.zeroclaw/config.toml
+# Base config (substitute VEHICLE_API_TOKEN for http_request default_headers)
+envsubst '$VEHICLE_API_TOKEN' < /templates/config.base.toml > /home/zeroclaw/.zeroclaw/config.toml
 
 # CLI channel (toggle in base config)
 if [ "${ENABLE_CLI:-false}" = "true" ]; then
@@ -47,7 +47,7 @@ if [ "${ENABLE_IRC:-false}" = "true" ]; then
 fi
 
 if [ "${ENABLE_WEBHOOK:-false}" = "true" ]; then
-  envsubst '$WEBHOOK_SECRET $WEBHOOK_PORT' \
+  envsubst '$WEBHOOK_SECRET $WEBHOOK_PORT $WEBHOOK_ALLOWED_IPS' \
     < /templates/config.webhook.toml >> /home/zeroclaw/.zeroclaw/config.toml
 fi
 
@@ -57,7 +57,7 @@ if [ "${ENABLE_EMAIL:-false}" = "true" ]; then
 fi
 
 if [ "${ENABLE_WHATSAPP_BUSINESS:-false}" = "true" ]; then
-  envsubst '$WHATSAPP_BUSINESS_TOKEN $WHATSAPP_BUSINESS_PHONE_ID $WHATSAPP_VERIFY_TOKEN' \
+  envsubst '$WHATSAPP_BUSINESS_TOKEN $WHATSAPP_BUSINESS_PHONE_ID $WHATSAPP_VERIFY_TOKEN $WHATSAPP_BUSINESS_ALLOWED_NUMBERS' \
     < /templates/config.whatsapp_business.toml >> /home/zeroclaw/.zeroclaw/config.toml
 fi
 
@@ -67,8 +67,8 @@ if [ "${ENABLE_LARK:-false}" = "true" ]; then
 fi
 
 # ── Render agent personality and tool reference ──────────────────────
-envsubst '$VEHICLE_API_TOKEN' \
-  < /templates/SOUL.md > /home/zeroclaw/.zeroclaw/workspace/SOUL.md
+# SOUL.md no longer contains secrets — copy as-is (no envsubst needed)
+cp /templates/SOUL.md /home/zeroclaw/.zeroclaw/workspace/SOUL.md
 
 cp /templates/AGENTS.md /home/zeroclaw/.zeroclaw/workspace/AGENTS.md
 

@@ -2,6 +2,7 @@
 
 import logging
 import os
+import re
 
 import aiohttp
 
@@ -14,7 +15,12 @@ VEHICLE_API_TOKEN = os.environ.get("VEHICLE_API_TOKEN", "")
 if not VEHICLE_API_TOKEN:
     logger.warning("VEHICLE_API_TOKEN is not set — Vehicle API requests will be unauthenticated")
 
+# Validate VEHICLE_SERVICE_URL at startup
+if not VEHICLE_SERVICE_URL.startswith(("http://", "https://")):
+    raise RuntimeError(f"VEHICLE_SERVICE_URL must start with http:// or https://")
+
 _TIMEOUT = aiohttp.ClientTimeout(total=30)
+_VALID_ID = re.compile(r"^[a-zA-Z0-9_\-]+$")
 
 
 class VehicleApiClient:
@@ -51,29 +57,43 @@ class VehicleApiClient:
         data = await self._get("/vehicles")
         return data.get("vehicles", [])
 
+    @staticmethod
+    def _validate_id(vehicle_id: str) -> str:
+        """Validate vehicle_id contains only safe characters (alphanumeric, dash, underscore)."""
+        if not vehicle_id or not _VALID_ID.match(vehicle_id):
+            raise ValueError(f"Invalid vehicle ID format")
+        return vehicle_id
+
     async def get_status(self, vehicle_id: str) -> dict:
-        return await self._get(f"/vehicles/{vehicle_id}/status")
+        vid = self._validate_id(vehicle_id)
+        return await self._get(f"/vehicles/{vid}/status")
 
     async def lock(self, vehicle_id: str) -> dict:
-        return await self._post(f"/vehicles/{vehicle_id}/lock")
+        vid = self._validate_id(vehicle_id)
+        return await self._post(f"/vehicles/{vid}/lock")
 
     async def unlock(self, vehicle_id: str) -> dict:
-        return await self._post(f"/vehicles/{vehicle_id}/unlock")
+        vid = self._validate_id(vehicle_id)
+        return await self._post(f"/vehicles/{vid}/unlock")
 
     async def start_climate(self, vehicle_id: str, temp: int = 72, duration: int = 10) -> dict:
+        vid = self._validate_id(vehicle_id)
         return await self._post(
-            f"/vehicles/{vehicle_id}/climate/start",
+            f"/vehicles/{vid}/climate/start",
             {"temp": temp, "defrost": False, "heating": False, "duration": duration},
         )
 
     async def stop_climate(self, vehicle_id: str) -> dict:
-        return await self._post(f"/vehicles/{vehicle_id}/climate/stop")
+        vid = self._validate_id(vehicle_id)
+        return await self._post(f"/vehicles/{vid}/climate/stop")
 
     async def start_charge(self, vehicle_id: str) -> dict:
-        return await self._post(f"/vehicles/{vehicle_id}/charge/start")
+        vid = self._validate_id(vehicle_id)
+        return await self._post(f"/vehicles/{vid}/charge/start")
 
     async def stop_charge(self, vehicle_id: str) -> dict:
-        return await self._post(f"/vehicles/{vehicle_id}/charge/stop")
+        vid = self._validate_id(vehicle_id)
+        return await self._post(f"/vehicles/{vid}/charge/stop")
 
     async def get_location(self, vehicle_id: str) -> dict:
         status = await self.get_status(vehicle_id)
