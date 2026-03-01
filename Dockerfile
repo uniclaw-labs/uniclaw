@@ -66,10 +66,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY --from=zeroclaw-builder /build/target/release/zeroclaw /usr/local/bin/zeroclaw
 
-RUN mkdir -p /root/.zeroclaw/state /root/.zeroclaw/workspace
+RUN groupadd -r zeroclaw && useradd -r -g zeroclaw -d /home/zeroclaw -m zeroclaw
+
+RUN mkdir -p /home/zeroclaw/.zeroclaw/state /home/zeroclaw/.zeroclaw/workspace \
+    && chown -R zeroclaw:zeroclaw /home/zeroclaw
 
 COPY zeroclaw/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
+
+USER zeroclaw
 
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["daemon"]

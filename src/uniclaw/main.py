@@ -5,6 +5,9 @@ import hmac
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 
 from .config import Settings
 from .errors import (
@@ -26,7 +29,16 @@ logger = get_logger(__name__)
 settings = Settings()
 registry: VehicleRegistry | None = None
 
-app = FastAPI(title="Vehicle API Service", version="0.2.0")
+limiter = Limiter(key_func=get_remote_address)
+app = FastAPI(
+    title="Vehicle API Service",
+    version="0.2.0",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
+)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 
 # ── Startup / Shutdown ──────────────────────────────────────────────
@@ -184,7 +196,10 @@ async def health():
 
 
 @app.get("/vehicles")
-async def vehicles_list(reg: VehicleRegistry = Depends(verify_token)):
+@limiter.limit("30/minute")
+async def vehicles_list(
+    request: Request, reg: VehicleRegistry = Depends(verify_token)
+):
     return {
         "vehicles": [
             {
@@ -200,16 +215,18 @@ async def vehicles_list(reg: VehicleRegistry = Depends(verify_token)):
 
 
 @app.get("/vehicles/{vehicle_id}/status")
+@limiter.limit("30/minute")
 async def vehicle_status(
-    vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
 ):
     provider = await _get_provider(vehicle_id, reg)
     return await provider.get_vehicle_status(vehicle_id)
 
 
 @app.post("/vehicles/{vehicle_id}/refresh")
+@limiter.limit("10/minute")
 async def vehicle_refresh(
-    vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
 ):
     provider = await _get_provider(vehicle_id, reg)
     await provider.refresh_vehicle_data(vehicle_id)
@@ -220,8 +237,9 @@ async def vehicle_refresh(
 
 
 @app.post("/vehicles/{vehicle_id}/lock")
+@limiter.limit("10/minute")
 async def vehicle_lock(
-    vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
 ):
     provider = await _get_provider(vehicle_id, reg)
     await provider.lock(vehicle_id)
@@ -229,8 +247,9 @@ async def vehicle_lock(
 
 
 @app.post("/vehicles/{vehicle_id}/unlock")
+@limiter.limit("10/minute")
 async def vehicle_unlock(
-    vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
 ):
     provider = await _get_provider(vehicle_id, reg)
     await provider.unlock(vehicle_id)
@@ -238,7 +257,9 @@ async def vehicle_unlock(
 
 
 @app.post("/vehicles/{vehicle_id}/climate/start")
+@limiter.limit("10/minute")
 async def vehicle_climate_start(
+    request: Request,
     vehicle_id: str,
     body: ClimateStartRequest,
     reg: VehicleRegistry = Depends(verify_token),
@@ -260,8 +281,9 @@ async def vehicle_climate_start(
 
 
 @app.post("/vehicles/{vehicle_id}/climate/stop")
+@limiter.limit("10/minute")
 async def vehicle_climate_stop(
-    vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
 ):
     provider = await _get_provider(vehicle_id, reg)
     await provider.stop_climate(vehicle_id)
@@ -269,8 +291,9 @@ async def vehicle_climate_stop(
 
 
 @app.post("/vehicles/{vehicle_id}/charge/start")
+@limiter.limit("10/minute")
 async def vehicle_charge_start(
-    vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
 ):
     provider = await _get_provider(vehicle_id, reg)
     await provider.start_charge(vehicle_id)
@@ -278,8 +301,9 @@ async def vehicle_charge_start(
 
 
 @app.post("/vehicles/{vehicle_id}/charge/stop")
+@limiter.limit("10/minute")
 async def vehicle_charge_stop(
-    vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
 ):
     provider = await _get_provider(vehicle_id, reg)
     await provider.stop_charge(vehicle_id)
@@ -287,7 +311,9 @@ async def vehicle_charge_stop(
 
 
 @app.post("/vehicles/{vehicle_id}/charge/limits")
+@limiter.limit("10/minute")
 async def vehicle_charge_limits(
+    request: Request,
     vehicle_id: str,
     body: ChargeLimitsRequest,
     reg: VehicleRegistry = Depends(verify_token),
@@ -303,8 +329,9 @@ async def vehicle_charge_limits(
 
 
 @app.get("/vehicles/{vehicle_id}/action/status")
+@limiter.limit("30/minute")
 async def vehicle_action_status(
-    vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
 ):
     provider = await _get_provider(vehicle_id, reg)
     finished = await provider.check_action_status(vehicle_id)
@@ -315,21 +342,26 @@ async def vehicle_action_status(
 
 
 @app.get("/providers")
-async def providers_list(reg: VehicleRegistry = Depends(verify_token)):
+@limiter.limit("30/minute")
+async def providers_list(
+    request: Request, reg: VehicleRegistry = Depends(verify_token)
+):
     return {"providers": reg.list_providers()}
 
 
 @app.get("/providers/{provider_id}/auth/status")
+@limiter.limit("30/minute")
 async def provider_auth_status(
-    provider_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, provider_id: str, reg: VehicleRegistry = Depends(verify_token)
 ):
     provider = reg.get_provider(provider_id)
     return provider.get_auth_status()
 
 
 @app.post("/providers/{provider_id}/auth/login")
+@limiter.limit("5/minute")
 async def provider_auth_login(
-    provider_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, provider_id: str, reg: VehicleRegistry = Depends(verify_token)
 ):
     provider = reg.get_provider(provider_id)
     success = await provider.authenticate()
@@ -352,7 +384,9 @@ async def provider_auth_login(
 
 
 @app.post("/providers/{provider_id}/auth/otp")
+@limiter.limit("5/minute")
 async def provider_auth_otp(
+    request: Request,
     provider_id: str,
     body: OtpSubmit,
     reg: VehicleRegistry = Depends(verify_token),

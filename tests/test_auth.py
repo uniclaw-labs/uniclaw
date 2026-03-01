@@ -75,6 +75,16 @@ async def test_submit_otp(auth_mgr):
     assert auth_mgr._otp_event.is_set()
 
 
+async def test_submit_otp_brute_force(auth_mgr):
+    """OTP should be rejected after max attempts."""
+    auth_mgr._otp_pending = True
+    auth_mgr._otp_attempts = 0
+    for i in range(5):
+        auth_mgr.submit_otp(f"00000{i}")
+    with pytest.raises(AuthError, match="Too many OTP attempts"):
+        auth_mgr.submit_otp("000006")
+
+
 async def test_invalidate(auth_mgr, mock_kia_client):
     """Invalidate should clear authentication state."""
     auth_mgr._authenticated = True

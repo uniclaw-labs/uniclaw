@@ -9,6 +9,8 @@ _SECRET_PATTERNS = [
     re.compile(r"gAAAAAB[A-Za-z0-9_=-]{50,}"),              # Fernet tokens
     re.compile(r"(?i)(rmtoken\s*[:=]\s*)[A-Za-z0-9_-]{8,}"),
     re.compile(r"(?i)(sid\s*[:=]\s*)[A-Za-z0-9_-]{8,}"),
+    re.compile(r"(?i)otp[\s_-]*(?:code)?[\s:=]+\d{4,8}"),   # OTP codes
+    re.compile(r'(?i)"?password"?\s*[:=]\s*"?[^\s",}{]{3,}"?'),  # Password values
 ]
 
 _REDACTED = "***REDACTED***"

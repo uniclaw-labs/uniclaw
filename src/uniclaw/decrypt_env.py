@@ -76,8 +76,12 @@ def generate_runtime_env():
     runtime_path.write_text("\n".join(output_lines) + "\n")
     try:
         os.chmod(runtime_path, 0o600)
-    except OSError:
-        pass
+    except OSError as e:
+        print(
+            f"WARNING: Could not restrict permissions on {runtime_path}: {e}\n"
+            f"  The file contains decrypted secrets and may be readable by other users.\n"
+            f"  This is expected on some Docker volume mounts."
+        )
 
     print(f"Generated {runtime_path} ({decrypted_count} value(s) decrypted)")
 

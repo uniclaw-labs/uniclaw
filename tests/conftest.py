@@ -88,6 +88,16 @@ def mock_registry(mock_kia_provider):
     return reg
 
 
+@pytest.fixture(autouse=True)
+def _disable_rate_limit():
+    """Disable rate limiting during tests."""
+    import uniclaw.main as main_mod
+
+    main_mod.limiter.enabled = False
+    yield
+    main_mod.limiter.enabled = True
+
+
 @pytest.fixture
 async def app_client(mock_registry):
     """An async HTTP test client with a mocked registry."""

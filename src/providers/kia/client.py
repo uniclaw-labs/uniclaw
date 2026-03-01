@@ -557,8 +557,12 @@ class KiaClient:
         p.write_text(json.dumps(data))
         try:
             os.chmod(p, 0o600)
-        except OSError:
-            pass
+        except OSError as e:
+            logger.warning(
+                "Could not set file permissions on %s: %s "
+                "(session file may be readable by other users)",
+                path, e,
+            )
         logger.info("Session saved to %s", path)
 
     @classmethod

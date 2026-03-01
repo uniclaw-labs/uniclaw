@@ -42,6 +42,10 @@ class AuthManager:
         self._login_lock = asyncio.Lock()
         self._login_error: str | None = None
 
+        # OTP brute-force protection
+        self._otp_attempts: int = 0
+        self._max_otp_attempts: int = 5
+
     @property
     def otp_pending(self) -> bool:
         return self._otp_pending
@@ -129,6 +133,7 @@ class AuthManager:
         self._otp_pending = True
         self._otp_destination = self.default_notify
         self._otp_event.clear()
+        self._otp_attempts = 0
 
         logger.info("Waiting for OTP code (5 minute timeout)...")
         try:
@@ -167,6 +172,17 @@ class AuthManager:
 
     def submit_otp(self, code: str):
         """Called when the user provides their OTP code."""
+        self._otp_attempts += 1
+        if self._otp_attempts > self._max_otp_attempts:
+            logger.warning(
+                "OTP attempt limit exceeded (%d/%d)",
+                self._otp_attempts,
+                self._max_otp_attempts,
+            )
+            raise AuthError(
+                f"Too many OTP attempts ({self._max_otp_attempts} max). "
+                "Request a new OTP by re-triggering login."
+            )
         self._otp_code = code
         self._otp_event.set()
 

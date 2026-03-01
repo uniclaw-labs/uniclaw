@@ -150,3 +150,13 @@ async def test_action_status(app_client, mock_kia_client):
     resp = await app_client.get("/vehicles/TEST123/action/status", headers=AUTH_HEADER)
     assert resp.status_code == 200
     assert resp.json()["finished"] is True
+
+
+# ── Security tests ───────────────────────────────────────────────
+
+
+async def test_docs_disabled(app_client):
+    """API docs should not be exposed."""
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        resp = await app_client.get(path)
+        assert resp.status_code == 404, f"{path} should return 404"

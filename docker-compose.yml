@@ -14,8 +14,6 @@ services:
       context: .
       target: vehicle-service
     container_name: vehicle-api
-    ports:
-      - "8100:8100"
     env_file:
       - .env
     volumes:
@@ -35,7 +33,7 @@ services:
       target: zeroclaw
     container_name: zeroclaw-uniclaw
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     env_file:
       - path: ./secrets/runtime.env
         required: false
@@ -47,7 +45,7 @@ services:
       - ./zeroclaw/config.telegram.toml.tmpl:/templates/config.telegram.toml:ro
       - ./zeroclaw/SOUL.md.tmpl:/templates/SOUL.md:ro
       - ./zeroclaw/AGENTS.md:/templates/AGENTS.md:ro
-      - zeroclaw-state:/root/.zeroclaw/state
+      - zeroclaw-state:/home/zeroclaw/.zeroclaw/state
     depends_on:
       encrypt-decrypt:
         condition: service_completed_successfully
