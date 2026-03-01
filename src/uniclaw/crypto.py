@@ -1,11 +1,12 @@
 """Encrypt/decrypt secrets using Fernet (AES-128-CBC with HMAC)."""
 
-import logging
 from pathlib import Path
 
 from cryptography.fernet import Fernet
 
-logger = logging.getLogger(__name__)
+from .logging import get_logger
+
+logger = get_logger(__name__)
 
 
 def generate_key(path: str | Path) -> bytes:

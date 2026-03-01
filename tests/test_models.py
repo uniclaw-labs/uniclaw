@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from vehicle_service.models import ChargeLimitsRequest, ClimateStartRequest, OtpSubmit
+from uniclaw.models import ChargeLimitsRequest, ClimateStartRequest, OtpSubmit
 
 
 class TestOtpSubmit:

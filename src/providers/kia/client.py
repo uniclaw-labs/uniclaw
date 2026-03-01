@@ -6,7 +6,6 @@ Kia Connect cloud API to control Kia vehicles registered in the United States.
 """
 
 import json
-import logging
 import ssl
 import uuid
 from datetime import datetime, timezone
@@ -18,14 +17,15 @@ from typing import Any
 import aiohttp
 import certifi
 
-from .errors import (
+from uniclaw.errors import (
     ActionAlreadyInProgressError,
     AuthError,
     VehicleApiError,
     RateError,
 )
+from uniclaw.logging import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 API_URL_BASE = "https://api.owners.kia.com/apigw/v1/"
 API_URL_HOST = "api.owners.kia.com"

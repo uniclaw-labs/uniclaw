@@ -1,4 +1,14 @@
 services:
+  # ── Encrypt + decrypt secrets (runs before other services) ─────
+  encrypt-decrypt:
+    build:
+      context: .
+      target: vehicle-service
+    volumes:
+      - ./.env:/app/.env
+      - ./secrets:/app/secrets
+    command: python -m uniclaw.encrypt
+
   vehicle-service:
     build:
       context: .
@@ -14,6 +24,9 @@ services:
     environment:
       - TOKEN_PERSIST_PATH=/app/data/vehicle_session.json
       - SECRETS_KEY_PATH=/app/secrets/encryption.key
+    depends_on:
+      encrypt-decrypt:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   zeroclaw:
@@ -24,21 +37,10 @@ services:
     ports:
       - "3000:3000"
     env_file:
-      - .env
+      - path: ./secrets/runtime.env
+        required: false
     environment:
-      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
-      - VEHICLE_API_TOKEN=${VEHICLE_API_TOKEN:-${KIA_API_TOKEN}}
       - VEHICLE_SERVICE_URL=http://vehicle-service:8100
-      # Channel toggles
-      - ENABLE_WHATSAPP=${ENABLE_WHATSAPP:-true}
-      - ENABLE_TELEGRAM=${ENABLE_TELEGRAM:-false}
-      # WhatsApp
-      - WHATSAPP_PHONE=${WHATSAPP_PHONE:-}
-      - WHATSAPP_ALLOWED=${WHATSAPP_ALLOWED:-}
-      - WHATSAPP_ALLOWED_CHAT=${WHATSAPP_ALLOWED_CHAT:-}
-      # Telegram
-      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
-      - TELEGRAM_ALLOWED_USER=${TELEGRAM_ALLOWED_USER:-}
     volumes:
       - ./zeroclaw/config.base.toml.tmpl:/templates/config.base.toml:ro
       - ./zeroclaw/config.whatsapp.toml.tmpl:/templates/config.whatsapp.toml:ro
@@ -47,6 +49,8 @@ services:
       - ./zeroclaw/AGENTS.md:/templates/AGENTS.md:ro
       - zeroclaw-state:/root/.zeroclaw/state
     depends_on:
+      encrypt-decrypt:
+        condition: service_completed_successfully
       vehicle-service:
         condition: service_started
     restart: unless-stopped
@@ -64,18 +68,6 @@ services:
       - TOKEN_PERSIST_PATH=/tmp/test_session.json
     profiles:
       - test
-
-  # ── Encrypt password (on-demand) ────────────────────────────────
-  encrypt:
-    build:
-      context: .
-      target: vehicle-service
-    volumes:
-      - ./.env:/app/.env
-      - ./secrets:/app/secrets
-    command: python -m vehicle_service.encrypt
-    profiles:
-      - tools
 
 volumes:
   vehicle-session:

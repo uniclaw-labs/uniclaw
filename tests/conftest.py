@@ -1,4 +1,4 @@
-"""Shared fixtures for vehicle-service tests."""
+"""Shared fixtures for uniclaw tests."""
 
 import asyncio
 import os
@@ -14,6 +14,7 @@ os.environ.setdefault("KIA_VEHICLE_ID", "TEST123")
 os.environ.setdefault("VEHICLE_API_TOKEN", "test-token")
 os.environ.setdefault("KIA_OTP_NOTIFY_TYPE", "EMAIL")
 os.environ.setdefault("TOKEN_PERSIST_PATH", "/tmp/test_vehicle_session.json")
+os.environ.setdefault("DEMO_ENABLED", "false")
 
 
 @pytest.fixture
@@ -49,11 +50,12 @@ def mock_kia_client():
 
 
 @pytest.fixture
-async def app_client(mock_kia_client):
-    """An async HTTP test client with a mocked auth manager."""
-    from vehicle_service.auth import AuthManager
-    from vehicle_service.main import app
+def mock_kia_provider(mock_kia_client):
+    """A KiaProvider with a mocked KiaClient underneath."""
+    from providers.kia.auth import AuthManager
+    from providers import KiaProvider
 
+    provider = KiaProvider.__new__(KiaProvider)
     mgr = AuthManager(
         username="test@example.com",
         password="testpass",
@@ -62,11 +64,38 @@ async def app_client(mock_kia_client):
     )
     mgr.client = mock_kia_client
     mgr._authenticated = True
+    provider._auth = mgr
+    provider._vehicle_id_filter = "TEST123"
+    return provider
 
-    # Patch the global auth_manager
-    import vehicle_service.main as main_mod
 
-    main_mod.auth_manager = mgr
+@pytest.fixture
+def mock_registry(mock_kia_provider):
+    """A VehicleRegistry pre-loaded with a mock Kia provider and vehicle."""
+    from uniclaw.provider import VehicleInfo
+    from uniclaw.registry import VehicleRegistry
+
+    reg = VehicleRegistry()
+    reg.register_provider("kia", mock_kia_provider)
+    reg._vehicles["TEST123"] = "kia"
+    reg._vehicle_info["TEST123"] = VehicleInfo(
+        id="TEST123",
+        name="Test EV9",
+        model="EV9",
+        year="2024",
+        provider_type="kia",
+    )
+    return reg
+
+
+@pytest.fixture
+async def app_client(mock_registry):
+    """An async HTTP test client with a mocked registry."""
+    from uniclaw.main import app
+
+    import uniclaw.main as main_mod
+
+    main_mod.registry = mock_registry
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:

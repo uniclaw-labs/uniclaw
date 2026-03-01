@@ -11,10 +11,11 @@ RUN groupadd -r vehicle && useradd -r -g vehicle -d /app vehicle
 
 WORKDIR /app
 
-COPY vehicle-service/requirements.txt ./
+COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY vehicle-service/vehicle_service/ vehicle_service/
+COPY src/uniclaw/ uniclaw/
+COPY src/providers/ providers/
 
 RUN mkdir -p /app/data && chown -R vehicle:vehicle /app
 
@@ -25,7 +26,7 @@ EXPOSE 8100
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8100/health')"
 
-CMD ["uvicorn", "vehicle_service.main:app", "--host", "0.0.0.0", "--port", "8100", "--log-level", "info"]
+CMD ["uvicorn", "uniclaw.main:app", "--host", "0.0.0.0", "--port", "8100", "--log-level", "info"]
 
 # ── Test runner (extends vehicle-service) ──────────────────────────────
 
@@ -33,8 +34,8 @@ FROM vehicle-service AS test
 
 USER root
 RUN pip install --no-cache-dir pytest httpx pytest-asyncio
-COPY vehicle-service/pyproject.toml ./
-COPY --chown=vehicle:vehicle vehicle-service/tests/ tests/
+COPY pyproject.toml ./
+COPY --chown=vehicle:vehicle tests/ tests/
 USER vehicle
 
 CMD ["pytest", "-v", "tests/"]

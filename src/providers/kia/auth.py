@@ -8,13 +8,13 @@ Handles the vehicle provider OTP flow asynchronously so that:
 """
 
 import asyncio
-import logging
+from uniclaw.logging import get_logger
 from pathlib import Path
 
-from .errors import AuthError, OtpTimeout
-from .kia_provider import KiaClient
+from uniclaw.errors import AuthError, OtpTimeout
+from .client import KiaClient
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 class AuthManager:
@@ -22,7 +22,7 @@ class AuthManager:
         self,
         username: str,
         password: str,
-        vehicle_id: str,
+        vehicle_id: str = "",
         token_path: str = "./vehicle_session.json",
         default_notify: str = "EMAIL",
     ):

@@ -1,0 +1,132 @@
+"""Vehicle provider abstraction layer.
+
+Defines the interface that all vehicle providers must implement,
+plus shared data types.
+"""
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+
+
+@dataclass
+class VehicleInfo:
+    """Normalized vehicle information across all providers."""
+
+    id: str
+    name: str
+    model: str
+    year: str
+    provider_type: str
+
+
+class VehicleProvider(ABC):
+    """Abstract base class for vehicle API providers.
+
+    Each provider (Kia, Demo, etc.) implements this interface to
+    expose a unified set of auth + vehicle operations.
+    """
+
+    # ── Properties ─────────────────────────────────────────────────
+
+    @property
+    @abstractmethod
+    def provider_type(self) -> str:
+        """Short identifier: 'kia', 'demo', etc."""
+
+    @property
+    @abstractmethod
+    def authenticated(self) -> bool: ...
+
+    @property
+    @abstractmethod
+    def otp_pending(self) -> bool: ...
+
+    @property
+    @abstractmethod
+    def otp_destination(self) -> str | None: ...
+
+    @property
+    @abstractmethod
+    def login_error(self) -> str | None: ...
+
+    # ── Auth ───────────────────────────────────────────────────────
+
+    @abstractmethod
+    async def authenticate(self) -> bool:
+        """Start authentication. Returns True if ready, False if OTP pending."""
+
+    @abstractmethod
+    def submit_otp(self, code: str) -> None:
+        """Submit an OTP code to complete authentication."""
+
+    @abstractmethod
+    async def refresh_session(self) -> bool:
+        """Refresh the session. Returns True if successful."""
+
+    @abstractmethod
+    def invalidate(self) -> None:
+        """Force re-authentication on next request."""
+
+    @abstractmethod
+    def get_auth_status(self) -> dict: ...
+
+    # ── Vehicle Discovery ──────────────────────────────────────────
+
+    @abstractmethod
+    async def get_vehicles(self) -> list[VehicleInfo]: ...
+
+    # ── Vehicle Commands ───────────────────────────────────────────
+
+    @abstractmethod
+    async def get_vehicle_status(self, vehicle_id: str) -> dict: ...
+
+    @abstractmethod
+    async def refresh_vehicle_data(self, vehicle_id: str) -> None: ...
+
+    @abstractmethod
+    async def lock(self, vehicle_id: str) -> None: ...
+
+    @abstractmethod
+    async def unlock(self, vehicle_id: str) -> None: ...
+
+    @abstractmethod
+    async def start_climate(
+        self,
+        vehicle_id: str,
+        temp: int = 72,
+        defrost: bool = False,
+        heating: bool = False,
+        duration: int | None = None,
+        steering_wheel_heat: int = 0,
+        driver_seat: int = 0,
+        passenger_seat: int = 0,
+        left_rear_seat: int = 0,
+        right_rear_seat: int = 0,
+    ) -> None: ...
+
+    @abstractmethod
+    async def stop_climate(self, vehicle_id: str) -> None: ...
+
+    @abstractmethod
+    async def start_charge(self, vehicle_id: str) -> None: ...
+
+    @abstractmethod
+    async def stop_charge(self, vehicle_id: str) -> None: ...
+
+    @abstractmethod
+    async def set_charge_limits(
+        self, vehicle_id: str, ac: int, dc: int
+    ) -> None: ...
+
+    @abstractmethod
+    async def check_action_status(self, vehicle_id: str) -> bool: ...
+
+    # ── Lifecycle ──────────────────────────────────────────────────
+
+    @abstractmethod
+    async def start_keepalive(self) -> None:
+        """Start background session refresh loop (if applicable)."""
+
+    @abstractmethod
+    async def close(self) -> None:
+        """Clean up resources."""

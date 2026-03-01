@@ -2,7 +2,7 @@
 
 Control your vehicle via WhatsApp or Telegram. Send natural language messages like "What's my battery level?" or "Lock the car" and get instant responses.
 
-**Currently supported:** Kia Connect USA (EV9, EV6, and other Kia/Hyundai EVs). The framework is designed to support additional vehicle providers.
+**Currently supported:** Kia Connect USA (EV9, EV6, and other Kia/Hyundai EVs) + a demo provider for testing. The multi-provider framework supports multiple vehicles across different providers.
 
 ## Architecture
 
@@ -15,13 +15,13 @@ Control your vehicle via WhatsApp or Telegram. Send natural language messages li
 | **Messaging Channels** | WhatsApp Web, Telegram Bot | Configurable via `ENABLE_*` env vars |
 | **AI Agent** | ZeroClaw + Claude Sonnet 4.6 | Natural language understanding, tool use, memory |
 | **Vehicle API** | FastAPI (Python) | REST API with auth, rate limiting, encrypted secrets |
-| **Vehicle Provider** | Kia Connect USA | Adapter for Kia/Hyundai cloud API (extensible to other makes) |
+| **Vehicle Providers** | Kia Connect USA, Demo | Provider registry with pluggable adapters (extensible to other makes) |
 | **Security** | Fernet AES-128-CBC | Auto-encrypted credentials, non-root containers, HMAC tokens |
 
 ## Prerequisites
 
 - Docker and Docker Compose v2
-- A vehicle provider account (currently: Kia Connect USA)
+- A vehicle provider account (currently: Kia Connect USA) — or use the demo provider for testing
 - An Anthropic API key ([console.anthropic.com](https://console.anthropic.com))
 - WhatsApp and/or Telegram on your phone
 
@@ -48,8 +48,7 @@ cd uniclaw
 # Or configure manually:
 cp .env.example .env        # Edit .env with your credentials
 mkdir -p secrets
-docker compose run --rm --build encrypt   # Encrypt your password
-docker compose up -d                      # Build & start
+docker compose up -d                      # Build & start (encrypts automatically)
 docker compose logs -f zeroclaw           # Watch the logs
 ```
 
@@ -57,14 +56,15 @@ docker compose logs -f zeroclaw           # Watch the logs
 
 Copy `.env.example` to `.env` and fill in:
 
-### Vehicle Provider (Kia Connect)
+### Vehicle Provider (Kia Connect — optional)
 
 | Variable | Description |
 |----------|-------------|
-| `KIA_USERNAME` | Your Kia Connect email |
+| `KIA_USERNAME` | Your Kia Connect email (leave blank for demo-only mode) |
 | `KIA_PASSWORD` | Your Kia Connect password (or use `KIA_PASSWORD_ENCRYPTED`) |
-| `KIA_VEHICLE_ID` | Your vehicle ID (found after first login via `/vehicle/list`) |
+| `KIA_VEHICLE_ID` | Your vehicle ID (found after first login via `GET /vehicles`) |
 | `KIA_OTP_NOTIFY_TYPE` | OTP delivery method: `EMAIL` or `SMS` |
+| `DEMO_ENABLED` | Enable demo provider with fake vehicles (`true`/`false`, default: `false`) |
 
 ### Framework
 
@@ -82,19 +82,18 @@ Copy `.env.example` to `.env` and fill in:
 
 ## Encrypting Secrets
 
-The setup script (`./setup.sh`) automatically encrypts your Kia password during initial configuration. If you set up manually:
+Encryption runs automatically on every `docker compose up`. The `encrypt-decrypt` service:
+1. Generates an encryption key in `secrets/encryption.key` (if not already present)
+2. Detects and encrypts any sensitive env vars (passwords, tokens, usernames, emails, phone numbers, etc.) — replacing each with its `*_ENCRYPTED` variant in `.env`
+3. Generates `secrets/runtime.env` with decrypted values for container use
+
+To encrypt manually (without starting other services):
 
 ```bash
-# Encrypt the password in your .env file
-docker compose run --rm --build encrypt
+docker compose run --rm --build encrypt-decrypt
 ```
 
-This will:
-1. Generate an encryption key in `secrets/encryption.key` (if not already present)
-2. Replace `KIA_PASSWORD=...` with `KIA_PASSWORD_ENCRYPTED=...` in your `.env`
-3. The service decrypts it automatically at startup using the key
-
-**Important:** Keep `secrets/encryption.key` safe. If you lose it, set a new `KIA_PASSWORD` and re-encrypt.
+**Important:** Keep `secrets/encryption.key` safe. If you lose it, set new plaintext values in `.env` and re-encrypt.
 
 ## First-Time Setup
 
@@ -121,13 +120,13 @@ The vehicle service will attempt to log in on startup. Kia Connect requires a on
 Check if OTP is pending:
 
 ```bash
-curl -s localhost:8100/auth/status -H "Authorization: Bearer YOUR_TOKEN"
+curl -s localhost:8100/providers/kia/auth/status -H "Authorization: Bearer YOUR_TOKEN"
 ```
 
 Submit the OTP code from your email:
 
 ```bash
-curl -s -X POST localhost:8100/auth/otp \
+curl -s -X POST localhost:8100/providers/kia/auth/otp \
   -H "Authorization: Bearer YOUR_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"code": "123456"}'
@@ -137,10 +136,10 @@ After authentication, the session is persisted and automatically refreshed every
 
 ### 3. Find Your Vehicle ID
 
-If you don't know your vehicle ID:
+List all vehicles across all providers:
 
 ```bash
-curl -s localhost:8100/vehicle/list -H "Authorization: Bearer YOUR_TOKEN"
+curl -s localhost:8100/vehicles -H "Authorization: Bearer YOUR_TOKEN"
 ```
 
 Update `KIA_VEHICLE_ID` in `.env` and restart.
@@ -164,23 +163,31 @@ Send these via WhatsApp or Telegram:
 
 All endpoints require `Authorization: Bearer YOUR_TOKEN` header.
 
+### Vehicle Routes
+
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/health` | Health check (no auth) |
-| GET | `/auth/status` | Authentication status |
-| POST | `/auth/login` | Trigger login (may require OTP) |
-| POST | `/auth/otp` | Submit OTP code |
-| GET | `/vehicle/status` | Battery, doors, climate, location |
-| GET | `/vehicle/list` | List vehicles on account |
-| POST | `/vehicle/lock` | Lock doors |
-| POST | `/vehicle/unlock` | Unlock doors |
-| POST | `/vehicle/climate/start` | Start climate control |
-| POST | `/vehicle/climate/stop` | Stop climate control |
-| POST | `/vehicle/charge/start` | Start charging |
-| POST | `/vehicle/charge/stop` | Stop charging |
-| POST | `/vehicle/charge/limits` | Set charge limits |
-| POST | `/vehicle/refresh` | Force data sync (use sparingly) |
-| GET | `/vehicle/action/status` | Check if last command finished |
+| GET | `/vehicles` | List all vehicles across all providers |
+| GET | `/vehicles/{vehicle_id}/status` | Battery, doors, climate, location |
+| POST | `/vehicles/{vehicle_id}/lock` | Lock doors |
+| POST | `/vehicles/{vehicle_id}/unlock` | Unlock doors |
+| POST | `/vehicles/{vehicle_id}/climate/start` | Start climate control |
+| POST | `/vehicles/{vehicle_id}/climate/stop` | Stop climate control |
+| POST | `/vehicles/{vehicle_id}/charge/start` | Start charging |
+| POST | `/vehicles/{vehicle_id}/charge/stop` | Stop charging |
+| POST | `/vehicles/{vehicle_id}/charge/limits` | Set charge limits |
+| POST | `/vehicles/{vehicle_id}/refresh` | Force data sync (use sparingly) |
+| GET | `/vehicles/{vehicle_id}/action/status` | Check if last command finished |
+
+### Provider Routes
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/providers` | List all providers and auth status |
+| GET | `/providers/{provider_id}/auth/status` | Auth status for a provider |
+| POST | `/providers/{provider_id}/auth/login` | Trigger login (may require OTP) |
+| POST | `/providers/{provider_id}/auth/otp` | Submit OTP code |
 
 Interactive API docs available at: `http://localhost:8100/docs`
 
@@ -194,34 +201,44 @@ See the [Development Guide](docs/development.md) for local setup, running tests,
 docker compose run --rm test
 ```
 
-Runs 37 tests covering models, auth logic, and all API endpoints.
+Runs 68 tests covering models, auth logic, providers, registry, and all API endpoints.
 
 ## Project Structure
 
 ```
 uniclaw/
-  setup.sh                # Interactive setup: credentials, encryption, build, start
-  Dockerfile              # Multi-stage: vehicle-service, zeroclaw, test targets
-  docker-compose.yml      # Orchestrates services + test/encrypt commands
-  .env.example            # Template for environment variables
-  secrets/                # Encryption keys (gitignored)
-  vehicle-service/        # FastAPI vehicle API wrapper
-    vehicle_service/
-      main.py             # API endpoints
-      kia_provider.py     # Kia Connect USA API client (provider)
-      auth.py             # Auth manager with OTP flow + session refresh
-      models.py           # Request/response models
-      config.py           # Settings from environment
-      crypto.py           # Fernet encryption for secrets
-      errors.py           # Exception classes
-    tests/                # pytest test suite
-  zeroclaw/                   # ZeroClaw AI agent configuration
-    config.base.toml.tmpl     # Base config template (provider, agent, security)
-    config.whatsapp.toml.tmpl # WhatsApp channel fragment (appended if enabled)
-    config.telegram.toml.tmpl # Telegram channel fragment (appended if enabled)
-    SOUL.md.tmpl              # Agent personality template (rendered at startup)
-    AGENTS.md                 # Agent tool reference
-    entrypoint.sh             # Assembles config from fragments and starts ZeroClaw
+  src/
+    uniclaw/                    # Core package (FastAPI vehicle API)
+      main.py                     # API routes and startup lifecycle
+      provider.py                 # VehicleProvider ABC + VehicleInfo dataclass
+      registry.py                 # VehicleRegistry: maps vehicle IDs to providers
+      config.py                   # Settings from environment (pydantic-settings)
+      models.py                   # Pydantic request/response models
+      errors.py                   # Exception classes
+      crypto.py                   # Fernet encryption helpers
+      logging/                    # Structured logging (JSON + console formatters)
+    providers/                    # Vehicle provider implementations (peer package)
+      kia/                        # Kia Connect USA provider
+        adapter.py                # KiaProvider: wraps KiaClient into VehicleProvider
+        client.py                 # Low-level Kia Connect API client
+        auth.py                   # Auth manager with OTP flow + session refresh
+      demo/                       # Demo provider for testing
+        provider.py               # DemoProvider: fake vehicles, no auth needed
+  tests/                          # pytest suite (68 tests)
+  extensions/                     # Platform extensions (Alexa, Google Home)
+  zeroclaw/                       # ZeroClaw AI agent configuration
+    config.base.toml.tmpl         # Base config template (provider, agent, security)
+    config.whatsapp.toml.tmpl     # WhatsApp channel fragment (appended if enabled)
+    config.telegram.toml.tmpl     # Telegram channel fragment (appended if enabled)
+    SOUL.md.tmpl                  # Agent personality template (rendered at startup)
+    AGENTS.md                     # Agent tool reference
+    entrypoint.sh                 # Assembles config from fragments and starts ZeroClaw
+  docs/
+  Dockerfile                      # Multi-stage: vehicle-service, zeroclaw, test targets
+  docker-compose.yml              # Orchestrates services + test/encrypt commands
+  pyproject.toml                  # Project metadata and dependencies
+  requirements.txt                # Pinned production dependencies
+  setup.sh                        # Interactive setup script
 ```
 
 ## Channels
@@ -297,7 +314,7 @@ For maximum privacy, we recommend **Telegram** — the bot has zero access to yo
 ### Infrastructure Security
 
 - **No plaintext secrets in code**: Config templates (`*.tmpl`) use environment variables injected at container startup via `envsubst`. No API tokens or passwords are hardcoded in committed files.
-- **Password encryption**: Fernet (AES-128-CBC) encryption for `KIA_PASSWORD` — enabled by default via `setup.sh`. Manual: `docker compose run --rm --build encrypt`.
+- **Automatic secret encryption**: Fernet (AES-128-CBC) encryption for all sensitive values (passwords, tokens, usernames, emails, phone numbers, vehicle IDs, etc.) — runs automatically on every `docker compose up`.
 - **Non-root containers**: The vehicle service runs as a dedicated `vehicle` user.
 - **Constant-time token comparison**: Bearer token validation uses `hmac.compare_digest` to prevent timing attacks.
 - **Restricted file permissions**: Session data files are written with `0600` permissions.
@@ -319,7 +336,7 @@ The vehicle session is automatically maintained:
 
 **WhatsApp pair code expired**: Restart ZeroClaw to get a fresh code: `docker compose restart zeroclaw`
 
-**Vehicle API rate limited**: Vehicle APIs have rate limits. Avoid calling `/vehicle/refresh` frequently. The cached status endpoint is preferred.
+**Vehicle API rate limited**: Vehicle APIs have rate limits. Avoid calling `/vehicles/{id}/refresh` frequently. The cached status endpoint is preferred.
 
 **OTP keeps being required**: Ensure the Docker volume `vehicle-session` persists across restarts. Don't use `docker compose down -v` which deletes volumes.
 

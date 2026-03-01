@@ -12,23 +12,31 @@ This guide covers setting up a local development environment, running tests, and
 
 ```
 uniclaw/
-  vehicle-service/          # FastAPI vehicle API (Python)
-    vehicle_service/        # Application package
+  src/
+    uniclaw/              # Core package
       main.py               # API routes and startup lifecycle
-      kia_provider.py       # Kia Connect USA client (provider adapter)
-      auth.py               # Auth manager: OTP flow, session refresh, persistence
-      models.py             # Pydantic request/response models
+      provider.py           # VehicleProvider ABC + VehicleInfo dataclass
+      registry.py           # VehicleRegistry: maps vehicle IDs to providers
       config.py             # Settings via pydantic-settings (env + .env)
-      crypto.py             # Fernet encryption helpers
+      models.py             # Pydantic request/response models
       errors.py             # Exception classes (AuthError, RateError, etc.)
-      encrypt.py            # CLI tool to encrypt KIA_PASSWORD in .env
-    tests/                  # pytest suite
-      conftest.py           # Shared fixtures (mock KiaClient, async test client)
-      test_api.py           # API endpoint tests
-      test_auth.py          # Auth manager tests
-      test_models.py        # Model validation tests
-    pyproject.toml          # Project metadata, dependencies, pytest config
-    requirements.txt        # Pinned production dependencies
+      crypto.py             # Fernet encryption helpers
+      encrypt.py            # CLI tool to encrypt secrets in .env
+      logging/              # Structured logging (JSON + console formatters)
+    providers/              # Vehicle provider implementations (peer package)
+      kia/                  # Kia Connect USA provider
+        adapter.py          # KiaProvider: wraps KiaClient into VehicleProvider
+        client.py           # Low-level Kia Connect API client
+        auth.py             # Auth manager: OTP flow, session refresh, persistence
+      demo/                 # Demo provider for testing
+        provider.py         # DemoProvider: fake vehicles, no auth needed
+  tests/                    # pytest suite (68 tests)
+    conftest.py             # Shared fixtures (mock providers, registry, test client)
+    test_api.py             # API endpoint tests
+    test_auth.py            # Auth manager tests
+    test_models.py          # Model validation tests
+    test_provider.py        # Provider, adapter, and registry tests
+  extensions/               # Platform extensions (Alexa, Google Home)
   zeroclaw/                 # ZeroClaw AI agent configuration
     config.base.toml.tmpl   # Base config template (provider, agent, security)
     config.whatsapp.toml.tmpl   # WhatsApp channel fragment
@@ -38,6 +46,8 @@ uniclaw/
     entrypoint.sh           # Assembles config fragments and starts ZeroClaw
   Dockerfile                # Multi-stage: vehicle-service, zeroclaw, test
   docker-compose.yml        # Service orchestration
+  pyproject.toml            # Project metadata, dependencies, pytest config
+  requirements.txt          # Pinned production dependencies
   setup.sh                  # Interactive setup script
   docs/                     # Documentation
 ```
@@ -56,7 +66,7 @@ cp .env.example .env
 ### 2. Set up a Python virtual environment
 
 ```bash
-cd vehicle-service
+# From the repo root
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -66,14 +76,13 @@ pip install -e ".[dev]"   # Installs pytest, httpx, pytest-asyncio
 ### 3. Run the vehicle service locally
 
 ```bash
-# From the vehicle-service/ directory with the venv activated
-# Ensure .env is in the project root or set env vars directly
+# From the repo root with the venv activated
 KIA_USERNAME=test@example.com \
 KIA_PASSWORD=testpass \
 KIA_VEHICLE_ID=TEST123 \
 VEHICLE_API_TOKEN=dev-token \
 TOKEN_PERSIST_PATH=/tmp/dev_session.json \
-  uvicorn vehicle_service.main:app --host 127.0.0.1 --port 8100 --reload
+  uvicorn uniclaw.main:app --host 127.0.0.1 --port 8100 --reload
 ```
 
 The `--reload` flag enables auto-reload on code changes. Interactive API docs are available at `http://localhost:8100/docs`.
@@ -86,34 +95,36 @@ The `--reload` flag enables auto-reload on code changes. Interactive API docs ar
 docker compose run --rm test
 ```
 
-This builds the `test` target from the Dockerfile and runs the full pytest suite (37 tests covering models, auth logic, and all API endpoints).
+This builds the `test` target from the Dockerfile and runs the full pytest suite (68 tests covering models, auth logic, providers, registry, and all API endpoints).
 
 ### Locally with pytest
 
 ```bash
-cd vehicle-service
 source .venv/bin/activate
 pytest -v
 ```
 
-The test suite uses fully mocked `KiaClient` instances — no real API calls are made. See `tests/conftest.py` for the shared fixtures:
+The test suite uses fully mocked providers — no real API calls are made. See `tests/conftest.py` for the shared fixtures:
 
-- **`mock_kia_client`** — a `MagicMock` with `AsyncMock` methods for every Kia API call
-- **`app_client`** — an `httpx.AsyncClient` wired to the FastAPI app with a pre-authenticated `AuthManager`
+- **`mock_kia_client`** — a `MagicMock` with `AsyncMock` methods for every Kia API call (used by `test_auth.py`)
+- **`mock_kia_provider`** — a `KiaProvider` instance wrapping the mock client (used by `test_provider.py`)
+- **`mock_registry`** — a `VehicleRegistry` pre-loaded with a mock Kia provider and vehicle
+- **`app_client`** — an `httpx.AsyncClient` wired to the FastAPI app with a pre-loaded `VehicleRegistry`
 
 All tests use the `AUTH_HEADER` constant (`Bearer test-token`) defined in `conftest.py`.
 
 ### pytest configuration
 
-Located in `vehicle-service/pyproject.toml`:
+Located in `pyproject.toml` (repo root):
 
 ```toml
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+pythonpath = ["src"]
 ```
 
-`asyncio_mode = "auto"` means async test functions are automatically detected — no `@pytest.mark.asyncio` decorators needed.
+`asyncio_mode = "auto"` means async test functions are automatically detected — no `@pytest.mark.asyncio` decorators needed. `pythonpath = ["src"]` ensures both `import uniclaw` and `import providers` resolve correctly from the repo root.
 
 ## Docker Build Targets
 
@@ -135,24 +146,43 @@ docker compose build test              # Test image (used by: docker compose run
 
 > **Note:** The first ZeroClaw build compiles from Rust source and can take ~20 minutes on ARM/Apple Silicon. Subsequent builds use Docker layer caching.
 
+## Structured Logging
+
+The `uniclaw.logging` module provides structured logging with two output formats:
+
+- **Console** (default): Human-readable colored output for local development
+- **JSON**: Structured JSON lines for production/Docker log aggregation
+
+Configure via environment variables:
+- `LOG_LEVEL`: DEBUG, INFO, WARNING, ERROR (default: INFO)
+- `LOG_FORMAT`: console or json (default: console)
+
+In your modules, use:
+```python
+from uniclaw.logging import get_logger
+logger = get_logger(__name__)
+```
+
+A `RedactSecretsFilter` automatically scrubs Anthropic keys, Fernet tokens, and session tokens from log output.
+
 ## Adding a New Vehicle Provider
 
-The vehicle service is designed around a provider pattern. Currently only `kia_provider.py` (Kia Connect USA) is implemented.
+The vehicle service uses a provider abstraction defined in `src/uniclaw/provider.py`. Each provider lives in its own subpackage under `src/providers/` — a peer package alongside `uniclaw/`. Two providers are included: `providers/kia/` (Kia Connect USA) and `providers/demo/` (fake vehicles for testing).
 
 To add a new provider:
 
-1. Create a new file in `vehicle_service/` (e.g., `tesla_provider.py`)
-2. Implement the same async methods used by `AuthManager`:
-   - `get_vehicles()` — list vehicles on the account
-   - `get_cached_vehicle_status(vehicle_id)` — return cached status
-   - `request_vehicle_data_sync(vehicle_id)` — force a fresh data pull
-   - `lock(vehicle_id)`, `unlock(vehicle_id)` — door controls
-   - `start_climate(...)`, `stop_climate(vehicle_id)` — climate controls
-   - `start_charge(vehicle_id)`, `stop_charge(vehicle_id)` — charge controls
-   - `set_charge_limits(vehicle_id, ac_limit, dc_limit)` — charge limit config
-   - `check_last_action_finished(vehicle_id)` — poll action status
-3. Update `auth.py` to accept a provider selection
+1. Create a new subpackage in `src/providers/` (e.g., `providers/tesla/`)
+2. Subclass `VehicleProvider` from `provider.py` and implement all abstract methods:
+   - **Auth:** `authenticate()`, `submit_otp()`, `refresh_session()`, `invalidate()`, `get_auth_status()`
+   - **Discovery:** `get_vehicles()` → returns `list[VehicleInfo]`
+   - **Status:** `get_vehicle_status(vehicle_id)` → returns normalized status dict
+   - **Commands:** `lock()`, `unlock()`, `start_climate()`, `stop_climate()`, `start_charge()`, `stop_charge()`, `set_charge_limits()`, `refresh_vehicle_data()`
+   - **Lifecycle:** `start_keepalive()`, `close()`, `check_action_status()`
+3. Register the provider in `src/uniclaw/main.py` startup (similar to how `KiaProvider` and `DemoProvider` are registered)
 4. Add corresponding env vars to `.env.example` and `config.py`
+5. Add tests in `tests/test_provider.py`
+
+See `providers/kia/` for a real-world example and `providers/demo/` for a minimal implementation.
 
 ## Adding a New Messaging Channel
 
@@ -166,6 +196,12 @@ To add a new channel:
 4. Add the volume mount in `docker-compose.yml` under the `zeroclaw` service
 5. Update `SOUL.md.tmpl` if the agent needs channel-specific behavior
 
+## Adding an Extension
+
+Extensions are standalone services that call the Vehicle API. Unlike ZeroClaw channels (Rust, configured via TOML), extensions run as separate Python services.
+
+See `extensions/README.md` for guidance. Example extensions (planned): Alexa, Google Home.
+
 ## Environment Variables
 
 All configuration flows through environment variables, loaded by `pydantic-settings` (with `.env` fallback). See `.env.example` for the full list.
@@ -174,13 +210,16 @@ Key settings for development:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `KIA_USERNAME` | — | Required. Kia Connect email |
-| `KIA_PASSWORD` | — | Required (or use `KIA_PASSWORD_ENCRYPTED`) |
+| `KIA_USERNAME` | `""` | Kia Connect email (leave blank for demo-only mode) |
+| `KIA_PASSWORD` | — | Kia Connect password (or use `KIA_PASSWORD_ENCRYPTED`) |
+| `DEMO_ENABLED` | `false` | Enable demo provider with fake vehicles |
 | `VEHICLE_API_TOKEN` | — | Required. Bearer token for API auth |
 | `TOKEN_PERSIST_PATH` | `./vehicle_session.json` | Where to save the session |
 | `VEHICLE_SERVICE_HOST` | `127.0.0.1` | Bind host for local dev |
 | `VEHICLE_SERVICE_PORT` | `8100` | Bind port |
 | `SECRETS_KEY_PATH` | `/app/secrets/encryption.key` | Fernet key file path |
+| `LOG_LEVEL` | `INFO` | Logging level (DEBUG, INFO, WARNING, ERROR) |
+| `LOG_FORMAT` | `console` | Log output format (`console` or `json`) |
 
 The `Settings` class in `config.py` supports alias resolution — `VEHICLE_API_TOKEN` is preferred but `KIA_API_TOKEN` still works for backwards compatibility.
 
@@ -193,7 +232,7 @@ The `Settings` class in `config.py` supports alias resolution — `VEHICLE_API_T
 
 ## Troubleshooting Development Issues
 
-**`ModuleNotFoundError: No module named 'vehicle_service'`** — Make sure you installed with `pip install -e ".[dev]"` from the `vehicle-service/` directory, or run from the `vehicle-service/` directory.
+**`ModuleNotFoundError: No module named 'uniclaw'`** — Make sure you installed with `pip install -e ".[dev]"` from the repo root, or check that `pythonpath = ["src"]` is in your `pyproject.toml`.
 
 **Tests fail with missing env vars** — The test `conftest.py` sets defaults via `os.environ.setdefault(...)`. If you've exported conflicting values in your shell, they'll take precedence.
 

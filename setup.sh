@@ -69,6 +69,23 @@ banner() {
   printf "\n"
 }
 
+# ── Provider: Kia Connect USA ──────────────────────────────────────
+
+configure_kia() {
+  printf "\n  ${DIM}── Kia Connect USA credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+  ask "OTP delivery (EMAIL or SMS)" "EMAIL"; PROVIDER_OTP="$REPLY"
+}
+
+write_kia_env() {
+  printf '# ── Vehicle Provider: Kia Connect USA ─────────────────────────────\n'
+  printf 'KIA_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'KIA_PASSWORD=%s\n' "$PROVIDER_PASS"
+  printf 'KIA_VEHICLE_ID=\n'
+  printf 'KIA_OTP_NOTIFY_TYPE=%s\n' "$PROVIDER_OTP"
+}
+
 # ── Main ────────────────────────────────────────────────────────────
 
 main() {
@@ -137,11 +154,19 @@ main() {
   fi
 
   if [[ -z "$SKIP_CONFIG" ]]; then
-    # Kia Connect
-    printf "\n  ${DIM}── Kia Connect credentials ──${NC}\n"
-    ask "Email"; KIA_EMAIL="$REPLY"
-    ask_secret "Password"; KIA_PASS="$REPLY"
-    ask "OTP delivery (EMAIL or SMS)" "EMAIL"; KIA_OTP="$REPLY"
+    # Vehicle provider selection
+    printf "\n  ${DIM}── Vehicle provider ──${NC}\n"
+    printf "    1) Kia Connect USA (Kia/Hyundai EVs)\n"
+    printf "    2) Demo mode (fake vehicles for testing)\n"
+    printf "    ${DIM}   More providers coming soon${NC}\n"
+    ask "Choice" "1"; PROVIDER="$REPLY"
+
+    DEMO_ENABLED=false
+    case "$PROVIDER" in
+      1) configure_kia ;;
+      2) DEMO_ENABLED=true ;;
+      *) configure_kia ;;  # Default to Kia for now
+    esac
 
     # AI
     printf "\n  ${DIM}── AI service ──${NC}\n"
@@ -186,11 +211,12 @@ main() {
 
     # Write .env (using printf to safely handle special characters)
     {
-      printf '# ── Vehicle Provider: Kia Connect ──────────────────────────────────\n'
-      printf 'KIA_USERNAME=%s\n' "$KIA_EMAIL"
-      printf 'KIA_PASSWORD=%s\n' "$KIA_PASS"
-      printf 'KIA_VEHICLE_ID=\n'
-      printf 'KIA_OTP_NOTIFY_TYPE=%s\n' "$KIA_OTP"
+      # Provider-specific section
+      case "$PROVIDER" in
+        2) ;;  # Demo mode — no provider credentials needed
+        *) write_kia_env ;;
+      esac
+
       printf '\n'
       printf '# ── Vehicle Service ────────────────────────────────────────────────\n'
       printf 'VEHICLE_API_TOKEN=%s\n' "$API_TOKEN"
@@ -209,6 +235,9 @@ main() {
       printf 'WHATSAPP_ALLOWED_CHAT=\n'
       printf 'TELEGRAM_BOT_TOKEN=%s\n' "$TG_TOKEN"
       printf 'TELEGRAM_ALLOWED_USER=%s\n' "$TG_USER"
+      printf '\n'
+      printf '# ── Demo Provider (for testing) ────────────────────────────────────\n'
+      printf 'DEMO_ENABLED=%s\n' "$DEMO_ENABLED"
     } > .env
 
     success "Created .env"
@@ -224,9 +253,9 @@ main() {
     info "Skipping (using existing configuration)"
   else
     info "Building encryption tool..."
-    docker compose build --quiet encrypt 2>/dev/null
-    docker compose run --rm encrypt
-    success "Password encrypted and key saved to secrets/"
+    docker compose build --quiet encrypt-decrypt 2>/dev/null
+    docker compose run --rm encrypt-decrypt
+    success "Secrets encrypted and runtime.env generated in secrets/"
   fi
 
   # ── Step 4: Build containers ──────────────────────────────────
@@ -244,9 +273,19 @@ main() {
   # ── Step 6: Vehicle authentication (OTP) ─────────────────────
   step 6 "Authenticating with vehicle provider"
 
-  # Read the API token from .env (handles both fresh and existing configs)
+  # Skip OTP if demo-only mode
+  if [[ "${DEMO_ENABLED:-false}" == "true" ]] && [[ -z "${PROVIDER_EMAIL:-}" ]]; then
+    success "Demo mode — no vehicle authentication needed"
+    API_TOKEN=""  # Skip the OTP block
+  fi
+
+  # Read the API token (handles both fresh and existing/encrypted configs)
   if [[ -z "${API_TOKEN:-}" ]]; then
-    API_TOKEN=$(grep -E '^VEHICLE_API_TOKEN=' .env | head -1 | cut -d= -f2-)
+    # Try runtime.env first (has decrypted values), then fall back to .env
+    API_TOKEN=$(grep -E '^VEHICLE_API_TOKEN=' secrets/runtime.env 2>/dev/null | head -1 | cut -d= -f2-)
+    if [[ -z "$API_TOKEN" ]]; then
+      API_TOKEN=$(grep -E '^VEHICLE_API_TOKEN=' .env | head -1 | cut -d= -f2-)
+    fi
   fi
 
   if [[ -z "$API_TOKEN" ]]; then
@@ -273,7 +312,7 @@ main() {
       info "Checking authentication status..."
       OTP_DONE=""
       for i in $(seq 1 15); do
-        STATUS_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/auth/status" 2>/dev/null || echo "{}")
+        STATUS_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/providers/kia/auth/status" 2>/dev/null || echo "{}")
         IS_AUTH=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('authenticated', False))" 2>/dev/null || echo "False")
         IS_OTP=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('otp_pending', False))" 2>/dev/null || echo "False")
         OTP_DEST=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('otp_destination', '') or '')" 2>/dev/null || echo "")
@@ -307,7 +346,7 @@ main() {
             fi
 
             # Submit the OTP code
-            OTP_RESPONSE=$(curl -sf -X POST "$API_BASE/auth/otp" \
+            OTP_RESPONSE=$(curl -sf -X POST "$API_BASE/providers/kia/auth/otp" \
               -H "$AUTH_HEADER" \
               -H "Content-Type: application/json" \
               -d "{\"code\": \"$OTP_CODE\"}" 2>/dev/null || echo "{}")
@@ -316,7 +355,7 @@ main() {
             sleep 3
 
             # Check if authentication succeeded
-            STATUS_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/auth/status" 2>/dev/null || echo "{}")
+            STATUS_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/providers/kia/auth/status" 2>/dev/null || echo "{}")
             IS_AUTH=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('authenticated', False))" 2>/dev/null || echo "False")
 
             if [[ "$IS_AUTH" == "True" ]]; then
@@ -333,11 +372,11 @@ main() {
 
           if [[ -z "$OTP_DONE" ]]; then
             warn "OTP verification did not complete — you can retry manually:"
-            printf "     ${DIM}curl -s -X POST localhost:8100/auth/otp -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\" -H \"Content-Type: application/json\" -d '{\"code\": \"YOUR_CODE\"}'${NC}\n"
+            printf "     ${DIM}curl -s -X POST localhost:8100/providers/kia/auth/otp -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\" -H \"Content-Type: application/json\" -d '{\"code\": \"YOUR_CODE\"}'${NC}\n"
           fi
         else
           warn "Could not determine auth status — the service may still be initializing"
-          info "Check status manually: curl -s localhost:8100/auth/status -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\""
+          info "Check status manually: curl -s localhost:8100/providers/kia/auth/status -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\""
         fi
       fi
     fi
@@ -346,7 +385,7 @@ main() {
     CURRENT_VID=$(grep -E '^KIA_VEHICLE_ID=' .env | head -1 | cut -d= -f2-)
     if [[ -n "$OTP_DONE" ]] && [[ -z "$CURRENT_VID" ]]; then
       info "Discovering vehicles on your account..."
-      VEHICLES_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/vehicle/list" 2>/dev/null || echo "{}")
+      VEHICLES_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/vehicles" 2>/dev/null || echo "{}")
       VEHICLE_COUNT=$(echo "$VEHICLES_JSON" | python3 -c "import sys,json; print(len(json.load(sys.stdin).get('vehicles', [])))" 2>/dev/null || echo "0")
 
       if [[ "$VEHICLE_COUNT" == "0" ]]; then
@@ -415,7 +454,7 @@ for i, v in enumerate(vehicles, 1):
   FINAL_VID=$(grep -E '^KIA_VEHICLE_ID=' .env 2>/dev/null | head -1 | cut -d= -f2-)
   if [[ -z "$FINAL_VID" ]]; then
     printf "  4. Set your vehicle ID:\n"
-    printf "     ${DIM}curl -s localhost:8100/vehicle/list -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\"${NC}\n"
+    printf "     ${DIM}curl -s localhost:8100/vehicles -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\"${NC}\n"
     printf "     Then add KIA_VEHICLE_ID=<id> to .env and run: docker compose up -d vehicle-service\n"
   fi
   printf "\n"
