@@ -27,24 +27,30 @@ Control your vehicle via WhatsApp or Telegram. Send natural language messages li
 
 ## Quick Start
 
+### One-line install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/uniclaw-labs/uniclaw/main/setup.sh | bash
+```
+
+The setup script will prompt for your credentials, auto-encrypt your password, generate a secure API token, build the containers, and start everything.
+
+### Manual setup
+
 ```bash
 # 1. Clone the repo
 git clone https://github.com/uniclaw-labs/uniclaw.git
 cd uniclaw
 
-# 2. Create your .env file
-cp .env.example .env
-# Edit .env with your credentials (see Configuration below)
+# 2. Run the interactive setup
+./setup.sh
 
-# 3. Create the secrets directory and encrypt your password
+# Or configure manually:
+cp .env.example .env        # Edit .env with your credentials
 mkdir -p secrets
-docker compose run --rm --build encrypt
-
-# 4. Build and start (first build takes ~20 min for ZeroClaw Rust compilation)
-docker compose up -d
-
-# 5. Watch the logs for the WhatsApp pairing code
-docker compose logs -f zeroclaw
+docker compose run --rm --build encrypt   # Encrypt your password
+docker compose up -d                      # Build & start
+docker compose logs -f zeroclaw           # Watch the logs
 ```
 
 ## Configuration
@@ -75,6 +81,8 @@ Copy `.env.example` to `.env` and fill in:
 | `TELEGRAM_ALLOWED_USER` | Your Telegram user ID or @username |
 
 ## Encrypting Secrets
+
+The setup script (`./setup.sh`) automatically encrypts your Kia password during initial configuration. If you set up manually:
 
 ```bash
 # Encrypt the password in your .env file
@@ -188,6 +196,7 @@ Runs 37 tests covering models, auth logic, and all API endpoints.
 
 ```
 uniclaw/
+  setup.sh                # Interactive setup: credentials, encryption, build, start
   Dockerfile              # Multi-stage: vehicle-service, zeroclaw, test targets
   docker-compose.yml      # Orchestrates services + test/encrypt commands
   .env.example            # Template for environment variables
@@ -284,7 +293,7 @@ For maximum privacy, we recommend **Telegram** — the bot has zero access to yo
 ### Infrastructure Security
 
 - **No plaintext secrets in code**: Config templates (`*.tmpl`) use environment variables injected at container startup via `envsubst`. No API tokens or passwords are hardcoded in committed files.
-- **Password encryption**: Fernet (AES-128-CBC) encryption for `KIA_PASSWORD`. Run `docker compose run --rm --build encrypt` to encrypt.
+- **Password encryption**: Fernet (AES-128-CBC) encryption for `KIA_PASSWORD` — enabled by default via `setup.sh`. Manual: `docker compose run --rm --build encrypt`.
 - **Non-root containers**: The vehicle service runs as a dedicated `vehicle` user.
 - **Constant-time token comparison**: Bearer token validation uses `hmac.compare_digest` to prevent timing attacks.
 - **Restricted file permissions**: Session data files are written with `0600` permissions.
