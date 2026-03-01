@@ -1,0 +1,11 @@
+
+# ── Email Channel ──────────────────────────────────────────────────
+[channels_config.email]
+imap_host = "${EMAIL_IMAP_HOST}"
+imap_port = 993
+smtp_host = "${EMAIL_SMTP_HOST}"
+smtp_port = 587
+username = "${EMAIL_USERNAME}"
+password = "${EMAIL_PASSWORD}"
+allowed_senders = ["${EMAIL_ALLOWED_SENDERS}"]
+poll_interval_secs = 30
