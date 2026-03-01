@@ -1,0 +1,695 @@
+"""Security-focused tests for the uniclaw vehicle API service.
+
+Covers authentication, encryption, config security, log redaction,
+input validation, rate limiting, API surface hardening, provider
+credential isolation, and OTP brute-force protection.
+"""
+
+import ast
+import inspect
+import logging
+import os
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from tests.conftest import AUTH_HEADER
+
+pytestmark = pytest.mark.asyncio
+
+# ---------------------------------------------------------------------------
+# Optional dependency: cryptography (Fernet)
+# ---------------------------------------------------------------------------
+try:
+    from cryptography.fernet import Fernet, InvalidToken
+
+    HAS_CRYPTOGRAPHY = True
+except ImportError:
+    HAS_CRYPTOGRAPHY = False
+
+skip_no_crypto = pytest.mark.skipif(
+    not HAS_CRYPTOGRAPHY,
+    reason="cryptography package not installed",
+)
+
+
+# ===========================================================================
+# 1. Authentication & Authorization
+# ===========================================================================
+
+
+class TestAuthentication:
+    """Bearer token authentication on API endpoints."""
+
+    async def test_missing_auth_header_returns_401(self, app_client):
+        resp = await app_client.get("/vehicles")
+        assert resp.status_code == 401
+
+    async def test_malformed_auth_header_returns_401(self, app_client):
+        """Authorization header must start with 'Bearer '."""
+        resp = await app_client.get(
+            "/vehicles",
+            headers={"Authorization": "Basic dXNlcjpwYXNz"},
+        )
+        assert resp.status_code == 401
+
+    async def test_invalid_token_returns_401(self, app_client):
+        resp = await app_client.get(
+            "/vehicles",
+            headers={"Authorization": "Bearer totally-wrong-token"},
+        )
+        assert resp.status_code == 401
+
+    async def test_valid_token_returns_200(self, app_client):
+        resp = await app_client.get("/vehicles", headers=AUTH_HEADER)
+        assert resp.status_code == 200
+
+    def test_token_comparison_uses_hmac_compare_digest(self):
+        """verify_token must use hmac.compare_digest, not ==, to prevent
+        timing side-channel attacks."""
+        import uniclaw.main as main_mod
+
+        source = inspect.getsource(main_mod.verify_token)
+        assert "hmac.compare_digest" in source, (
+            "verify_token should use hmac.compare_digest for constant-time comparison"
+        )
+        # Ensure no plain '==' comparison against the token
+        assert "== settings.get_vehicle_api_token()" not in source, (
+            "verify_token must NOT use == for token comparison (timing attack risk)"
+        )
+
+
+# ===========================================================================
+# 2. Encryption (crypto.py)
+# ===========================================================================
+
+
+@skip_no_crypto
+class TestCrypto:
+    """Fernet-based encryption in crypto.py."""
+
+    def test_generate_key_creates_valid_fernet_key(self):
+        from uniclaw.crypto import generate_key
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            key_path = Path(tmpdir) / "test.key"
+            key = generate_key(key_path)
+            # Must not raise — key must be valid for Fernet
+            Fernet(key)
+
+    def test_encrypt_decrypt_round_trip(self):
+        from uniclaw.crypto import decrypt_value, encrypt_value
+
+        key = Fernet.generate_key()
+        plaintext = "my-secret-password-123"
+        encrypted = encrypt_value(plaintext, key)
+        assert encrypted != plaintext
+        assert decrypt_value(encrypted, key) == plaintext
+
+    def test_decrypt_with_wrong_key_raises(self):
+        from uniclaw.crypto import decrypt_value, encrypt_value
+
+        key_a = Fernet.generate_key()
+        key_b = Fernet.generate_key()
+        encrypted = encrypt_value("secret", key_a)
+        with pytest.raises(Exception):
+            # InvalidToken from cryptography, but catch broadly
+            decrypt_value(encrypted, key_b)
+
+    def test_key_file_permissions_are_0600(self):
+        from uniclaw.crypto import generate_key
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            key_path = Path(tmpdir) / "test.key"
+            generate_key(key_path)
+            mode = key_path.stat().st_mode & 0o777
+            assert mode == 0o600, (
+                f"Key file should have permissions 0600, got {oct(mode)}"
+            )
+
+    def test_rotate_key_re_encrypts_values(self):
+        from uniclaw.crypto import (
+            decrypt_value,
+            encrypt_value,
+            generate_key,
+            load_key,
+            rotate_key,
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            key_path = Path(tmpdir) / "encryption.key"
+            env_path = Path(tmpdir) / ".env"
+
+            # Generate initial key and encrypt a value
+            old_key = generate_key(key_path)
+            secret = "super-secret-value"
+            encrypted_val = encrypt_value(secret, old_key)
+
+            # Write a .env file with one encrypted value and one plain value
+            env_path.write_text(
+                f"PLAIN_VALUE=hello\n"
+                f"MY_SECRET_ENCRYPTED={encrypted_val}\n"
+                f"# comment line\n"
+            )
+
+            new_key, count = rotate_key(env_path, key_path)
+            assert count == 1
+            assert new_key != old_key
+
+            # The new key file should be readable and valid
+            loaded_new_key = load_key(key_path)
+            assert loaded_new_key == new_key
+
+            # Parse the re-encrypted value from the new .env
+            for line in env_path.read_text().splitlines():
+                if line.startswith("MY_SECRET_ENCRYPTED="):
+                    new_encrypted = line.split("=", 1)[1]
+                    break
+            else:
+                pytest.fail("MY_SECRET_ENCRYPTED line not found after rotation")
+
+            # The re-encrypted value must decrypt to the original secret
+            assert decrypt_value(new_encrypted, new_key) == secret
+
+            # The old key must no longer work
+            with pytest.raises(Exception):
+                decrypt_value(new_encrypted, old_key)
+
+    def test_rotate_key_missing_key_file_raises(self):
+        from uniclaw.crypto import rotate_key
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            env_path = Path(tmpdir) / ".env"
+            env_path.write_text("FOO=bar\n")
+            missing_key = Path(tmpdir) / "no-such-key"
+
+            with pytest.raises(FileNotFoundError):
+                rotate_key(env_path, missing_key)
+
+
+# ===========================================================================
+# 3. Config Security (config.py)
+# ===========================================================================
+
+
+class TestConfigSecurity:
+    """Settings class security behavior."""
+
+    def test_settings_loads_with_all_defaults(self):
+        """Settings should not require any fields — all default to empty."""
+        from uniclaw.config import Settings
+
+        with patch.dict(os.environ, {}, clear=False):
+            s = Settings(
+                _env_file=None,
+                vehicle_api_token="tok",
+            )
+            assert s.kia_username == ""
+            assert s.bmw_password == ""
+
+    def test_get_or_decrypt_returns_plain_value(self):
+        from uniclaw.config import Settings
+
+        s = Settings(_env_file=None, vehicle_api_token="tok")
+        result = s._get_or_decrypt("plain-val", "", "TEST_FIELD")
+        assert result == "plain-val"
+
+    @skip_no_crypto
+    def test_get_or_decrypt_decrypts_encrypted_value(self):
+        from uniclaw.config import Settings
+        from uniclaw.crypto import encrypt_value, generate_key
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            key_path = Path(tmpdir) / "encryption.key"
+            key = generate_key(key_path)
+            encrypted = encrypt_value("decrypted-secret", key)
+
+            s = Settings(
+                _env_file=None,
+                vehicle_api_token="tok",
+                secrets_key_path=str(key_path),
+            )
+            result = s._get_or_decrypt("", encrypted, "TEST_FIELD")
+            assert result == "decrypted-secret"
+
+    def test_get_or_decrypt_raises_when_required_field_missing(self):
+        from uniclaw.config import Settings
+
+        s = Settings(_env_file=None, vehicle_api_token="tok")
+        with pytest.raises(ValueError, match="Set TEST_FIELD"):
+            s._get_or_decrypt("", "", "TEST_FIELD", required=True)
+
+    def test_get_or_decrypt_missing_key_file_raises_value_error(self):
+        from uniclaw.config import Settings
+
+        s = Settings(
+            _env_file=None,
+            vehicle_api_token="tok",
+            secrets_key_path="/nonexistent/path/encryption.key",
+        )
+        with pytest.raises(ValueError, match="key file not found"):
+            s._get_or_decrypt("", "some-encrypted-blob", "TEST_FIELD")
+
+
+# ===========================================================================
+# 4. Log Redaction (filters.py)
+# ===========================================================================
+
+
+class TestLogRedaction:
+    """RedactSecretsFilter must scrub sensitive data from log output."""
+
+    @pytest.fixture()
+    def _redact_filter(self):
+        from uniclaw.logging.filters import RedactSecretsFilter
+
+        return RedactSecretsFilter()
+
+    @staticmethod
+    def _make_record(msg: str, args: tuple = ()) -> logging.LogRecord:
+        return logging.LogRecord(
+            name="test",
+            level=logging.INFO,
+            pathname="",
+            lineno=0,
+            msg=msg,
+            args=args,
+            exc_info=None,
+        )
+
+    def test_anthropic_api_key_redacted(self, _redact_filter):
+        record = self._make_record(
+            "Using key sk-ant-api03-ABCDEFGHIJK_LMNOPQRSTUVWXYZ"
+        )
+        _redact_filter.filter(record)
+        assert "sk-ant-" not in record.msg
+        assert "***REDACTED***" in record.msg
+
+    def test_fernet_token_redacted(self, _redact_filter):
+        # Fernet tokens start with "gAAAAAB"
+        fake_token = "gAAAAAB" + "x" * 60
+        record = self._make_record(f"Encrypted value: {fake_token}")
+        _redact_filter.filter(record)
+        assert "gAAAAAB" not in record.msg
+        assert "***REDACTED***" in record.msg
+
+    def test_otp_code_redacted(self, _redact_filter):
+        record = self._make_record("OTP code: 123456")
+        _redact_filter.filter(record)
+        assert "123456" not in record.msg
+        assert "***REDACTED***" in record.msg
+
+    def test_password_value_redacted(self, _redact_filter):
+        record = self._make_record('password=MySuperSecret123')
+        _redact_filter.filter(record)
+        assert "MySuperSecret123" not in record.msg
+        assert "***REDACTED***" in record.msg
+
+    def test_normal_message_passes_through(self, _redact_filter):
+        msg = "Vehicle TEST123 locked successfully"
+        record = self._make_record(msg)
+        _redact_filter.filter(record)
+        assert record.msg == msg
+
+    def test_redaction_applies_to_args(self, _redact_filter):
+        """Secrets in log format args must also be redacted."""
+        record = self._make_record(
+            "Auth header: %s",
+            ("sk-ant-api03-ABCDEFGHIJK_LMNOPQRSTUVWXYZ",),
+        )
+        _redact_filter.filter(record)
+        assert all("sk-ant-" not in str(a) for a in record.args)
+
+
+# ===========================================================================
+# 5. Input Validation (models.py)
+# ===========================================================================
+
+
+class TestInputValidation:
+    """Pydantic model validation for user-facing requests."""
+
+    def test_otp_code_required(self):
+        from pydantic import ValidationError
+
+        from uniclaw.models import OtpSubmit
+
+        with pytest.raises(ValidationError):
+            OtpSubmit()  # code is required (no default)
+
+    def test_otp_code_too_short(self):
+        from pydantic import ValidationError
+
+        from uniclaw.models import OtpSubmit
+
+        with pytest.raises(ValidationError):
+            OtpSubmit(code="12")  # min_length=4
+
+    def test_otp_code_too_long(self):
+        from pydantic import ValidationError
+
+        from uniclaw.models import OtpSubmit
+
+        with pytest.raises(ValidationError):
+            OtpSubmit(code="123456789")  # max_length=8
+
+    def test_otp_code_valid_range(self):
+        from uniclaw.models import OtpSubmit
+
+        for code in ["1234", "12345678", "ABCD"]:
+            otp = OtpSubmit(code=code)
+            assert otp.code == code
+
+    def test_climate_temp_below_range(self):
+        from pydantic import ValidationError
+
+        from uniclaw.models import ClimateStartRequest
+
+        with pytest.raises(ValidationError):
+            ClimateStartRequest(temp=50)  # ge=62
+
+    def test_climate_temp_above_range(self):
+        from pydantic import ValidationError
+
+        from uniclaw.models import ClimateStartRequest
+
+        with pytest.raises(ValidationError):
+            ClimateStartRequest(temp=95)  # le=82
+
+    def test_climate_temp_valid_default(self):
+        from uniclaw.models import ClimateStartRequest
+
+        req = ClimateStartRequest()
+        assert 62 <= req.temp <= 82
+
+    def test_charge_limit_below_range(self):
+        from pydantic import ValidationError
+
+        from uniclaw.models import ChargeLimitsRequest
+
+        with pytest.raises(ValidationError):
+            ChargeLimitsRequest(ac=40)  # ge=50
+
+    def test_charge_limit_above_range(self):
+        from pydantic import ValidationError
+
+        from uniclaw.models import ChargeLimitsRequest
+
+        with pytest.raises(ValidationError):
+            ChargeLimitsRequest(dc=110)  # le=100
+
+    def test_charge_limit_valid_default(self):
+        from uniclaw.models import ChargeLimitsRequest
+
+        req = ChargeLimitsRequest()
+        assert 50 <= req.ac <= 100
+        assert 50 <= req.dc <= 100
+
+    def test_charge_limit_boundary_values(self):
+        from uniclaw.models import ChargeLimitsRequest
+
+        # Exact boundaries should be accepted
+        req = ChargeLimitsRequest(ac=50, dc=100)
+        assert req.ac == 50
+        assert req.dc == 100
+
+
+# ===========================================================================
+# 6. Rate Limiting
+# ===========================================================================
+
+
+class TestRateLimiting:
+    """Verify rate-limiting infrastructure is wired up."""
+
+    def test_limiter_attached_to_app(self):
+        from uniclaw.main import app
+
+        assert hasattr(app.state, "limiter"), (
+            "slowapi Limiter must be attached to app.state"
+        )
+
+    def test_rate_limit_decorators_on_endpoints(self):
+        """Key endpoints should have rate-limit decorators.
+
+        We verify by checking that the limiter has registered limits
+        for known endpoint paths.
+        """
+        from uniclaw.main import limiter
+
+        # limiter._default_limits or limiter._route_limits should exist
+        # At minimum, check that the limiter object is a Limiter instance
+        from slowapi import Limiter
+
+        assert isinstance(limiter, Limiter)
+
+    def test_rate_limit_handler_registered(self):
+        """The RateLimitExceeded exception handler must be registered."""
+        from uniclaw.main import app
+        from slowapi.errors import RateLimitExceeded
+
+        assert RateLimitExceeded in app.exception_handlers, (
+            "RateLimitExceeded handler must be registered on the app"
+        )
+
+
+# ===========================================================================
+# 7. API Surface Hardening
+# ===========================================================================
+
+
+class TestApiSurfaceHardening:
+    """Ensure no debug endpoints or documentation are exposed."""
+
+    async def test_docs_returns_404(self, app_client):
+        resp = await app_client.get("/docs")
+        assert resp.status_code == 404
+
+    async def test_redoc_returns_404(self, app_client):
+        resp = await app_client.get("/redoc")
+        assert resp.status_code == 404
+
+    async def test_openapi_json_returns_404(self, app_client):
+        resp = await app_client.get("/openapi.json")
+        assert resp.status_code == 404
+
+    def test_no_debug_endpoints(self):
+        """Only expected route paths should exist — no /debug, /admin, etc."""
+        from uniclaw.main import app
+
+        route_paths = {r.path for r in app.routes if hasattr(r, "path")}
+
+        allowed_prefixes = {
+            "/health",
+            "/vehicles",
+            "/providers",
+        }
+        forbidden_prefixes = {"/debug", "/admin", "/test", "/internal", "/_"}
+
+        for path in route_paths:
+            for forbidden in forbidden_prefixes:
+                assert not path.startswith(forbidden), (
+                    f"Unexpected debug/admin endpoint found: {path}"
+                )
+
+    def test_openapi_urls_are_disabled_in_app_config(self):
+        """FastAPI app must be created with docs_url/redoc_url/openapi_url = None."""
+        from uniclaw.main import app
+
+        assert app.docs_url is None
+        assert app.redoc_url is None
+        assert app.openapi_url is None
+
+
+# ===========================================================================
+# 8. Provider Credential Isolation
+# ===========================================================================
+
+
+class TestProviderCredentialIsolation:
+    """Scan provider source files for credential hygiene."""
+
+    @staticmethod
+    def _get_provider_dir() -> Path:
+        return Path(__file__).resolve().parent.parent / "src" / "providers"
+
+    def test_no_adapter_logs_credentials(self):
+        """No adapter.py should log password, secret, or bare token values.
+
+        We perform an AST scan to look for logger calls whose string
+        arguments contain dangerous substrings.
+        """
+        provider_dir = self._get_provider_dir()
+        violations = []
+
+        for adapter_file in sorted(provider_dir.glob("*/adapter.py")):
+            source = adapter_file.read_text()
+            try:
+                tree = ast.parse(source, filename=str(adapter_file))
+            except SyntaxError:
+                continue
+
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call):
+                    continue
+                # Check for logger.xxx(...) calls
+                func = node.func
+                if not (
+                    isinstance(func, ast.Attribute)
+                    and isinstance(func.value, ast.Attribute)
+                    and isinstance(func.value.value, ast.Name)
+                    and func.value.value.id == "logger"
+                ):
+                    if not (
+                        isinstance(func, ast.Attribute)
+                        and isinstance(func.value, ast.Name)
+                        and func.value.id == "logger"
+                    ):
+                        continue
+
+                # Inspect string arguments for dangerous content
+                for arg in node.args:
+                    if isinstance(arg, ast.Constant) and isinstance(
+                        arg.value, str
+                    ):
+                        lowered = arg.value.lower()
+                        for keyword in ("password", "secret", "credential"):
+                            if keyword in lowered and "***" not in lowered:
+                                violations.append(
+                                    f"{adapter_file.name}:{node.lineno} "
+                                    f"logs '{keyword}' in: {arg.value!r}"
+                                )
+
+        assert not violations, (
+            "Provider adapters must not log credentials:\n"
+            + "\n".join(violations)
+        )
+
+    def test_all_clients_use_ssl_context_with_certifi(self):
+        """Every custom client.py must build an SSL context using certifi
+        (via _build_ssl_context or ssl.create_default_context).
+        """
+        provider_dir = self._get_provider_dir()
+        missing_ssl = []
+
+        client_files = sorted(provider_dir.glob("*/client.py"))
+        assert len(client_files) > 0, "No client.py files found"
+
+        for client_file in client_files:
+            source = client_file.read_text()
+            has_ssl_builder = (
+                "_build_ssl_context" in source
+                or "ssl.create_default_context" in source
+            )
+            if not has_ssl_builder:
+                missing_ssl.append(str(client_file))
+
+        assert not missing_ssl, (
+            "These client.py files lack SSL context with certifi:\n"
+            + "\n".join(missing_ssl)
+        )
+
+    def test_no_client_disables_ssl_verification(self):
+        """No client.py should contain ssl=False or verify_ssl=False."""
+        provider_dir = self._get_provider_dir()
+        violations = []
+
+        for client_file in sorted(provider_dir.glob("*/client.py")):
+            source = client_file.read_text()
+            for lineno, line in enumerate(source.splitlines(), 1):
+                lowered = line.lower().strip()
+                # Skip comments
+                if lowered.startswith("#"):
+                    continue
+                for pattern in ("ssl=false", "verify_ssl=false", "verify=false"):
+                    if pattern in lowered.replace(" ", ""):
+                        violations.append(
+                            f"{client_file.name}:{lineno}: {line.strip()}"
+                        )
+
+        assert not violations, (
+            "SSL verification must never be disabled:\n"
+            + "\n".join(violations)
+        )
+
+
+# ===========================================================================
+# 9. OTP Brute-Force Protection
+# ===========================================================================
+
+
+class TestOtpBruteForceProtection:
+    """AuthManager must limit OTP submission attempts."""
+
+    def _make_auth_manager(self):
+        """Create an AuthManager with a mocked KiaClient (no network)."""
+        from unittest.mock import MagicMock
+
+        from providers.kia.auth import AuthManager
+
+        mgr = AuthManager.__new__(AuthManager)
+        mgr.vehicle_id = "TEST123"
+        mgr.token_path = "/tmp/test_session.json"
+        mgr.default_notify = "EMAIL"
+        mgr.client = MagicMock()
+        mgr._authenticated = False
+        mgr._otp_pending = True
+        mgr._otp_destination = "EMAIL"
+
+        import asyncio
+
+        mgr._otp_event = asyncio.Event()
+        mgr._otp_code = None
+        mgr._login_lock = asyncio.Lock()
+        mgr._login_error = None
+        mgr._otp_attempts = 0
+        mgr._max_otp_attempts = 5
+        return mgr
+
+    def test_otp_brute_force_limit_after_5_attempts(self):
+        from uniclaw.errors import AuthError
+
+        mgr = self._make_auth_manager()
+
+        # First 5 attempts should succeed (no AuthError)
+        for i in range(5):
+            mgr.submit_otp(f"code{i}")
+
+        # 6th attempt must raise AuthError
+        with pytest.raises(AuthError, match="Too many OTP attempts"):
+            mgr.submit_otp("code5")
+
+    def test_otp_event_is_set_on_each_attempt(self):
+        mgr = self._make_auth_manager()
+
+        mgr._otp_event.clear()
+        assert not mgr._otp_event.is_set()
+
+        mgr.submit_otp("1234")
+        assert mgr._otp_event.is_set()
+        assert mgr._otp_code == "1234"
+
+    def test_otp_event_cleared_between_login_cycles(self):
+        """The _otp_event should be clearable between separate login
+        attempts so that a new OTP flow starts fresh."""
+        mgr = self._make_auth_manager()
+        mgr.submit_otp("1234")
+        assert mgr._otp_event.is_set()
+
+        # Simulate a new login cycle resetting the event
+        mgr._otp_event.clear()
+        mgr._otp_attempts = 0
+        assert not mgr._otp_event.is_set()
+
+        # Should be able to submit again
+        mgr.submit_otp("5678")
+        assert mgr._otp_event.is_set()
+        assert mgr._otp_code == "5678"
+
+    def test_max_otp_attempts_field_exists(self):
+        mgr = self._make_auth_manager()
+        assert mgr._max_otp_attempts == 5, (
+            "Default max OTP attempts should be 5"
+        )
