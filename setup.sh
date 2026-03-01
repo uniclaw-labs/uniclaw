@@ -27,10 +27,10 @@ info()    { printf "  ${BLUE}▸${NC} %s\n" "$1"; }
 success() { printf "  ${GREEN}✓${NC} %s\n" "$1"; }
 warn()    { printf "  ${YELLOW}!${NC} %s\n" "$1"; }
 die()     { printf "  ${RED}✗${NC} %s\n" "$1"; exit 1; }
-step()    { printf "\n${BOLD}[%s/5] %s${NC}\n" "$1" "$2"; }
+step()    { printf "\n${BOLD}[%s/6] %s${NC}\n" "$1" "$2"; }
 
 # If stdin is piped (curl | bash), reattach to terminal for prompts
-if [[ ! -t 0 ]]; then
+if [[ ! -t 0 ]] && [[ -e /dev/tty ]]; then
   exec < /dev/tty
 fi
 
@@ -85,6 +85,30 @@ main() {
 
   has git || die "Git not found"
   success "Git $(git --version | cut -d' ' -f3)"
+
+  # ── Clean up any existing containers ─────────────────────────
+  RUNNING=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E 'vehicle-api|zeroclaw-uniclaw' || true)
+  if [[ -n "$RUNNING" ]]; then
+    warn "Found running UniClaw containers: $(echo $RUNNING | tr '\n' ' ')"
+    ask "Stop and remove them?" "Y"
+    if [[ "$REPLY" == [yY]* ]]; then
+      for c in $RUNNING; do
+        docker stop "$c" >/dev/null 2>&1 && docker rm "$c" >/dev/null 2>&1 && success "Removed $c" || warn "Could not remove $c"
+      done
+    else
+      die "Cannot proceed with existing containers running — stop them manually first"
+    fi
+  fi
+
+  # Check if required ports are free
+  for port in 8100 3000; do
+    if lsof -i :"$port" -P -n >/dev/null 2>&1; then
+      PID=$(lsof -ti :"$port" 2>/dev/null | head -1)
+      PNAME=$(ps -p "$PID" -o comm= 2>/dev/null || echo "unknown")
+      die "Port $port is already in use by $PNAME (PID $PID) — free it before continuing"
+    fi
+  done
+  success "Ports 8100 and 3000 are available"
 
   # ── Clone if needed ───────────────────────────────────────────
   if [[ ! -f "docker-compose.yml" ]]; then
@@ -217,6 +241,163 @@ main() {
   docker compose up -d
   success "Services started"
 
+  # ── Step 6: Vehicle authentication (OTP) ─────────────────────
+  step 6 "Authenticating with vehicle provider"
+
+  # Read the API token from .env (handles both fresh and existing configs)
+  if [[ -z "${API_TOKEN:-}" ]]; then
+    API_TOKEN=$(grep -E '^VEHICLE_API_TOKEN=' .env | head -1 | cut -d= -f2-)
+  fi
+
+  if [[ -z "$API_TOKEN" ]]; then
+    warn "Could not read VEHICLE_API_TOKEN from .env — skipping OTP step"
+  else
+    AUTH_HEADER="Authorization: Bearer $API_TOKEN"
+    API_BASE="http://localhost:8100"
+
+    # Wait for the vehicle service to become healthy
+    info "Waiting for vehicle service to start..."
+    for i in $(seq 1 30); do
+      if curl -sf "$API_BASE/health" >/dev/null 2>&1; then
+        break
+      fi
+      sleep 2
+    done
+
+    if ! curl -sf "$API_BASE/health" >/dev/null 2>&1; then
+      warn "Vehicle service not responding — check logs with: docker compose logs vehicle-service"
+    else
+      success "Vehicle service is up"
+
+      # Poll auth status — the background login may need a moment
+      info "Checking authentication status..."
+      OTP_DONE=""
+      for i in $(seq 1 15); do
+        STATUS_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/auth/status" 2>/dev/null || echo "{}")
+        IS_AUTH=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('authenticated', False))" 2>/dev/null || echo "False")
+        IS_OTP=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('otp_pending', False))" 2>/dev/null || echo "False")
+        OTP_DEST=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('otp_destination', '') or '')" 2>/dev/null || echo "")
+
+        if [[ "$IS_AUTH" == "True" ]]; then
+          success "Already authenticated (session resumed — no OTP needed)"
+          OTP_DONE=1
+          break
+        fi
+
+        if [[ "$IS_OTP" == "True" ]]; then
+          break
+        fi
+        sleep 2
+      done
+
+      if [[ -z "$OTP_DONE" ]]; then
+        if [[ "$IS_OTP" == "True" ]]; then
+          info "OTP code sent via ${OTP_DEST:-EMAIL} — check your inbox"
+          printf "\n"
+
+          # Prompt for OTP with up to 3 attempts
+          OTP_ATTEMPTS=0
+          while [[ $OTP_ATTEMPTS -lt 3 ]]; do
+            ask "Enter OTP code"; OTP_CODE="$REPLY"
+
+            if [[ -z "$OTP_CODE" ]]; then
+              warn "No code entered"
+              OTP_ATTEMPTS=$((OTP_ATTEMPTS + 1))
+              continue
+            fi
+
+            # Submit the OTP code
+            OTP_RESPONSE=$(curl -sf -X POST "$API_BASE/auth/otp" \
+              -H "$AUTH_HEADER" \
+              -H "Content-Type: application/json" \
+              -d "{\"code\": \"$OTP_CODE\"}" 2>/dev/null || echo "{}")
+
+            # Wait a moment for the auth flow to complete
+            sleep 3
+
+            # Check if authentication succeeded
+            STATUS_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/auth/status" 2>/dev/null || echo "{}")
+            IS_AUTH=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('authenticated', False))" 2>/dev/null || echo "False")
+
+            if [[ "$IS_AUTH" == "True" ]]; then
+              success "Vehicle authenticated successfully"
+              OTP_DONE=1
+              break
+            fi
+
+            OTP_ATTEMPTS=$((OTP_ATTEMPTS + 1))
+            if [[ $OTP_ATTEMPTS -lt 3 ]]; then
+              warn "Authentication not confirmed — try again ($((3 - OTP_ATTEMPTS)) attempts left)"
+            fi
+          done
+
+          if [[ -z "$OTP_DONE" ]]; then
+            warn "OTP verification did not complete — you can retry manually:"
+            printf "     ${DIM}curl -s -X POST localhost:8100/auth/otp -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\" -H \"Content-Type: application/json\" -d '{\"code\": \"YOUR_CODE\"}'${NC}\n"
+          fi
+        else
+          warn "Could not determine auth status — the service may still be initializing"
+          info "Check status manually: curl -s localhost:8100/auth/status -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\""
+        fi
+      fi
+    fi
+
+    # ── Auto-discover vehicle ID ───────────────────────────────
+    CURRENT_VID=$(grep -E '^KIA_VEHICLE_ID=' .env | head -1 | cut -d= -f2-)
+    if [[ -n "$OTP_DONE" ]] && [[ -z "$CURRENT_VID" ]]; then
+      info "Discovering vehicles on your account..."
+      VEHICLES_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/vehicle/list" 2>/dev/null || echo "{}")
+      VEHICLE_COUNT=$(echo "$VEHICLES_JSON" | python3 -c "import sys,json; print(len(json.load(sys.stdin).get('vehicles', [])))" 2>/dev/null || echo "0")
+
+      if [[ "$VEHICLE_COUNT" == "0" ]]; then
+        warn "No vehicles found on account"
+      elif [[ "$VEHICLE_COUNT" == "1" ]]; then
+        VID=$(echo "$VEHICLES_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin)['vehicles'][0]['id'])" 2>/dev/null)
+        VNAME=$(echo "$VEHICLES_JSON" | python3 -c "import sys,json; v=json.load(sys.stdin)['vehicles'][0]; print(f\"{v.get('year','')} {v.get('model','')} ({v.get('name','')})\")" 2>/dev/null)
+        success "Found vehicle: $VNAME (ID: $VID)"
+
+        # Update .env with the discovered vehicle ID
+        if [[ -n "$VID" ]]; then
+          sed -i.bak "s/^KIA_VEHICLE_ID=.*/KIA_VEHICLE_ID=$VID/" .env && rm -f .env.bak
+          success "Set KIA_VEHICLE_ID=$VID in .env"
+
+          # Recreate the container so it picks up the new env var
+          info "Restarting vehicle service with vehicle ID..."
+          docker compose up -d vehicle-service >/dev/null 2>&1
+          sleep 3
+          success "Vehicle service restarted"
+        fi
+      else
+        # Multiple vehicles — let the user choose
+        printf "\n"
+        info "Found $VEHICLE_COUNT vehicles:"
+        echo "$VEHICLES_JSON" | python3 -c "
+import sys, json
+vehicles = json.load(sys.stdin).get('vehicles', [])
+for i, v in enumerate(vehicles, 1):
+    print(f\"    {i}) {v.get('year','')} {v.get('model','')} \\\"{v.get('name','')}\\\" (ID: {v.get('id','')})\")" 2>/dev/null
+        ask "Select vehicle number" "1"
+        VINDEX=$((REPLY - 1))
+
+        VID=$(echo "$VEHICLES_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin)['vehicles'][$VINDEX]['id'])" 2>/dev/null || echo "")
+
+        if [[ -n "$VID" ]]; then
+          sed -i.bak "s/^KIA_VEHICLE_ID=.*/KIA_VEHICLE_ID=$VID/" .env && rm -f .env.bak
+          success "Set KIA_VEHICLE_ID=$VID in .env"
+
+          info "Restarting vehicle service with vehicle ID..."
+          docker compose up -d vehicle-service >/dev/null 2>&1
+          sleep 3
+          success "Vehicle service restarted"
+        else
+          warn "Could not determine vehicle ID — set KIA_VEHICLE_ID manually in .env"
+        fi
+      fi
+    elif [[ -n "$CURRENT_VID" ]]; then
+      success "Vehicle ID already configured: $CURRENT_VID"
+    fi
+  fi
+
   # ── Done ──────────────────────────────────────────────────────
   printf "\n"
   printf "  ${GREEN}${BOLD}UniClaw is running!${NC}\n"
@@ -224,13 +405,19 @@ main() {
   printf "  ${DIM}Next steps:${NC}\n"
   printf "  1. Watch the logs:\n"
   printf "     ${DIM}docker compose logs -f zeroclaw${NC}\n"
-  if [[ "$ENABLE_WA" == "true" ]] 2>/dev/null; then
+  if [[ "${ENABLE_WA:-}" == "true" ]] 2>/dev/null; then
     printf "  2. Pair WhatsApp: look for the pair code in the logs, then\n"
     printf "     WhatsApp > Linked Devices > Link with phone number\n"
   fi
-  printf "  3. Submit OTP code when prompted (check your email)\n"
-  printf "  4. Find your vehicle ID:\n"
-  printf "     ${DIM}curl -s localhost:8100/vehicle/list -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\"${NC}\n"
+  if [[ -z "${OTP_DONE:-}" ]]; then
+    printf "  3. Complete OTP authentication if not done above\n"
+  fi
+  FINAL_VID=$(grep -E '^KIA_VEHICLE_ID=' .env 2>/dev/null | head -1 | cut -d= -f2-)
+  if [[ -z "$FINAL_VID" ]]; then
+    printf "  4. Set your vehicle ID:\n"
+    printf "     ${DIM}curl -s localhost:8100/vehicle/list -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\"${NC}\n"
+    printf "     Then add KIA_VEHICLE_ID=<id> to .env and run: docker compose up -d vehicle-service\n"
+  fi
   printf "\n"
   printf "  ${DIM}API docs: http://localhost:8100/docs${NC}\n"
   printf "\n"
