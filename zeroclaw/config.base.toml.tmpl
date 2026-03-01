@@ -1,4 +1,4 @@
-# ZeroClaw configuration for EV9 vehicle assistant
+# ZeroClaw configuration for UniClaw vehicle assistant
 # Template — rendered at container startup via entrypoint.sh
 # Channel sections are appended conditionally based on ENABLE_* env vars
 
@@ -29,7 +29,7 @@ port = 3000
 # ── HTTP Request Tool ──────────────────────────────────────────────
 [http_request]
 enabled = true
-allowed_domains = ["kia-service"]
+allowed_domains = ["vehicle-service"]
 timeout_secs = 30
 
 # ── Security ────────────────────────────────────────────────────────

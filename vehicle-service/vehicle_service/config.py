@@ -1,18 +1,30 @@
 from pathlib import Path
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
+    # Kia-specific credentials (provider-level)
     kia_username: str
     kia_password: str = ""
     kia_password_encrypted: str = ""
     kia_vehicle_id: str = ""
     kia_otp_notify_type: str = "EMAIL"
-    kia_api_token: str
-    kia_service_host: str = "127.0.0.1"
-    kia_service_port: int = 8100
-    token_persist_path: str = "./kia_session.json"
+
+    # Framework-level settings (VEHICLE_* preferred, KIA_* fallback)
+    vehicle_api_token: str = Field(
+        validation_alias=AliasChoices("VEHICLE_API_TOKEN", "KIA_API_TOKEN"),
+    )
+    vehicle_service_host: str = Field(
+        default="127.0.0.1",
+        validation_alias=AliasChoices("VEHICLE_SERVICE_HOST", "KIA_SERVICE_HOST"),
+    )
+    vehicle_service_port: int = Field(
+        default=8100,
+        validation_alias=AliasChoices("VEHICLE_SERVICE_PORT", "KIA_SERVICE_PORT"),
+    )
+    token_persist_path: str = "./vehicle_session.json"
     secrets_key_path: str = "/app/secrets/encryption.key"
 
     model_config = {"env_file": ".env", "extra": "ignore"}

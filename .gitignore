@@ -9,6 +9,7 @@ venv/
 
 # Environment / secrets
 .env
+vehicle_session.json
 kia_session.json
 secrets/
 

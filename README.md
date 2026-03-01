@@ -1,36 +1,27 @@
-# EV9 Automation
+# UniClaw
 
-Control your Kia EV9 electric vehicle via WhatsApp or Telegram. Send natural language messages like "What's my battery level?" or "Lock the car" and get instant responses.
+Control your vehicle via WhatsApp or Telegram. Send natural language messages like "What's my battery level?" or "Lock the car" and get instant responses.
+
+**Currently supported:** Kia Connect USA (EV9, EV6, and other Kia/Hyundai EVs). The framework is designed to support additional vehicle providers.
 
 ## Architecture
 
-```
-WhatsApp / Telegram (phone)
-    |
-    v
-ZeroClaw (AI agent — channels enabled via .env)
-    |
-    v
-Kia API Service (FastAPI on port 8100)
-    |
-    v
-Kia Connect Cloud API
-    |
-    v
-Your EV9
-```
+<p align="center">
+  <img src="docs/architecture.svg" alt="UniClaw Architecture" width="700" />
+</p>
 
-**Two Docker containers:**
-
-| Service | Description | Port |
-|---------|-------------|------|
-| `kia-service` | FastAPI wrapper around the Kia Connect USA API | 8100 |
-| `zeroclaw` | AI agent with native WhatsApp Web support (built from source with `--features whatsapp-web`) | 3000 |
+| Component | Technology | Description |
+|-----------|------------|-------------|
+| **Messaging Channels** | WhatsApp Web, Telegram Bot | Configurable via `ENABLE_*` env vars |
+| **AI Agent** | ZeroClaw + Claude Sonnet 4.6 | Natural language understanding, tool use, memory |
+| **Vehicle API** | FastAPI (Python) | REST API with auth, rate limiting, encrypted secrets |
+| **Vehicle Provider** | Kia Connect USA | Adapter for Kia/Hyundai cloud API (extensible to other makes) |
+| **Security** | Fernet AES-128-CBC | Auto-encrypted credentials, non-root containers, HMAC tokens |
 
 ## Prerequisites
 
 - Docker and Docker Compose v2
-- A Kia Connect account (USA) with an EV9
+- A vehicle provider account (currently: Kia Connect USA)
 - An Anthropic API key ([console.anthropic.com](https://console.anthropic.com))
 - WhatsApp and/or Telegram on your phone
 
@@ -38,15 +29,16 @@ Your EV9
 
 ```bash
 # 1. Clone the repo
-git clone https://github.com/your-user/EV9-automation.git
-cd EV9-automation
+git clone https://github.com/uniclaw-labs/uniclaw.git
+cd uniclaw
 
 # 2. Create your .env file
 cp .env.example .env
 # Edit .env with your credentials (see Configuration below)
 
-# 3. Create the secrets directory
+# 3. Create the secrets directory and encrypt your password
 mkdir -p secrets
+docker compose run --rm --build encrypt
 
 # 4. Build and start (first build takes ~20 min for ZeroClaw Rust compilation)
 docker compose up -d
@@ -59,12 +51,20 @@ docker compose logs -f zeroclaw
 
 Copy `.env.example` to `.env` and fill in:
 
+### Vehicle Provider (Kia Connect)
+
 | Variable | Description |
 |----------|-------------|
 | `KIA_USERNAME` | Your Kia Connect email |
 | `KIA_PASSWORD` | Your Kia Connect password (or use `KIA_PASSWORD_ENCRYPTED`) |
 | `KIA_VEHICLE_ID` | Your vehicle ID (found after first login via `/vehicle/list`) |
-| `KIA_API_TOKEN` | A random bearer token to protect the local API |
+| `KIA_OTP_NOTIFY_TYPE` | OTP delivery method: `EMAIL` or `SMS` |
+
+### Framework
+
+| Variable | Description |
+|----------|-------------|
+| `VEHICLE_API_TOKEN` | A random bearer token to protect the local API |
 | `ANTHROPIC_API_KEY` | Your Anthropic API key |
 | `ENABLE_WHATSAPP` | Enable WhatsApp channel (`true`/`false`, default: `true`) |
 | `ENABLE_TELEGRAM` | Enable Telegram channel (`true`/`false`, default: `false`) |
@@ -75,8 +75,6 @@ Copy `.env.example` to `.env` and fill in:
 | `TELEGRAM_ALLOWED_USER` | Your Telegram user ID or @username |
 
 ## Encrypting Secrets
-
-By default, `KIA_PASSWORD` is stored in plaintext in `.env`. To encrypt it:
 
 ```bash
 # Encrypt the password in your .env file
@@ -108,9 +106,9 @@ WhatsApp Web pair code received: ABCD1234
 
 On your phone: **WhatsApp > Settings > Linked Devices > Link a Device > Link with phone number instead** and enter the code.
 
-### 2. Kia Authentication
+### 2. Vehicle Authentication
 
-The Kia service will attempt to log in on startup. Kia Connect requires a one-time OTP code sent to your email.
+The vehicle service will attempt to log in on startup. Kia Connect requires a one-time OTP code sent to your email.
 
 Check if OTP is pending:
 
@@ -154,7 +152,7 @@ Send these via WhatsApp or Telegram:
 | "Start charging" | Starts EV charging |
 | "Set charge limit to 80%" | Sets AC charge limit |
 
-## Kia API Service Endpoints
+## Vehicle API Endpoints
 
 All endpoints require `Authorization: Bearer YOUR_TOKEN` header.
 
@@ -189,15 +187,15 @@ Runs 37 tests covering models, auth logic, and all API endpoints.
 ## Project Structure
 
 ```
-EV9-automation/
-  Dockerfile              # Multi-stage: kia-service, zeroclaw, test targets
+uniclaw/
+  Dockerfile              # Multi-stage: vehicle-service, zeroclaw, test targets
   docker-compose.yml      # Orchestrates services + test/encrypt commands
   .env.example            # Template for environment variables
   secrets/                # Encryption keys (gitignored)
-  kia-service/            # FastAPI Kia Connect API wrapper
-    kia_service/
+  vehicle-service/        # FastAPI vehicle API wrapper
+    vehicle_service/
       main.py             # API endpoints
-      kia_client.py       # Kia Connect USA API client
+      kia_provider.py     # Kia Connect USA API client (provider)
       auth.py             # Auth manager with OTP flow + session refresh
       models.py           # Request/response models
       config.py           # Settings from environment
@@ -242,7 +240,7 @@ The bot only responds to users listed in `TELEGRAM_ALLOWED_USER`. Unlike WhatsAp
 
 By default, ZeroClaw processes messages from all chats. To limit it to a single group (recommended for privacy — prevents your other messages from being sent to Anthropic's API):
 
-1. Create a WhatsApp group for EV9 control (you can be the only member)
+1. Create a WhatsApp group for vehicle control (you can be the only member)
 2. Send a test message in the group
 3. Find the group JID in the logs:
    ```bash
@@ -286,17 +284,17 @@ For maximum privacy, we recommend **Telegram** — the bot has zero access to yo
 ### Infrastructure Security
 
 - **No plaintext secrets in code**: Config templates (`*.tmpl`) use environment variables injected at container startup via `envsubst`. No API tokens or passwords are hardcoded in committed files.
-- **Password encryption**: Optional Fernet (AES-128-CBC) encryption for `KIA_PASSWORD` in `.env`. Run `docker compose run --rm --build encrypt` to encrypt.
-- **Non-root containers**: The kia-service runs as a dedicated `kia` user.
+- **Password encryption**: Fernet (AES-128-CBC) encryption for `KIA_PASSWORD`. Run `docker compose run --rm --build encrypt` to encrypt.
+- **Non-root containers**: The vehicle service runs as a dedicated `vehicle` user.
 - **Constant-time token comparison**: Bearer token validation uses `hmac.compare_digest` to prevent timing attacks.
 - **Restricted file permissions**: Session data files are written with `0600` permissions.
 - **Sensitive data redacted from logs**: OTP codes, session tokens, and refresh tokens are never logged.
 - **WhatsApp group isolation**: Set `WHATSAPP_ALLOWED_CHAT` to restrict ZeroClaw to a single group — messages from other chats never reach the LLM.
-- **Internal-only networking**: The Kia API service only needs to be reachable by the ZeroClaw container over Docker's internal network.
+- **Internal-only networking**: The vehicle API service only needs to be reachable by the ZeroClaw container over Docker's internal network.
 
 ## Session Persistence
 
-The Kia session is automatically maintained:
+The vehicle session is automatically maintained:
 
 1. **On startup**: Reuses saved session from the Docker volume. If expired, refreshes via the saved refresh token. Only requests OTP as a last resort.
 2. **Background keepalive**: Refreshes the session every 4 hours to prevent expiration.
@@ -308,8 +306,8 @@ The Kia session is automatically maintained:
 
 **WhatsApp pair code expired**: Restart ZeroClaw to get a fresh code: `docker compose restart zeroclaw`
 
-**Kia API rate limited**: Kia Connect has aggressive rate limits. Avoid calling `/vehicle/refresh` frequently. The cached status endpoint is preferred.
+**Vehicle API rate limited**: Vehicle APIs have rate limits. Avoid calling `/vehicle/refresh` frequently. The cached status endpoint is preferred.
 
-**OTP keeps being required**: Ensure the Docker volume `kia-session` persists across restarts. Don't use `docker compose down -v` which deletes volumes.
+**OTP keeps being required**: Ensure the Docker volume `vehicle-session` persists across restarts. Don't use `docker compose down -v` which deletes volumes.
 
 **"session expired" errors**: The background refresh should prevent this. If it happens, the service will automatically attempt to refresh. You may need to provide a new OTP code if the refresh token itself has expired.

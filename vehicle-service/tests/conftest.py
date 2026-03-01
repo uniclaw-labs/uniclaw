@@ -1,4 +1,4 @@
-"""Shared fixtures for kia-service tests."""
+"""Shared fixtures for vehicle-service tests."""
 
 import asyncio
 import os
@@ -11,9 +11,9 @@ from httpx import ASGITransport, AsyncClient
 os.environ.setdefault("KIA_USERNAME", "test@example.com")
 os.environ.setdefault("KIA_PASSWORD", "testpass")
 os.environ.setdefault("KIA_VEHICLE_ID", "TEST123")
-os.environ.setdefault("KIA_API_TOKEN", "test-token")
+os.environ.setdefault("VEHICLE_API_TOKEN", "test-token")
 os.environ.setdefault("KIA_OTP_NOTIFY_TYPE", "EMAIL")
-os.environ.setdefault("TOKEN_PERSIST_PATH", "/tmp/test_kia_session.json")
+os.environ.setdefault("TOKEN_PERSIST_PATH", "/tmp/test_vehicle_session.json")
 
 
 @pytest.fixture
@@ -51,20 +51,20 @@ def mock_kia_client():
 @pytest.fixture
 async def app_client(mock_kia_client):
     """An async HTTP test client with a mocked auth manager."""
-    from kia_service.auth import AuthManager
-    from kia_service.main import app
+    from vehicle_service.auth import AuthManager
+    from vehicle_service.main import app
 
     mgr = AuthManager(
         username="test@example.com",
         password="testpass",
         vehicle_id="TEST123",
-        token_path="/tmp/test_kia_session.json",
+        token_path="/tmp/test_vehicle_session.json",
     )
     mgr.client = mock_kia_client
     mgr._authenticated = True
 
     # Patch the global auth_manager
-    import kia_service.main as main_mod
+    import vehicle_service.main as main_mod
 
     main_mod.auth_manager = mgr
 

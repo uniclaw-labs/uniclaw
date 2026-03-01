@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from kia_service.auth import AuthManager
-from kia_service.errors import AuthError
+from vehicle_service.auth import AuthManager
+from vehicle_service.errors import AuthError
 
 
 @pytest.fixture

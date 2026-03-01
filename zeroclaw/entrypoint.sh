@@ -17,7 +17,7 @@ if [ "${ENABLE_TELEGRAM:-false}" = "true" ]; then
 fi
 
 # ── Render agent personality and tool reference ──────────────────────
-envsubst '$KIA_API_TOKEN' \
+envsubst '$VEHICLE_API_TOKEN' \
   < /templates/SOUL.md > /root/.zeroclaw/workspace/SOUL.md
 
 cp /templates/AGENTS.md /root/.zeroclaw/workspace/AGENTS.md

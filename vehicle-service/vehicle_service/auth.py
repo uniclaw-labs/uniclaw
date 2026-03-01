@@ -1,9 +1,9 @@
 """Authentication manager with OTP state machine.
 
-Handles the Kia Connect OTP flow asynchronously so that:
+Handles the vehicle provider OTP flow asynchronously so that:
 1. Login can be triggered (which may require OTP)
 2. If OTP is needed, the state is held pending
-3. An external caller (e.g. WhatsApp via the API) submits the OTP code
+3. An external caller (e.g. messaging channel via the API) submits the OTP code
 4. Login completes and the session is persisted
 """
 
@@ -12,7 +12,7 @@ import logging
 from pathlib import Path
 
 from .errors import AuthError, OtpTimeout
-from .kia_client import KiaClient
+from .kia_provider import KiaClient
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +23,7 @@ class AuthManager:
         username: str,
         password: str,
         vehicle_id: str,
-        token_path: str = "./kia_session.json",
+        token_path: str = "./vehicle_session.json",
         default_notify: str = "EMAIL",
     ):
         self.vehicle_id = vehicle_id

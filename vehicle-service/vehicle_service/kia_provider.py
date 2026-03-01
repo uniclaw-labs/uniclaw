@@ -21,7 +21,7 @@ import certifi
 from .errors import (
     ActionAlreadyInProgressError,
     AuthError,
-    KiaApiError,
+    VehicleApiError,
     RateError,
 )
 
@@ -196,7 +196,7 @@ class KiaClient:
             raise AuthError(error_msg)
         if error_code in _ACTION_IN_PROGRESS_CODES:
             raise ActionAlreadyInProgressError(error_msg)
-        raise KiaApiError(f"API error {error_code}: {error_msg}")
+        raise VehicleApiError(f"API error {error_code}: {error_msg}")
 
     # ── Authentication ──────────────────────────────────────────────
 
@@ -377,7 +377,7 @@ class KiaClient:
         for v in self.vehicles:
             if v.get("vehicleIdentifier") == vehicle_id:
                 return v["vehicleKey"]
-        raise KiaApiError(f"Vehicle {vehicle_id} not found in account")
+        raise VehicleApiError(f"Vehicle {vehicle_id} not found in account")
 
     # ── Vehicle Status ──────────────────────────────────────────────
 
@@ -406,7 +406,7 @@ class KiaClient:
         data = await self._post("cmm/gvi", body, vehicle_key=vk)
         vehicle_info_list = data.get("payload", {}).get("vehicleInfoList", [])
         if not vehicle_info_list:
-            raise KiaApiError("No vehicle info returned")
+            raise VehicleApiError("No vehicle info returned")
         return vehicle_info_list[0]
 
     async def request_vehicle_data_sync(self, vehicle_id: str) -> dict:

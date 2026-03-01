@@ -1,18 +1,18 @@
 services:
-  kia-service:
+  vehicle-service:
     build:
       context: .
-      target: kia-service
-    container_name: kia-ev9-api
+      target: vehicle-service
+    container_name: vehicle-api
     ports:
       - "8100:8100"
     env_file:
       - .env
     volumes:
-      - kia-session:/app/data
+      - vehicle-session:/app/data
       - ./secrets:/app/secrets:ro
     environment:
-      - TOKEN_PERSIST_PATH=/app/data/kia_session.json
+      - TOKEN_PERSIST_PATH=/app/data/vehicle_session.json
       - SECRETS_KEY_PATH=/app/secrets/encryption.key
     restart: unless-stopped
 
@@ -20,15 +20,15 @@ services:
     build:
       context: .
       target: zeroclaw
-    container_name: zeroclaw-ev9
+    container_name: zeroclaw-uniclaw
     ports:
       - "3000:3000"
     env_file:
       - .env
     environment:
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
-      - KIA_API_TOKEN=${KIA_API_TOKEN}
-      - KIA_SERVICE_URL=http://kia-service:8100
+      - VEHICLE_API_TOKEN=${VEHICLE_API_TOKEN:-${KIA_API_TOKEN}}
+      - VEHICLE_SERVICE_URL=http://vehicle-service:8100
       # Channel toggles
       - ENABLE_WHATSAPP=${ENABLE_WHATSAPP:-true}
       - ENABLE_TELEGRAM=${ENABLE_TELEGRAM:-false}
@@ -47,7 +47,7 @@ services:
       - ./zeroclaw/AGENTS.md:/templates/AGENTS.md:ro
       - zeroclaw-state:/root/.zeroclaw/state
     depends_on:
-      kia-service:
+      vehicle-service:
         condition: service_started
     restart: unless-stopped
 
@@ -60,7 +60,7 @@ services:
       - KIA_USERNAME=test@example.com
       - KIA_PASSWORD=testpass
       - KIA_VEHICLE_ID=TEST123
-      - KIA_API_TOKEN=test-token
+      - VEHICLE_API_TOKEN=test-token
       - TOKEN_PERSIST_PATH=/tmp/test_session.json
     profiles:
       - test
@@ -69,14 +69,14 @@ services:
   encrypt:
     build:
       context: .
-      target: kia-service
+      target: vehicle-service
     volumes:
       - ./.env:/app/.env
       - ./secrets:/app/secrets
-    command: python -m kia_service.encrypt
+    command: python -m vehicle_service.encrypt
     profiles:
       - tools
 
 volumes:
-  kia-session:
+  vehicle-session:
   zeroclaw-state:

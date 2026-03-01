@@ -1,4 +1,4 @@
-"""Kia EV9 API Service — FastAPI wrapper around the Kia Connect USA API."""
+"""Vehicle API Service — FastAPI wrapper around vehicle provider APIs."""
 
 import asyncio
 import hmac
@@ -12,11 +12,11 @@ from .config import Settings
 from .errors import (
     ActionAlreadyInProgressError,
     AuthError,
-    KiaApiError,
+    VehicleApiError,
     OtpTimeout,
     RateError,
 )
-from .kia_client import SeatSetting
+from .kia_provider import SeatSetting
 from .models import ChargeLimitsRequest, ClimateStartRequest, OtpSubmit
 
 logging.basicConfig(
@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 settings = Settings()
 auth_manager: AuthManager | None = None
 
-app = FastAPI(title="Kia EV9 API Service", version="0.1.0")
+app = FastAPI(title="Vehicle API Service", version="0.1.0")
 
 
 # ── Startup / Shutdown ──────────────────────────────────────────────
@@ -67,7 +67,7 @@ REFRESH_INTERVAL_HOURS = 4
 
 
 async def _session_keepalive():
-    """Periodically refresh the Kia session to prevent expiration."""
+    """Periodically refresh the session to prevent expiration."""
     while True:
         await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
         if not auth_manager:
@@ -97,7 +97,7 @@ async def verify_token(request: Request):
     if not auth_header.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing bearer token")
     token = auth_header[7:]
-    if not hmac.compare_digest(token, settings.kia_api_token):
+    if not hmac.compare_digest(token, settings.vehicle_api_token):
         raise HTTPException(status_code=401, detail="Invalid bearer token")
     return auth_manager
 
@@ -140,7 +140,7 @@ async def handle_rate_error(request: Request, exc: RateError):
         content={
             "error": "rate_limited",
             "message": str(exc),
-            "hint": "Kia API rate limit — wait up to 3 hours",
+            "hint": "Vehicle API rate limit — wait and retry",
         },
     )
 
@@ -159,11 +159,11 @@ async def handle_action_in_progress(
     )
 
 
-@app.exception_handler(KiaApiError)
-async def handle_kia_error(request: Request, exc: KiaApiError):
+@app.exception_handler(VehicleApiError)
+async def handle_vehicle_error(request: Request, exc: VehicleApiError):
     return JSONResponse(
         status_code=502,
-        content={"error": "kia_api_error", "message": str(exc)},
+        content={"error": "vehicle_api_error", "message": str(exc)},
     )
 
 
@@ -172,7 +172,7 @@ async def handle_kia_error(request: Request, exc: KiaApiError):
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "service": "kia-ev9-api"}
+    return {"status": "ok", "service": "vehicle-api"}
 
 
 # ── Auth Endpoints ──────────────────────────────────────────────────
@@ -427,8 +427,8 @@ if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run(
-        "kia_service.main:app",
-        host=settings.kia_service_host,
-        port=settings.kia_service_port,
+        "vehicle_service.main:app",
+        host=settings.vehicle_service_host,
+        port=settings.vehicle_service_port,
         reload=False,
     )

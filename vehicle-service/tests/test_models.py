@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from kia_service.models import ChargeLimitsRequest, ClimateStartRequest, OtpSubmit
+from vehicle_service.models import ChargeLimitsRequest, ClimateStartRequest, OtpSubmit
 
 
 class TestOtpSubmit:
