@@ -1,21 +1,78 @@
-# Google Home Extension (Planned)
+# Google Home Extension
 
-This extension will provide a Google Home Action to control your vehicle
-via Google Assistant commands.
+Google Home Smart Home Action for controlling your vehicle via Google Assistant commands like "Hey Google, lock my car."
 
 ## Architecture
 
-- Python service implementing Google Actions fulfillment webhook
-- Receives action intents, maps them to Vehicle API calls
-- Returns structured responses for Google Assistant
+```
+[Google Home Cloud] --> [Fulfillment Webhook :8444] --> [Vehicle API :8100] --> [Vehicle Provider]
+```
 
-## Implementation Notes
+- FastAPI service implementing the Google Smart Home fulfillment webhook
+- Handles SYNC, QUERY, EXECUTE, and DISCONNECT intents
+- Maps vehicles to Smart Home device traits
+- Auto-discovers all vehicles regardless of provider
 
-- Use Actions on Google / Dialogflow for intent matching
-- Device traits: OnOff (climate), LockUnlock (doors), EnergyStorage (battery)
-- Runs as a Docker service alongside vehicle-service
-- Requires Google Actions Console setup
+## Smart Home Traits
 
-## Status
+| Trait | Controls | Commands |
+|-------|----------|----------|
+| `LockUnlock` | Door locks | Lock, Unlock |
+| `OnOff` | Climate control | Start climate, Stop climate |
+| `TemperatureSetting` | Climate temperature | Set temperature |
+| `EnergyStorage` | Battery / charging | Start charge, Stop charge, Check level |
 
-Not yet implemented. Contributions welcome.
+## Setup
+
+### 1. Start the extension
+
+```bash
+docker compose --profile google-home up -d
+```
+
+This starts the fulfillment webhook on port 8444 alongside the vehicle service.
+
+### 2. Configure Google Actions Console
+
+1. Go to [console.actions.google.com](https://console.actions.google.com) and create a new Smart Home project
+2. Set the fulfillment URL to: `https://your-domain:8444/fulfillment`
+3. Configure account linking (if applicable)
+4. Set `GOOGLE_PROJECT_ID` in `.env`
+
+### 3. Environment Variables
+
+| Variable | Description |
+|----------|-------------|
+| `VEHICLE_API_TOKEN` | Bearer token (same as vehicle service) |
+| `VEHICLE_SERVICE_URL` | Vehicle API URL (default: `http://vehicle-service:8100`) |
+| `GOOGLE_PROJECT_ID` | Your Google Actions project ID |
+
+## Development
+
+The extension has a `/fulfillment/dev` endpoint for local testing:
+
+```bash
+# SYNC — list all vehicles as devices
+curl -X POST http://localhost:8444/fulfillment/dev \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "test-1", "inputs": [{"intent": "action.devices.SYNC"}]}'
+
+# QUERY — get vehicle status
+curl -X POST http://localhost:8444/fulfillment/dev \
+  -H "Content-Type: application/json" \
+  -d '{"requestId": "test-2", "inputs": [{"intent": "action.devices.QUERY", "payload": {"devices": [{"id": "VEHICLE_ID"}]}}]}'
+```
+
+## File Structure
+
+```
+extensions/google_home/
+├── Dockerfile
+├── requirements.txt
+├── action.json             # Action manifest
+└── src/
+    ├── main.py             # FastAPI app (fulfillment webhook)
+    ├── traits.py           # Smart Home device trait mapping
+    ├── vehicle_api.py      # HTTP client for Vehicle API
+    └── responses.py        # Google Smart Home response builders
+```

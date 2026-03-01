@@ -1,8 +1,8 @@
 # UniClaw
 
-Control your vehicle via WhatsApp or Telegram. Send natural language messages like "What's my battery level?" or "Lock the car" and get instant responses.
+Control your vehicle via messaging, voice, or API. Send natural language messages like "What's my battery level?" or "Lock the car" and get instant responses through WhatsApp, Telegram, Discord, Slack, Alexa, Google Home, and more.
 
-**Currently supported:** Kia Connect USA (EV9, EV6, and other Kia/Hyundai EVs) + a demo provider for testing. The multi-provider framework supports multiple vehicles across different providers.
+**Supports 27+ vehicle brands** including BMW, Tesla, Ford, Chevrolet, Mercedes-Benz, Toyota, Hyundai, Kia, Volkswagen, Rivian, Porsche, Audi, Volvo, and more — plus a demo provider for testing. The multi-provider framework supports multiple vehicles across different providers simultaneously.
 
 ## Architecture
 
@@ -12,18 +12,83 @@ Control your vehicle via WhatsApp or Telegram. Send natural language messages li
 
 | Component | Technology | Description |
 |-----------|------------|-------------|
-| **Messaging Channels** | WhatsApp Web, Telegram Bot | Configurable via `ENABLE_*` env vars |
+| **Messaging Channels** | WhatsApp, Telegram, Discord, Slack, Matrix, IRC, Email, and more | 12 channels configurable via `ENABLE_*` env vars |
+| **Voice Assistants** | Alexa, Google Home | Standalone extensions via Docker profiles |
 | **AI Agent** | ZeroClaw + Claude Sonnet 4.6 | Natural language understanding, tool use, memory |
 | **Vehicle API** | FastAPI (Python) | REST API with auth, rate limiting, encrypted secrets |
-| **Vehicle Providers** | Kia Connect USA, Demo | Provider registry with pluggable adapters (extensible to other makes) |
+| **Vehicle Providers** | 27 brands + Demo | Provider registry with pluggable adapters |
 | **Security** | Fernet AES-128-CBC | Auto-encrypted credentials, non-root containers, HMAC tokens |
+
+## Supported Vehicles
+
+| Provider | Brands | Auth | Library |
+|----------|--------|------|---------|
+| **BMW** | BMW, Mini | Username/password | `bimmer-connected` |
+| **Tesla** | Tesla | Fleet API OAuth2 token | `tesla-fleet-api` |
+| **Hyundai/Kia/Genesis** | Hyundai, Kia, Genesis | Username/password + PIN | `hyundai-kia-connect-api` |
+| **Kia Connect USA** | Kia (USA only) | Username/password + OTP | Custom client |
+| **Renault** | Renault | Username/password | `renault-api` |
+| **Subaru** | Subaru | Username/password + PIN | `subarulink` |
+| **Volkswagen** | Volkswagen | Username/password | `weconnect` |
+| **Mazda** | Mazda | Email/password | `pymazda` |
+| **Porsche** | Porsche | Username/password | `pyporscheconnectapi` |
+| **Skoda** | Skoda | Username/password | `skodaconnect` |
+| **Jaguar/Land Rover** | Jaguar, Land Rover | Username/password | `jlrpy` |
+| **Audi** | Audi | Username/password + SPIN | `audiconnectpy` |
+| **Ford** | Ford | Username/password + VIN | Custom client |
+| **Chevrolet/GM** | Chevrolet, GMC, Buick, Cadillac | Username/password + PIN | Custom client |
+| **Mercedes-Benz** | Mercedes-Benz | OAuth2 client credentials | Custom client |
+| **Volvo** | Volvo (AAOS) | Username/password + VCC API key | Custom client |
+| **Polestar** | Polestar | Username/password | Custom client |
+| **Toyota** | Toyota | Username/password | Custom client |
+| **Nissan** | Nissan Leaf | Username/password | Custom client |
+| **Honda** | Honda | Username/password | Custom client |
+| **Stellantis** | Citroen, Peugeot, DS, Opel, Fiat, Jeep, Alfa Romeo | Username/password + OAuth2 | Custom client |
+| **Rivian** | Rivian | Username/password + OTP | Custom client |
+| **CUPRA** | CUPRA | Username/password | Custom client |
+| **SEAT** | SEAT | Username/password | Custom client |
+| **Lucid** | Lucid Motors | Username/password | Custom client |
+| **BYD** | BYD | Username/password | Custom client |
+| **NIO** | NIO | Username/password | Custom client |
+| **XPeng** | XPeng | Username/password | Custom client |
+| **Demo** | (fake vehicles) | None | Built-in |
+
+Providers are auto-registered at startup when their credentials are present in `.env`. You can run multiple providers simultaneously.
+
+## Supported Channels
+
+| Channel | Type | Privacy | Enable |
+|---------|------|---------|--------|
+| **WhatsApp Web** | Linked device | Sees all chats (use `WHATSAPP_ALLOWED_CHAT` to restrict) | `ENABLE_WHATSAPP=true` |
+| **WhatsApp Business** | Meta Cloud API | Business account only | `ENABLE_WHATSAPP_BUSINESS=true` |
+| **Telegram** | Bot API | Bot only sees direct messages | `ENABLE_TELEGRAM=true` |
+| **Discord** | Bot via WebSocket | Bot only sees invited guilds/channels | `ENABLE_DISCORD=true` |
+| **Slack** | Bot API (Socket Mode) | Bot only sees added channels | `ENABLE_SLACK=true` |
+| **Mattermost** | Bot API | Bot only sees assigned channels | `ENABLE_MATTERMOST=true` |
+| **Matrix** | Client-Server API | Dedicated account; room filter | `ENABLE_MATRIX=true` |
+| **IRC** | IRC protocol | Channel-based | `ENABLE_IRC=true` |
+| **Email** | IMAP + SMTP | Sender whitelist | `ENABLE_EMAIL=true` |
+| **Webhook** | HTTP in/out | Secret-protected | `ENABLE_WEBHOOK=true` |
+| **Lark** | Lark/Feishu API | User whitelist | `ENABLE_LARK=true` |
+| **CLI** | Terminal | Local only | `ENABLE_CLI=true` |
+
+Multiple channels can run simultaneously.
+
+## Voice Assistants
+
+| Assistant | Status | Enable |
+|-----------|--------|--------|
+| **Amazon Alexa** | Implemented | `docker compose --profile alexa up` |
+| **Google Home** | Implemented | `docker compose --profile google-home up` |
+
+Voice assistants run as standalone extension services that call the Vehicle API. They auto-discover all your vehicles regardless of provider. See [extensions/](extensions/) for details.
 
 ## Prerequisites
 
 - Docker and Docker Compose v2
-- A vehicle provider account (currently: Kia Connect USA) — or use the demo provider for testing
+- A vehicle provider account (any of the 27 supported brands) — or use the demo provider for testing
 - An Anthropic API key ([console.anthropic.com](https://console.anthropic.com))
-- WhatsApp and/or Telegram on your phone
+- At least one messaging channel or voice assistant configured
 
 ## Quick Start
 
@@ -33,7 +98,12 @@ Control your vehicle via WhatsApp or Telegram. Send natural language messages li
 curl -fsSL https://raw.githubusercontent.com/uniclaw-labs/uniclaw/main/setup.sh | bash
 ```
 
-The setup script will prompt for your credentials, auto-encrypt your password, generate a secure API token, build the containers, and start everything.
+The setup script will:
+1. Prompt you to select your vehicle brand(s)
+2. Collect the required credentials for each provider
+3. Let you choose messaging channels (WhatsApp, Telegram, Discord, etc.)
+4. Auto-encrypt your passwords and generate a secure API token
+5. Build the containers and start everything
 
 ### Manual setup
 
@@ -54,17 +124,31 @@ docker compose logs -f zeroclaw           # Watch the logs
 
 ## Configuration
 
-Copy `.env.example` to `.env` and fill in:
+Copy `.env.example` to `.env` and fill in the sections relevant to your setup. Each provider and channel has its own section with clear variable names.
 
-### Vehicle Provider (Kia Connect — optional)
+### Vehicle Providers
 
-| Variable | Description |
-|----------|-------------|
-| `KIA_USERNAME` | Your Kia Connect email (leave blank for demo-only mode) |
-| `KIA_PASSWORD` | Your Kia Connect password (or use `KIA_PASSWORD_ENCRYPTED`) |
-| `KIA_VEHICLE_ID` | Your vehicle ID (found after first login via `GET /vehicles`) |
-| `KIA_OTP_NOTIFY_TYPE` | OTP delivery method: `EMAIL` or `SMS` |
-| `DEMO_ENABLED` | Enable demo provider with fake vehicles (`true`/`false`, default: `false`) |
+Enable a provider by filling in its credentials. Leave blank to skip. Examples:
+
+```bash
+# BMW
+BMW_USERNAME=your-email@example.com
+BMW_PASSWORD=your-password
+BMW_REGION=NORTH_AMERICA
+
+# Tesla (Fleet API)
+TESLA_ACCESS_TOKEN=your-oauth2-token
+
+# Ford
+FORD_USERNAME=your-email@example.com
+FORD_PASSWORD=your-password
+FORD_VIN=your-vin
+
+# Demo (no credentials needed)
+DEMO_ENABLED=true
+```
+
+See `.env.example` for the full list of all 27 providers and their required variables.
 
 ### Framework
 
@@ -72,13 +156,38 @@ Copy `.env.example` to `.env` and fill in:
 |----------|-------------|
 | `VEHICLE_API_TOKEN` | A random bearer token to protect the local API |
 | `ANTHROPIC_API_KEY` | Your Anthropic API key |
-| `ENABLE_WHATSAPP` | Enable WhatsApp channel (`true`/`false`, default: `true`) |
-| `ENABLE_TELEGRAM` | Enable Telegram channel (`true`/`false`, default: `false`) |
-| `WHATSAPP_PHONE` | Your phone number (digits only, with country code) |
-| `WHATSAPP_ALLOWED` | Same number in E.164 format (e.g. `+11234567890`) |
-| `WHATSAPP_ALLOWED_CHAT` | (Optional) Restrict to a single WhatsApp group JID |
-| `TELEGRAM_BOT_TOKEN` | Telegram bot token from @BotFather |
-| `TELEGRAM_ALLOWED_USER` | Your Telegram user ID or @username |
+| `DEMO_ENABLED` | Enable demo provider with fake vehicles (`true`/`false`) |
+
+### Messaging Channels
+
+Enable channels with `ENABLE_*=true` and provide their credentials:
+
+```bash
+# Telegram
+ENABLE_TELEGRAM=true
+TELEGRAM_BOT_TOKEN=123456:ABCDEFGHijklmnopqrstuvwxyz
+TELEGRAM_ALLOWED_USER=your-user-id
+
+# Discord
+ENABLE_DISCORD=true
+DISCORD_BOT_TOKEN=your-bot-token
+DISCORD_ALLOWED_USERS=userid1,userid2
+```
+
+### Voice Assistants
+
+Voice assistants use Docker Compose profiles — they don't start by default:
+
+```bash
+# Start with Alexa
+docker compose --profile alexa up -d
+
+# Start with Google Home
+docker compose --profile google-home up -d
+
+# Start with both
+docker compose --profile alexa --profile google-home up -d
+```
 
 ## Encrypting Secrets
 
@@ -97,33 +206,32 @@ docker compose run --rm --build encrypt-decrypt
 
 ## First-Time Setup
 
-### 1. WhatsApp Pairing
+### 1. Channel Pairing
 
-After starting the containers, check the ZeroClaw logs:
+**WhatsApp:** Check the ZeroClaw logs for the pair code:
 
 ```bash
 docker compose logs -f zeroclaw
-```
-
-Look for the pair code:
-
-```
-WhatsApp Web pair code received: ABCD1234
+# Look for: WhatsApp Web pair code received: ABCD1234
 ```
 
 On your phone: **WhatsApp > Settings > Linked Devices > Link a Device > Link with phone number instead** and enter the code.
 
+**Telegram:** Create a bot via @BotFather, add the token to `.env`, and message your bot.
+
+**Other channels:** See `.env.example` for channel-specific setup instructions.
+
 ### 2. Vehicle Authentication
 
-The vehicle service will attempt to log in on startup. Kia Connect requires a one-time OTP code sent to your email.
+The vehicle service attempts to log in on startup. Some providers (Kia, Rivian) require OTP verification.
 
-Check if OTP is pending:
+Check auth status:
 
 ```bash
-curl -s localhost:8100/providers/kia/auth/status -H "Authorization: Bearer YOUR_TOKEN"
+curl -s localhost:8100/providers -H "Authorization: Bearer YOUR_TOKEN"
 ```
 
-Submit the OTP code from your email:
+Submit an OTP code (if required):
 
 ```bash
 curl -s -X POST localhost:8100/providers/kia/auth/otp \
@@ -132,7 +240,7 @@ curl -s -X POST localhost:8100/providers/kia/auth/otp \
   -d '{"code": "123456"}'
 ```
 
-After authentication, the session is persisted and automatically refreshed every 4 hours to avoid re-authentication.
+After authentication, sessions are persisted and automatically refreshed to avoid re-authentication.
 
 ### 3. Find Your Vehicle ID
 
@@ -142,11 +250,9 @@ List all vehicles across all providers:
 curl -s localhost:8100/vehicles -H "Authorization: Bearer YOUR_TOKEN"
 ```
 
-Update `KIA_VEHICLE_ID` in `.env` and restart.
-
 ## What You Can Do
 
-Send these via WhatsApp or Telegram:
+Send these via any configured channel or voice assistant:
 
 | Message | What happens |
 |---------|-------------|
@@ -158,6 +264,8 @@ Send these via WhatsApp or Telegram:
 | "Cool down the car" | Starts climate at 68F for 10 min |
 | "Start charging" | Starts EV charging |
 | "Set charge limit to 80%" | Sets AC charge limit |
+
+For multi-vehicle setups, specify which car: "Lock the Tesla" or "What's the BMW's battery?"
 
 ## Vehicle API Endpoints
 
@@ -201,7 +309,7 @@ See the [Development Guide](docs/development.md) for local setup, running tests,
 docker compose run --rm test
 ```
 
-Runs 68 tests covering models, auth logic, providers, registry, and all API endpoints.
+Runs 379 tests covering models, auth logic, providers, adapters, extensions, security, and all API endpoints.
 
 ## Project Structure
 
@@ -218,24 +326,58 @@ uniclaw/
       crypto.py                   # Fernet encryption helpers
       logging/                    # Structured logging (JSON + console formatters)
     providers/                    # Vehicle provider implementations (peer package)
-      kia/                        # Kia Connect USA provider
-        adapter.py                # KiaProvider: wraps KiaClient into VehicleProvider
-        client.py                 # Low-level Kia Connect API client
-        auth.py                   # Auth manager with OTP flow + session refresh
+      kia/                        # Kia Connect USA (custom client + OTP auth)
+      bmw/                        # BMW / Mini (bimmer-connected)
+      tesla/                      # Tesla (Fleet API)
+      hyundai_kia/                # Hyundai / Kia / Genesis (extended)
+      renault/                    # Renault (renault-api)
+      subaru/                     # Subaru (subarulink)
+      volkswagen/                 # Volkswagen (weconnect)
+      mazda/                      # Mazda (pymazda)
+      porsche/                    # Porsche (pyporscheconnectapi)
+      skoda/                      # Skoda (skodaconnect)
+      jlr/                        # Jaguar / Land Rover (jlrpy)
+      audi/                       # Audi (audiconnectpy)
+      ford/                       # Ford (FordPass)
+      onstar/                     # Chevrolet / GM (OnStar)
+      mercedes/                   # Mercedes-Benz
+      volvo/                      # Volvo (AAOS)
+      polestar/                   # Polestar
+      toyota/                     # Toyota
+      nissan/                     # Nissan Leaf
+      honda/                      # Honda
+      stellantis/                 # Stellantis (Citroen/Peugeot/Fiat/Jeep)
+      rivian/                     # Rivian
+      cupra/                      # CUPRA
+      seat/                       # SEAT
+      lucid/                      # Lucid Motors
+      byd/                        # BYD
+      nio/                        # NIO
+      xpeng/                      # XPeng
       demo/                       # Demo provider for testing
-        provider.py               # DemoProvider: fake vehicles, no auth needed
-  tests/                          # pytest suite (68 tests)
-  extensions/                     # Platform extensions (Alexa, Google Home)
+  tests/                          # pytest suite (379 tests)
+  extensions/                     # Voice assistant extensions
+    alexa/                        # Amazon Alexa skill (FastAPI + ask-sdk)
+    google_home/                  # Google Home action (FastAPI + Smart Home)
   zeroclaw/                       # ZeroClaw AI agent configuration
-    config.base.toml.tmpl         # Base config template (provider, agent, security)
-    config.whatsapp.toml.tmpl     # WhatsApp channel fragment (appended if enabled)
-    config.telegram.toml.tmpl     # Telegram channel fragment (appended if enabled)
-    SOUL.md.tmpl                  # Agent personality template (rendered at startup)
+    config.base.toml.tmpl         # Base config template
+    config.whatsapp.toml.tmpl     # WhatsApp channel fragment
+    config.telegram.toml.tmpl     # Telegram channel fragment
+    config.discord.toml.tmpl      # Discord channel fragment
+    config.slack.toml.tmpl        # Slack channel fragment
+    config.mattermost.toml.tmpl   # Mattermost channel fragment
+    config.matrix.toml.tmpl       # Matrix channel fragment
+    config.irc.toml.tmpl          # IRC channel fragment
+    config.webhook.toml.tmpl      # Webhook channel fragment
+    config.email.toml.tmpl        # Email channel fragment
+    config.whatsapp_business.toml.tmpl  # WhatsApp Business fragment
+    config.lark.toml.tmpl         # Lark/Feishu channel fragment
+    SOUL.md.tmpl                  # Agent personality template
     AGENTS.md                     # Agent tool reference
-    entrypoint.sh                 # Assembles config from fragments and starts ZeroClaw
+    entrypoint.sh                 # Assembles config from fragments
   docs/
-  Dockerfile                      # Multi-stage: vehicle-service, zeroclaw, test targets
-  docker-compose.yml              # Orchestrates services + test/encrypt commands
+  Dockerfile                      # Multi-stage: vehicle-service, zeroclaw, test
+  docker-compose.yml              # Orchestrates all services + extensions
   pyproject.toml                  # Project metadata and dependencies
   requirements.txt                # Pinned production dependencies
   setup.sh                        # Interactive setup script
@@ -245,10 +387,34 @@ uniclaw/
 
 Channels are toggled via `ENABLE_*` variables in `.env`. You can run multiple channels simultaneously.
 
-| Channel | Privacy | Setup |
-|---------|---------|-------|
-| **WhatsApp** (`ENABLE_WHATSAPP=true`) | Personal account — use `WHATSAPP_ALLOWED_CHAT` to restrict to one group | Pair code flow |
-| **Telegram** (`ENABLE_TELEGRAM=true`) | Bot account — only sees messages sent to the bot | Create bot via @BotFather |
+### Bot-Based Channels (recommended for privacy)
+
+| Channel | Privacy Model | Setup |
+|---------|---------------|-------|
+| **Telegram** (`ENABLE_TELEGRAM=true`) | Bot only sees messages sent directly to it | Create bot via @BotFather |
+| **Discord** (`ENABLE_DISCORD=true`) | Bot only sees guilds/channels it's invited to | Create bot in Discord Developer Portal |
+| **Slack** (`ENABLE_SLACK=true`) | Bot only sees channels it's added to | Create Slack App with Bot Token |
+| **Mattermost** (`ENABLE_MATTERMOST=true`) | Bot only sees assigned channels | Create bot in Mattermost admin |
+| **Matrix** (`ENABLE_MATRIX=true`) | Dedicated account; room filter | Create bot account on homeserver |
+
+### Personal Account Channels
+
+| Channel | Privacy Model | Setup |
+|---------|---------------|-------|
+| **WhatsApp Web** (`ENABLE_WHATSAPP=true`) | Sees all chats — use `WHATSAPP_ALLOWED_CHAT` to restrict | Pair code flow |
+| **WhatsApp Business** (`ENABLE_WHATSAPP_BUSINESS=true`) | Business account only | Meta Cloud API setup |
+
+### Other Channels
+
+| Channel | Privacy Model | Setup |
+|---------|---------------|-------|
+| **Email** (`ENABLE_EMAIL=true`) | Sender whitelist via `EMAIL_ALLOWED_SENDERS` | IMAP/SMTP credentials |
+| **IRC** (`ENABLE_IRC=true`) | Channel-based | IRC server + channel config |
+| **Webhook** (`ENABLE_WEBHOOK=true`) | Secret-protected HTTP endpoint | Set `WEBHOOK_SECRET` |
+| **Lark** (`ENABLE_LARK=true`) | User whitelist | Lark app credentials |
+| **CLI** (`ENABLE_CLI=true`) | Local terminal only | No setup needed |
+
+For maximum privacy, we recommend **Telegram** — the bot has zero access to your personal messages by design.
 
 ### Setting Up Telegram
 
@@ -263,8 +429,6 @@ Channels are toggled via `ENABLE_*` variables in `.env`. You can run multiple ch
    ```
 5. Restart: `docker compose restart zeroclaw`
 6. Open a chat with your bot on Telegram and send a message
-
-The bot only responds to users listed in `TELEGRAM_ALLOWED_USER`. Unlike WhatsApp Web, a Telegram bot has zero access to your personal messages.
 
 ## Restricting to a WhatsApp Group
 
@@ -298,8 +462,7 @@ Not all messaging channels are equal when it comes to privacy. Some require acce
 | **Telegram** | Bot API polling | Bot only sees messages sent directly to it — zero access to personal chats | Yes |
 | **Discord** | Bot via WebSocket | Bot only sees guilds/channels it's invited to | Yes |
 | **Slack** | Bot API polling | Bot only sees channels it's added to | Yes |
-| **Signal** | SSE via signal-cli | Dedicated number; supports `group_id` filter | Yes |
-| **Matrix** | Sync API | Dedicated account; supports `room_id` filter | Yes (Element) |
+| **Matrix** | Sync API | Dedicated account; supports room filter | Yes (Element) |
 | **Mattermost** | Bot API polling | Bot only sees channels via `channel_id` filter | Yes |
 
 **Channels that require personal account access:**
@@ -307,7 +470,6 @@ Not all messaging channels are equal when it comes to privacy. Some require acce
 | Channel | How It Works | Privacy Model | iPhone App |
 |---------|-------------|---------------|------------|
 | **WhatsApp Web** | Linked device (multi-device API) | Sees all chats by default — use `WHATSAPP_ALLOWED_CHAT` to restrict to one group | Yes |
-| **iMessage** | Local Messages.db access | Reads entire local message database | No (macOS only) |
 
 For maximum privacy, we recommend **Telegram** — the bot has zero access to your personal messages by design (enforced by the Telegram Bot API), and it requires no workarounds or source patches to filter messages.
 
@@ -342,11 +504,15 @@ The vehicle session is automatically maintained:
 
 **"session expired" errors**: The background refresh should prevent this. If it happens, the service will automatically attempt to refresh. You may need to provide a new OTP code if the refresh token itself has expired.
 
+**Provider not registering**: Check that the required credentials are set in `.env`. Providers only register when their credentials are present. Check the startup logs: `docker compose logs vehicle-service | grep -i "register"`.
+
 ## Acknowledgments
 
 This project builds on the work of:
 
 - **[ZeroClaw](https://github.com/zeroclaw-labs/zeroclaw)** — the AI agent framework that powers the natural language interface, with native WhatsApp Web and Telegram channel support built in Rust.
-- **[ha_kia_hyundai_USA](https://github.com/MarcusTaz/ha_kia_hyundai_USA)** by [MarcusTaz](https://github.com/MarcusTaz) — the Home Assistant integration for Kia Connect USA that served as the reference for the vehicle provider API client. The Kia Connect protocol implementation in this project was reimplemented from their work.
+- **[ha_kia_hyundai_USA](https://github.com/MarcusTaz/ha_kia_hyundai_USA)** by [MarcusTaz](https://github.com/MarcusTaz) — the Home Assistant integration for Kia Connect USA that served as the reference for the vehicle provider API client.
+- The Home Assistant community — many provider implementations were ported from or inspired by HA custom integrations.
+- **[bimmer-connected](https://github.com/bimmer-connected/bimmer_connected)**, **[tesla-fleet-api](https://github.com/Teslemetry/python-tesla-fleet-api)**, **[hyundai-kia-connect-api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api)**, and other open-source vehicle API libraries.
 
-Special thanks to both projects for making this possible.
+Special thanks to all these projects for making this possible.

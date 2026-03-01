@@ -65,11 +65,17 @@ banner() {
   printf "${BOLD} / ___ / /_/ / /_/ (_) / ____/ / / /_/ / /_ ${NC}\n"
   printf "${BOLD}/_/  |_\__,_/\__/\___/_/   /_/_/\____/\__/ ${NC}\n"
   printf "\n"
-  printf "  ${DIM}Vehicle automation via WhatsApp & Telegram${NC}\n"
+  printf "  ${DIM}Vehicle automation via voice, chat, and messaging${NC}\n"
   printf "\n"
 }
 
-# ── Provider: Kia Connect USA ──────────────────────────────────────
+# ══════════════════════════════════════════════════════════════════════
+# PROVIDER CONFIGURATION FUNCTIONS
+# Each configure_<provider>() prompts for credentials.
+# Each write_<provider>_env() outputs the .env block to stdout.
+# ══════════════════════════════════════════════════════════════════════
+
+# ── Kia Connect USA ──────────────────────────────────────────────────
 
 configure_kia() {
   printf "\n  ${DIM}── Kia Connect USA credentials ──${NC}\n"
@@ -84,6 +90,708 @@ write_kia_env() {
   printf 'KIA_PASSWORD=%s\n' "$PROVIDER_PASS"
   printf 'KIA_VEHICLE_ID=\n'
   printf 'KIA_OTP_NOTIFY_TYPE=%s\n' "$PROVIDER_OTP"
+}
+
+# ── Hyundai / Genesis ────────────────────────────────────────────────
+
+configure_hyundai_kia() {
+  printf "\n  ${DIM}── Hyundai / Genesis credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+  ask "Brand (1=Kia, 2=Hyundai, 3=Genesis)" "2"; HK_BRAND="$REPLY"
+  ask "Region (1=Europe, 2=Canada, 3=USA, 4=China, 5=Australia)" "3"; HK_REGION="$REPLY"
+  ask_secret "PIN (for remote commands)"; PROVIDER_PIN="$REPLY"
+}
+
+write_hyundai_kia_env() {
+  printf '# ── Vehicle Provider: Hyundai / Genesis ────────────────────────────\n'
+  printf 'HYUNDAI_KIA_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'HYUNDAI_KIA_PASSWORD=%s\n' "$PROVIDER_PASS"
+  printf 'HYUNDAI_KIA_BRAND=%s\n' "$HK_BRAND"
+  printf 'HYUNDAI_KIA_REGION=%s\n' "$HK_REGION"
+  printf 'HYUNDAI_KIA_PIN=%s\n' "$PROVIDER_PIN"
+}
+
+# ── Toyota ───────────────────────────────────────────────────────────
+
+configure_toyota() {
+  printf "\n  ${DIM}── Toyota credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+  ask "Region (NA, EU, JP)" "NA"; TOYOTA_REGION="$REPLY"
+}
+
+write_toyota_env() {
+  printf '# ── Vehicle Provider: Toyota ───────────────────────────────────────\n'
+  printf 'TOYOTA_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'TOYOTA_PASSWORD=%s\n' "$PROVIDER_PASS"
+  printf 'TOYOTA_REGION=%s\n' "$TOYOTA_REGION"
+}
+
+# ── Honda ────────────────────────────────────────────────────────────
+
+configure_honda() {
+  printf "\n  ${DIM}── Honda credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+  ask "Region (NA, EU)" "NA"; HONDA_REGION="$REPLY"
+}
+
+write_honda_env() {
+  printf '# ── Vehicle Provider: Honda ────────────────────────────────────────\n'
+  printf 'HONDA_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'HONDA_PASSWORD=%s\n' "$PROVIDER_PASS"
+  printf 'HONDA_REGION=%s\n' "$HONDA_REGION"
+}
+
+# ── Nissan ───────────────────────────────────────────────────────────
+
+configure_nissan() {
+  printf "\n  ${DIM}── Nissan credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+  ask "Region (US, EU, JP, AU)" "US"; NISSAN_REGION="$REPLY"
+}
+
+write_nissan_env() {
+  printf '# ── Vehicle Provider: Nissan ───────────────────────────────────────\n'
+  printf 'NISSAN_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'NISSAN_PASSWORD=%s\n' "$PROVIDER_PASS"
+  printf 'NISSAN_REGION=%s\n' "$NISSAN_REGION"
+}
+
+# ── Mazda ────────────────────────────────────────────────────────────
+
+configure_mazda() {
+  printf "\n  ${DIM}── Mazda credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+  ask "Region (MNAO=North America, MME=Europe, MJO=Japan)" "MNAO"; MAZDA_REGION="$REPLY"
+}
+
+write_mazda_env() {
+  printf '# ── Vehicle Provider: Mazda ────────────────────────────────────────\n'
+  printf 'MAZDA_EMAIL=%s\n' "$PROVIDER_EMAIL"
+  printf 'MAZDA_PASSWORD=%s\n' "$PROVIDER_PASS"
+  printf 'MAZDA_REGION=%s\n' "$MAZDA_REGION"
+}
+
+# ── Subaru ───────────────────────────────────────────────────────────
+
+configure_subaru() {
+  printf "\n  ${DIM}── Subaru credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+  ask_secret "PIN (for remote commands)"; PROVIDER_PIN="$REPLY"
+  ask "Device name" "UniClaw"; SUBARU_DEVICE_NAME="$REPLY"
+}
+
+write_subaru_env() {
+  printf '# ── Vehicle Provider: Subaru ───────────────────────────────────────\n'
+  printf 'SUBARU_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'SUBARU_PASSWORD=%s\n' "$PROVIDER_PASS"
+  printf 'SUBARU_DEVICE_ID=\n'
+  printf 'SUBARU_PIN=%s\n' "$PROVIDER_PIN"
+  printf 'SUBARU_DEVICE_NAME=%s\n' "$SUBARU_DEVICE_NAME"
+}
+
+# ── BMW ──────────────────────────────────────────────────────────────
+
+configure_bmw() {
+  printf "\n  ${DIM}── BMW / Mini credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+  ask "Region (NORTH_AMERICA, REST_OF_WORLD, CHINA)" "NORTH_AMERICA"; BMW_REGION="$REPLY"
+}
+
+write_bmw_env() {
+  printf '# ── Vehicle Provider: BMW / Mini ───────────────────────────────────\n'
+  printf 'BMW_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'BMW_PASSWORD=%s\n' "$PROVIDER_PASS"
+  printf 'BMW_REGION=%s\n' "$BMW_REGION"
+}
+
+# ── Mercedes-Benz ────────────────────────────────────────────────────
+
+configure_mercedes() {
+  printf "\n  ${DIM}── Mercedes-Benz credentials ──${NC}\n"
+  info "Requires Mercedes Developer API credentials (developer.mercedes-benz.com)"
+  ask "Client ID"; MERCEDES_CLIENT_ID="$REPLY"
+  ask_secret "Client secret"; MERCEDES_CLIENT_SECRET="$REPLY"
+  ask_secret "Access token"; MERCEDES_ACCESS_TOKEN="$REPLY"
+  ask_secret "Refresh token (optional)"; MERCEDES_REFRESH_TOKEN="$REPLY"
+}
+
+write_mercedes_env() {
+  printf '# ── Vehicle Provider: Mercedes-Benz ────────────────────────────────\n'
+  printf 'MERCEDES_CLIENT_ID=%s\n' "$MERCEDES_CLIENT_ID"
+  printf 'MERCEDES_CLIENT_SECRET=%s\n' "$MERCEDES_CLIENT_SECRET"
+  printf 'MERCEDES_ACCESS_TOKEN=%s\n' "$MERCEDES_ACCESS_TOKEN"
+  printf 'MERCEDES_REFRESH_TOKEN=%s\n' "$MERCEDES_REFRESH_TOKEN"
+}
+
+# ── Audi ─────────────────────────────────────────────────────────────
+
+configure_audi() {
+  printf "\n  ${DIM}── Audi credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+  ask "Country code" "US"; AUDI_COUNTRY="$REPLY"
+  ask_secret "S-PIN (for remote commands)"; PROVIDER_PIN="$REPLY"
+}
+
+write_audi_env() {
+  printf '# ── Vehicle Provider: Audi ─────────────────────────────────────────\n'
+  printf 'AUDI_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'AUDI_PASSWORD=%s\n' "$PROVIDER_PASS"
+  printf 'AUDI_COUNTRY=%s\n' "$AUDI_COUNTRY"
+  printf 'AUDI_SPIN=%s\n' "$PROVIDER_PIN"
+}
+
+# ── Volkswagen ───────────────────────────────────────────────────────
+
+configure_volkswagen() {
+  printf "\n  ${DIM}── Volkswagen credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+}
+
+write_volkswagen_env() {
+  printf '# ── Vehicle Provider: Volkswagen ───────────────────────────────────\n'
+  printf 'VOLKSWAGEN_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'VOLKSWAGEN_PASSWORD=%s\n' "$PROVIDER_PASS"
+}
+
+# ── Porsche ──────────────────────────────────────────────────────────
+
+configure_porsche() {
+  printf "\n  ${DIM}── Porsche credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+}
+
+write_porsche_env() {
+  printf '# ── Vehicle Provider: Porsche ──────────────────────────────────────\n'
+  printf 'PORSCHE_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'PORSCHE_PASSWORD=%s\n' "$PROVIDER_PASS"
+}
+
+# ── Volvo ────────────────────────────────────────────────────────────
+
+configure_volvo() {
+  printf "\n  ${DIM}── Volvo credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+  ask "VCC API key (from developer.volvocars.com, optional)" ""; VOLVO_VCC_API_KEY="$REPLY"
+}
+
+write_volvo_env() {
+  printf '# ── Vehicle Provider: Volvo ────────────────────────────────────────\n'
+  printf 'VOLVO_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'VOLVO_PASSWORD=%s\n' "$PROVIDER_PASS"
+  printf 'VOLVO_VCC_API_KEY=%s\n' "$VOLVO_VCC_API_KEY"
+}
+
+# ── Renault ──────────────────────────────────────────────────────────
+
+configure_renault() {
+  printf "\n  ${DIM}── Renault credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+  ask "Locale" "en_US"; RENAULT_LOCALE="$REPLY"
+  ask "Account ID (optional, found in My Renault app)" ""; RENAULT_ACCOUNT_ID="$REPLY"
+}
+
+write_renault_env() {
+  printf '# ── Vehicle Provider: Renault ──────────────────────────────────────\n'
+  printf 'RENAULT_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'RENAULT_PASSWORD=%s\n' "$PROVIDER_PASS"
+  printf 'RENAULT_LOCALE=%s\n' "$RENAULT_LOCALE"
+  printf 'RENAULT_ACCOUNT_ID=%s\n' "$RENAULT_ACCOUNT_ID"
+}
+
+# ── Polestar ─────────────────────────────────────────────────────────
+
+configure_polestar() {
+  printf "\n  ${DIM}── Polestar credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+}
+
+write_polestar_env() {
+  printf '# ── Vehicle Provider: Polestar ─────────────────────────────────────\n'
+  printf 'POLESTAR_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'POLESTAR_PASSWORD=%s\n' "$PROVIDER_PASS"
+}
+
+# ── Skoda ────────────────────────────────────────────────────────────
+
+configure_skoda() {
+  printf "\n  ${DIM}── Skoda credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+}
+
+write_skoda_env() {
+  printf '# ── Vehicle Provider: Skoda ────────────────────────────────────────\n'
+  printf 'SKODA_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'SKODA_PASSWORD=%s\n' "$PROVIDER_PASS"
+}
+
+# ── SEAT ─────────────────────────────────────────────────────────────
+
+configure_seat() {
+  printf "\n  ${DIM}── SEAT credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+}
+
+write_seat_env() {
+  printf '# ── Vehicle Provider: SEAT ─────────────────────────────────────────\n'
+  printf 'SEAT_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'SEAT_PASSWORD=%s\n' "$PROVIDER_PASS"
+}
+
+# ── CUPRA ────────────────────────────────────────────────────────────
+
+configure_cupra() {
+  printf "\n  ${DIM}── CUPRA credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+}
+
+write_cupra_env() {
+  printf '# ── Vehicle Provider: CUPRA ────────────────────────────────────────\n'
+  printf 'CUPRA_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'CUPRA_PASSWORD=%s\n' "$PROVIDER_PASS"
+}
+
+# ── Stellantis (Citroen/Peugeot/Fiat/Jeep) ──────────────────────────
+
+configure_stellantis() {
+  printf "\n  ${DIM}── Stellantis credentials ──${NC}\n"
+  info "Covers Citroen, Peugeot, DS, Opel, Vauxhall, Fiat, Jeep, Alfa Romeo"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+  ask "Brand (citroen, peugeot, ds, opel, vauxhall, fiat, jeep, alfaromeo)" "peugeot"; STELLANTIS_BRAND="$REPLY"
+  ask "Client ID (from Stellantis developer portal)" ""; STELLANTIS_CLIENT_ID="$REPLY"
+  ask_secret "Client secret"; STELLANTIS_CLIENT_SECRET="$REPLY"
+}
+
+write_stellantis_env() {
+  printf '# ── Vehicle Provider: Stellantis ───────────────────────────────────\n'
+  printf 'STELLANTIS_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'STELLANTIS_PASSWORD=%s\n' "$PROVIDER_PASS"
+  printf 'STELLANTIS_BRAND=%s\n' "$STELLANTIS_BRAND"
+  printf 'STELLANTIS_CLIENT_ID=%s\n' "$STELLANTIS_CLIENT_ID"
+  printf 'STELLANTIS_CLIENT_SECRET=%s\n' "$STELLANTIS_CLIENT_SECRET"
+}
+
+# ── Tesla ────────────────────────────────────────────────────────────
+
+configure_tesla() {
+  printf "\n  ${DIM}── Tesla credentials ──${NC}\n"
+  info "Requires a Fleet API access token (developer.tesla.com)"
+  ask_secret "Access token"; TESLA_ACCESS_TOKEN="$REPLY"
+}
+
+write_tesla_env() {
+  printf '# ── Vehicle Provider: Tesla ────────────────────────────────────────\n'
+  printf 'TESLA_ACCESS_TOKEN=%s\n' "$TESLA_ACCESS_TOKEN"
+}
+
+# ── Ford ─────────────────────────────────────────────────────────────
+
+configure_ford() {
+  printf "\n  ${DIM}── Ford (FordPass) credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+  ask "VIN (optional, auto-discovered otherwise)" ""; FORD_VIN="$REPLY"
+}
+
+write_ford_env() {
+  printf '# ── Vehicle Provider: Ford ─────────────────────────────────────────\n'
+  printf 'FORD_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'FORD_PASSWORD=%s\n' "$PROVIDER_PASS"
+  printf 'FORD_VIN=%s\n' "$FORD_VIN"
+}
+
+# ── Chevrolet / GM (OnStar) ─────────────────────────────────────────
+
+configure_onstar() {
+  printf "\n  ${DIM}── Chevrolet / GM (OnStar) credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+  ask_secret "PIN (for remote commands)"; PROVIDER_PIN="$REPLY"
+  ask "VIN (optional, auto-discovered otherwise)" ""; ONSTAR_VIN="$REPLY"
+}
+
+write_onstar_env() {
+  printf '# ── Vehicle Provider: Chevrolet / GM (OnStar) ──────────────────────\n'
+  printf 'ONSTAR_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'ONSTAR_PASSWORD=%s\n' "$PROVIDER_PASS"
+  printf 'ONSTAR_PIN=%s\n' "$PROVIDER_PIN"
+  printf 'ONSTAR_VIN=%s\n' "$ONSTAR_VIN"
+}
+
+# ── Rivian ───────────────────────────────────────────────────────────
+
+configure_rivian() {
+  printf "\n  ${DIM}── Rivian credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+  ask "OTP delivery (EMAIL or SMS)" "EMAIL"; PROVIDER_OTP="$REPLY"
+}
+
+write_rivian_env() {
+  printf '# ── Vehicle Provider: Rivian ───────────────────────────────────────\n'
+  printf 'RIVIAN_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'RIVIAN_PASSWORD=%s\n' "$PROVIDER_PASS"
+  printf 'RIVIAN_OTP_NOTIFY_TYPE=%s\n' "$PROVIDER_OTP"
+}
+
+# ── Lucid ────────────────────────────────────────────────────────────
+
+configure_lucid() {
+  printf "\n  ${DIM}── Lucid Motors credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+}
+
+write_lucid_env() {
+  printf '# ── Vehicle Provider: Lucid Motors ─────────────────────────────────\n'
+  printf 'LUCID_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'LUCID_PASSWORD=%s\n' "$PROVIDER_PASS"
+}
+
+# ── Jaguar / Land Rover ─────────────────────────────────────────────
+
+configure_jlr() {
+  printf "\n  ${DIM}── Jaguar / Land Rover credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+}
+
+write_jlr_env() {
+  printf '# ── Vehicle Provider: Jaguar / Land Rover ──────────────────────────\n'
+  printf 'JLR_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'JLR_PASSWORD=%s\n' "$PROVIDER_PASS"
+}
+
+# ── BYD ──────────────────────────────────────────────────────────────
+
+configure_byd() {
+  printf "\n  ${DIM}── BYD credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+}
+
+write_byd_env() {
+  printf '# ── Vehicle Provider: BYD ──────────────────────────────────────────\n'
+  printf 'BYD_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'BYD_PASSWORD=%s\n' "$PROVIDER_PASS"
+}
+
+# ── NIO ──────────────────────────────────────────────────────────────
+
+configure_nio() {
+  printf "\n  ${DIM}── NIO credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+}
+
+write_nio_env() {
+  printf '# ── Vehicle Provider: NIO ────────────────────────────────────────\n'
+  printf 'NIO_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'NIO_PASSWORD=%s\n' "$PROVIDER_PASS"
+}
+
+# ── XPeng ────────────────────────────────────────────────────────────
+
+configure_xpeng() {
+  printf "\n  ${DIM}── XPeng credentials ──${NC}\n"
+  ask "Email"; PROVIDER_EMAIL="$REPLY"
+  ask_secret "Password"; PROVIDER_PASS="$REPLY"
+}
+
+write_xpeng_env() {
+  printf '# ── Vehicle Provider: XPeng ──────────────────────────────────────\n'
+  printf 'XPENG_USERNAME=%s\n' "$PROVIDER_EMAIL"
+  printf 'XPENG_PASSWORD=%s\n' "$PROVIDER_PASS"
+}
+
+# ══════════════════════════════════════════════════════════════════════
+# CHANNEL CONFIGURATION FUNCTIONS
+# Each configure_<channel>() prompts for channel-specific settings.
+# Each write_<channel>_env() outputs the .env block to stdout.
+# ══════════════════════════════════════════════════════════════════════
+
+configure_whatsapp() {
+  printf "\n  ${DIM}── WhatsApp Web ──${NC}\n"
+  ask "Phone number (digits only, with country code, no +)"; WA_PHONE="$REPLY"
+  WA_ALLOWED="+${WA_PHONE}"
+}
+
+write_whatsapp_env() {
+  printf 'ENABLE_WHATSAPP=true\n'
+  printf 'WHATSAPP_PHONE=%s\n' "$WA_PHONE"
+  printf 'WHATSAPP_ALLOWED=%s\n' "$WA_ALLOWED"
+  printf 'WHATSAPP_ALLOWED_CHAT=\n'
+}
+
+configure_telegram() {
+  printf "\n  ${DIM}── Telegram ──${NC}\n"
+  ask_secret "Bot token (from @BotFather)"; TG_TOKEN="$REPLY"
+  ask "User ID or @username"; TG_USER="$REPLY"
+}
+
+write_telegram_env() {
+  printf 'ENABLE_TELEGRAM=true\n'
+  printf 'TELEGRAM_BOT_TOKEN=%s\n' "$TG_TOKEN"
+  printf 'TELEGRAM_ALLOWED_USER=%s\n' "$TG_USER"
+}
+
+configure_discord() {
+  printf "\n  ${DIM}── Discord ──${NC}\n"
+  ask_secret "Bot token"; DISCORD_TOKEN="$REPLY"
+  ask "Allowed user IDs (comma-separated)"; DISCORD_USERS="$REPLY"
+}
+
+write_discord_env() {
+  printf 'ENABLE_DISCORD=true\n'
+  printf 'DISCORD_BOT_TOKEN=%s\n' "$DISCORD_TOKEN"
+  printf 'DISCORD_ALLOWED_USERS=%s\n' "$DISCORD_USERS"
+}
+
+configure_slack() {
+  printf "\n  ${DIM}── Slack ──${NC}\n"
+  ask_secret "Bot token (xoxb-...)"; SLACK_BOT_TOKEN="$REPLY"
+  ask_secret "App token (xapp-...)"; SLACK_APP_TOKEN="$REPLY"
+  ask "Allowed user IDs (comma-separated, optional)" ""; SLACK_USERS="$REPLY"
+}
+
+write_slack_env() {
+  printf 'ENABLE_SLACK=true\n'
+  printf 'SLACK_BOT_TOKEN=%s\n' "$SLACK_BOT_TOKEN"
+  printf 'SLACK_APP_TOKEN=%s\n' "$SLACK_APP_TOKEN"
+  printf 'SLACK_ALLOWED_USERS=%s\n' "$SLACK_USERS"
+}
+
+configure_matrix() {
+  printf "\n  ${DIM}── Matrix ──${NC}\n"
+  ask "Homeserver URL" "https://matrix.org"; MATRIX_HOMESERVER="$REPLY"
+  ask_secret "Access token"; MATRIX_TOKEN="$REPLY"
+  ask "Allowed users (@user:server, comma-separated)"; MATRIX_USERS="$REPLY"
+}
+
+write_matrix_env() {
+  printf 'ENABLE_MATRIX=true\n'
+  printf 'MATRIX_HOMESERVER=%s\n' "$MATRIX_HOMESERVER"
+  printf 'MATRIX_ACCESS_TOKEN=%s\n' "$MATRIX_TOKEN"
+  printf 'MATRIX_ALLOWED_USERS=%s\n' "$MATRIX_USERS"
+}
+
+configure_mattermost() {
+  printf "\n  ${DIM}── Mattermost ──${NC}\n"
+  ask "Server URL (https://your-mattermost.example.com)"; MATTERMOST_URL="$REPLY"
+  ask_secret "Bot token"; MATTERMOST_TOKEN="$REPLY"
+  ask "Allowed user IDs (comma-separated, optional)" ""; MATTERMOST_USERS="$REPLY"
+}
+
+write_mattermost_env() {
+  printf 'ENABLE_MATTERMOST=true\n'
+  printf 'MATTERMOST_URL=%s\n' "$MATTERMOST_URL"
+  printf 'MATTERMOST_TOKEN=%s\n' "$MATTERMOST_TOKEN"
+  printf 'MATTERMOST_ALLOWED_USERS=%s\n' "$MATTERMOST_USERS"
+}
+
+configure_irc() {
+  printf "\n  ${DIM}── IRC ──${NC}\n"
+  ask "Server" "irc.libera.chat"; IRC_SERVER="$REPLY"
+  ask "Port" "6697"; IRC_PORT="$REPLY"
+  ask "Nick" "uniclaw-bot"; IRC_NICK="$REPLY"
+  ask "Channels (comma-separated)" "#uniclaw"; IRC_CHANNELS="$REPLY"
+  ask "Allowed nicks (comma-separated, optional)" ""; IRC_USERS="$REPLY"
+}
+
+write_irc_env() {
+  printf 'ENABLE_IRC=true\n'
+  printf 'IRC_SERVER=%s\n' "$IRC_SERVER"
+  printf 'IRC_PORT=%s\n' "$IRC_PORT"
+  printf 'IRC_NICK=%s\n' "$IRC_NICK"
+  printf 'IRC_CHANNELS=%s\n' "$IRC_CHANNELS"
+  printf 'IRC_ALLOWED_USERS=%s\n' "$IRC_USERS"
+}
+
+configure_lark() {
+  printf "\n  ${DIM}── Lark / Feishu ──${NC}\n"
+  ask "App ID"; LARK_APP_ID="$REPLY"
+  ask_secret "App secret"; LARK_APP_SECRET="$REPLY"
+  ask "Allowed user IDs (comma-separated, optional)" ""; LARK_USERS="$REPLY"
+}
+
+write_lark_env() {
+  printf 'ENABLE_LARK=true\n'
+  printf 'LARK_APP_ID=%s\n' "$LARK_APP_ID"
+  printf 'LARK_APP_SECRET=%s\n' "$LARK_APP_SECRET"
+  printf 'LARK_ALLOWED_USERS=%s\n' "$LARK_USERS"
+}
+
+configure_email() {
+  printf "\n  ${DIM}── Email (IMAP + SMTP) ──${NC}\n"
+  ask "IMAP host" "imap.gmail.com"; EMAIL_IMAP_HOST="$REPLY"
+  ask "SMTP host" "smtp.gmail.com"; EMAIL_SMTP_HOST="$REPLY"
+  ask "Email address"; EMAIL_USERNAME="$REPLY"
+  ask_secret "Password (or app password)"; EMAIL_PASSWORD="$REPLY"
+  ask "Allowed sender addresses (comma-separated)"; EMAIL_SENDERS="$REPLY"
+}
+
+write_email_env() {
+  printf 'ENABLE_EMAIL=true\n'
+  printf 'EMAIL_IMAP_HOST=%s\n' "$EMAIL_IMAP_HOST"
+  printf 'EMAIL_SMTP_HOST=%s\n' "$EMAIL_SMTP_HOST"
+  printf 'EMAIL_USERNAME=%s\n' "$EMAIL_USERNAME"
+  printf 'EMAIL_PASSWORD=%s\n' "$EMAIL_PASSWORD"
+  printf 'EMAIL_ALLOWED_SENDERS=%s\n' "$EMAIL_SENDERS"
+}
+
+configure_webhook() {
+  printf "\n  ${DIM}── Webhook ──${NC}\n"
+  ask "Webhook port" "8080"; WEBHOOK_PORT="$REPLY"
+  ask_secret "Webhook secret (for HMAC verification)"; WEBHOOK_SECRET="$REPLY"
+}
+
+write_webhook_env() {
+  printf 'ENABLE_WEBHOOK=true\n'
+  printf 'WEBHOOK_SECRET=%s\n' "$WEBHOOK_SECRET"
+  printf 'WEBHOOK_PORT=%s\n' "$WEBHOOK_PORT"
+}
+
+configure_whatsapp_business() {
+  printf "\n  ${DIM}── WhatsApp Business (Meta Cloud API) ──${NC}\n"
+  ask_secret "Permanent access token"; WA_BIZ_TOKEN="$REPLY"
+  ask "Phone number ID"; WA_BIZ_PHONE_ID="$REPLY"
+  ask "Verify token (for webhook validation)"; WA_BIZ_VERIFY="$REPLY"
+}
+
+write_whatsapp_business_env() {
+  printf 'ENABLE_WHATSAPP_BUSINESS=true\n'
+  printf 'WHATSAPP_BUSINESS_TOKEN=%s\n' "$WA_BIZ_TOKEN"
+  printf 'WHATSAPP_BUSINESS_PHONE_ID=%s\n' "$WA_BIZ_PHONE_ID"
+  printf 'WHATSAPP_VERIFY_TOKEN=%s\n' "$WA_BIZ_VERIFY"
+}
+
+# ══════════════════════════════════════════════════════════════════════
+# PROVIDER / CHANNEL LOOKUP TABLES
+# Maps menu number -> (slug, configure function, write function, display name)
+# ══════════════════════════════════════════════════════════════════════
+
+# Provider: number -> slug
+provider_slug_for() {
+  case "$1" in
+     1) echo "kia" ;;
+     2) echo "hyundai_kia" ;;
+     3) echo "toyota" ;;
+     4) echo "honda" ;;
+     5) echo "nissan" ;;
+     6) echo "mazda" ;;
+     7) echo "subaru" ;;
+     8) echo "bmw" ;;
+     9) echo "mercedes" ;;
+    10) echo "audi" ;;
+    11) echo "volkswagen" ;;
+    12) echo "porsche" ;;
+    13) echo "volvo" ;;
+    14) echo "renault" ;;
+    15) echo "polestar" ;;
+    16) echo "skoda" ;;
+    17) echo "seat" ;;
+    18) echo "cupra" ;;
+    19) echo "stellantis" ;;
+    20) echo "tesla" ;;
+    21) echo "ford" ;;
+    22) echo "onstar" ;;
+    23) echo "rivian" ;;
+    24) echo "lucid" ;;
+    25) echo "byd" ;;
+    26) echo "nio" ;;
+    27) echo "xpeng" ;;
+    28) echo "jlr" ;;
+    29) echo "demo" ;;
+     *) echo "" ;;
+  esac
+}
+
+# Provider: number -> display name (for messages)
+provider_name_for() {
+  case "$1" in
+     1) echo "Kia Connect" ;;
+     2) echo "Hyundai/Genesis" ;;
+     3) echo "Toyota" ;;
+     4) echo "Honda" ;;
+     5) echo "Nissan" ;;
+     6) echo "Mazda" ;;
+     7) echo "Subaru" ;;
+     8) echo "BMW" ;;
+     9) echo "Mercedes-Benz" ;;
+    10) echo "Audi" ;;
+    11) echo "Volkswagen" ;;
+    12) echo "Porsche" ;;
+    13) echo "Volvo" ;;
+    14) echo "Renault" ;;
+    15) echo "Polestar" ;;
+    16) echo "Skoda" ;;
+    17) echo "SEAT" ;;
+    18) echo "CUPRA" ;;
+    19) echo "Stellantis" ;;
+    20) echo "Tesla" ;;
+    21) echo "Ford" ;;
+    22) echo "Chevrolet/GM" ;;
+    23) echo "Rivian" ;;
+    24) echo "Lucid" ;;
+    25) echo "BYD" ;;
+    26) echo "NIO" ;;
+    27) echo "XPeng" ;;
+    28) echo "Jaguar/Land Rover" ;;
+    29) echo "Demo mode" ;;
+     *) echo "Unknown" ;;
+  esac
+}
+
+# Channel: number -> slug
+channel_slug_for() {
+  case "$1" in
+     1) echo "whatsapp" ;;
+     2) echo "telegram" ;;
+     3) echo "discord" ;;
+     4) echo "slack" ;;
+     5) echo "matrix" ;;
+     6) echo "mattermost" ;;
+     7) echo "irc" ;;
+     8) echo "lark" ;;
+     9) echo "email" ;;
+    10) echo "webhook" ;;
+    11) echo "whatsapp_business" ;;
+     *) echo "" ;;
+  esac
+}
+
+# Channel: number -> display name
+channel_name_for() {
+  case "$1" in
+     1) echo "WhatsApp Web" ;;
+     2) echo "Telegram" ;;
+     3) echo "Discord" ;;
+     4) echo "Slack" ;;
+     5) echo "Matrix" ;;
+     6) echo "Mattermost" ;;
+     7) echo "IRC" ;;
+     8) echo "Lark" ;;
+     9) echo "Email" ;;
+    10) echo "Webhook" ;;
+    11) echo "WhatsApp Business" ;;
+     *) echo "Unknown" ;;
+  esac
 }
 
 # ── Main ────────────────────────────────────────────────────────────
@@ -154,53 +862,103 @@ main() {
   fi
 
   if [[ -z "$SKIP_CONFIG" ]]; then
-    # Vehicle provider selection
+
+    # ── Vehicle provider selection ─────────────────────────────
     printf "\n  ${DIM}── Vehicle provider ──${NC}\n"
-    printf "    1) Kia Connect USA (Kia/Hyundai EVs)\n"
-    printf "    2) Demo mode (fake vehicles for testing)\n"
-    printf "    ${DIM}   More providers coming soon${NC}\n"
+    printf "    ${BOLD}Asian brands:${NC}\n"
+    printf "      1) Kia Connect          2) Hyundai/Genesis\n"
+    printf "      3) Toyota               4) Honda\n"
+    printf "      5) Nissan               6) Mazda\n"
+    printf "      7) Subaru\n"
+    printf "    ${BOLD}European brands:${NC}\n"
+    printf "      8) BMW                  9) Mercedes-Benz\n"
+    printf "     10) Audi                11) Volkswagen\n"
+    printf "     12) Porsche             13) Volvo\n"
+    printf "     14) Renault             15) Polestar\n"
+    printf "     16) Skoda               17) SEAT\n"
+    printf "     18) CUPRA               19) Stellantis\n"
+    printf "    ${BOLD}American brands:${NC}\n"
+    printf "     20) Tesla               21) Ford\n"
+    printf "     22) Chevrolet/GM        23) Rivian\n"
+    printf "     24) Lucid\n"
+    printf "    ${BOLD}Chinese brands:${NC}\n"
+    printf "     25) BYD                 26) NIO\n"
+    printf "     27) XPeng\n"
+    printf "    ${BOLD}Other:${NC}\n"
+    printf "     28) Jaguar/Land Rover\n"
+    printf "     29) Demo mode (fake vehicles)\n"
     ask "Choice" "1"; PROVIDER="$REPLY"
 
+    PROVIDER_SLUG=$(provider_slug_for "$PROVIDER")
+    PROVIDER_NAME=$(provider_name_for "$PROVIDER")
+
+    if [[ -z "$PROVIDER_SLUG" ]]; then
+      warn "Invalid choice — defaulting to Kia Connect"
+      PROVIDER=1
+      PROVIDER_SLUG="kia"
+      PROVIDER_NAME="Kia Connect"
+    fi
+
     DEMO_ENABLED=false
-    case "$PROVIDER" in
-      1) configure_kia ;;
-      2) DEMO_ENABLED=true ;;
-      *) configure_kia ;;  # Default to Kia for now
+    case "$PROVIDER_SLUG" in
+      demo) DEMO_ENABLED=true ;;
+      *)    "configure_${PROVIDER_SLUG}" ;;
     esac
 
-    # AI
+    success "Selected provider: $PROVIDER_NAME"
+
+    # ── AI ─────────────────────────────────────────────────────
     printf "\n  ${DIM}── AI service ──${NC}\n"
     ask_secret "Anthropic API key (sk-ant-...)"; ANTHROPIC_KEY="$REPLY"
 
-    # Channels
-    printf "\n  ${DIM}── Messaging channel ──${NC}\n"
-    printf "    1) WhatsApp\n"
-    printf "    2) Telegram\n"
-    printf "    3) Both\n"
-    ask "Choice" "1"; CHANNEL="$REPLY"
+    # ── Messaging channel selection (multi-select) ─────────────
+    printf "\n  ${DIM}── Messaging channels (select multiple) ──${NC}\n"
+    printf "    ${BOLD}Chat apps:${NC}\n"
+    printf "      1) WhatsApp Web        2) Telegram\n"
+    printf "      3) Discord             4) Slack\n"
+    printf "      5) Matrix              6) Mattermost\n"
+    printf "      7) IRC                 8) Lark\n"
+    printf "    ${BOLD}Other:${NC}\n"
+    printf "      9) Email              10) Webhook\n"
+    printf "     11) WhatsApp Business\n"
+    ask "Enter channel numbers (comma-separated, e.g. 1,2)" "1"
+    CHANNEL_INPUT="$REPLY"
 
-    ENABLE_WA=false; ENABLE_TG=false
-    WA_PHONE=""; WA_ALLOWED=""
-    TG_TOKEN=""; TG_USER=""
+    # Parse comma-separated channel selections
+    SELECTED_CHANNELS=()
+    IFS=',' read -ra CHANNEL_PARTS <<< "$CHANNEL_INPUT"
+    for part in "${CHANNEL_PARTS[@]}"; do
+      num=$(echo "$part" | tr -d ' ')
+      slug=$(channel_slug_for "$num")
+      if [[ -n "$slug" ]]; then
+        SELECTED_CHANNELS+=("$num")
+      else
+        warn "Ignoring invalid channel number: $num"
+      fi
+    done
 
-    case "$CHANNEL" in
-      1) ENABLE_WA=true ;;
-      2) ENABLE_TG=true ;;
-      3) ENABLE_WA=true; ENABLE_TG=true ;;
-      *) ENABLE_WA=true ;;
-    esac
-
-    if [[ "$ENABLE_WA" == "true" ]]; then
-      printf "\n  ${DIM}── WhatsApp ──${NC}\n"
-      ask "Phone number (digits only, with country code, no +)"; WA_PHONE="$REPLY"
-      WA_ALLOWED="+${WA_PHONE}"
+    if [[ ${#SELECTED_CHANNELS[@]} -eq 0 ]]; then
+      warn "No valid channels selected — defaulting to WhatsApp Web"
+      SELECTED_CHANNELS=(1)
     fi
 
-    if [[ "$ENABLE_TG" == "true" ]]; then
-      printf "\n  ${DIM}── Telegram ──${NC}\n"
-      ask_secret "Bot token (from @BotFather)"; TG_TOKEN="$REPLY"
-      ask "User ID or @username"; TG_USER="$REPLY"
-    fi
+    # Display selected channels
+    CHANNEL_NAMES=""
+    for ch in "${SELECTED_CHANNELS[@]}"; do
+      name=$(channel_name_for "$ch")
+      if [[ -n "$CHANNEL_NAMES" ]]; then
+        CHANNEL_NAMES="$CHANNEL_NAMES, $name"
+      else
+        CHANNEL_NAMES="$name"
+      fi
+    done
+    success "Selected channels: $CHANNEL_NAMES"
+
+    # Configure each selected channel
+    for ch in "${SELECTED_CHANNELS[@]}"; do
+      slug=$(channel_slug_for "$ch")
+      "configure_${slug}"
+    done
 
     # Generate random API token
     if has openssl; then
@@ -209,12 +967,12 @@ main() {
       API_TOKEN=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))" 2>/dev/null || head -c 32 /dev/urandom | xxd -p)
     fi
 
-    # Write .env (using printf to safely handle special characters)
+    # ── Write .env ─────────────────────────────────────────────
     {
       # Provider-specific section
-      case "$PROVIDER" in
-        2) ;;  # Demo mode — no provider credentials needed
-        *) write_kia_env ;;
+      case "$PROVIDER_SLUG" in
+        demo) ;;  # Demo mode — no provider credentials needed
+        *)    "write_${PROVIDER_SLUG}_env" ;;
       esac
 
       printf '\n'
@@ -228,14 +986,28 @@ main() {
       printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_KEY"
       printf '\n'
       printf '# ── Channels ───────────────────────────────────────────────────────\n'
-      printf 'ENABLE_WHATSAPP=%s\n' "$ENABLE_WA"
-      printf 'ENABLE_TELEGRAM=%s\n' "$ENABLE_TG"
-      printf 'WHATSAPP_PHONE=%s\n' "$WA_PHONE"
-      printf 'WHATSAPP_ALLOWED=%s\n' "$WA_ALLOWED"
-      printf 'WHATSAPP_ALLOWED_CHAT=\n'
-      printf 'TELEGRAM_BOT_TOKEN=%s\n' "$TG_TOKEN"
-      printf 'TELEGRAM_ALLOWED_USER=%s\n' "$TG_USER"
+
+      # Write enabled channels; disable all by default, then enable selected
+      printf 'ENABLE_WHATSAPP=false\n'
+      printf 'ENABLE_TELEGRAM=false\n'
+      printf 'ENABLE_DISCORD=false\n'
+      printf 'ENABLE_SLACK=false\n'
+      printf 'ENABLE_MATRIX=false\n'
+      printf 'ENABLE_MATTERMOST=false\n'
+      printf 'ENABLE_IRC=false\n'
+      printf 'ENABLE_LARK=false\n'
+      printf 'ENABLE_EMAIL=false\n'
+      printf 'ENABLE_WEBHOOK=false\n'
+      printf 'ENABLE_WHATSAPP_BUSINESS=false\n'
       printf '\n'
+
+      # Write channel-specific config (each write function sets ENABLE_*=true)
+      for ch in "${SELECTED_CHANNELS[@]}"; do
+        slug=$(channel_slug_for "$ch")
+        "write_${slug}_env"
+        printf '\n'
+      done
+
       printf '# ── Demo Provider (for testing) ────────────────────────────────────\n'
       printf 'DEMO_ENABLED=%s\n' "$DEMO_ENABLED"
     } > .env
@@ -270,11 +1042,28 @@ main() {
   docker compose up -d
   success "Services started"
 
-  # ── Step 6: Vehicle authentication (OTP) ─────────────────────
+  # ── Step 6: Vehicle authentication ────────────────────────────
   step 6 "Authenticating with vehicle provider"
 
-  # Skip OTP if demo-only mode
-  if [[ "${DEMO_ENABLED:-false}" == "true" ]] && [[ -z "${PROVIDER_EMAIL:-}" ]]; then
+  # Determine the provider slug for API calls (handles both fresh and existing configs)
+  if [[ -z "${PROVIDER_SLUG:-}" ]]; then
+    # Existing config — try to detect provider from .env
+    PROVIDER_SLUG=""
+    PROVIDER_NAME=""
+    for slug in kia hyundai_kia toyota honda nissan mazda subaru bmw mercedes audi \
+                volkswagen porsche volvo renault polestar skoda seat cupra stellantis \
+                tesla ford onstar rivian lucid byd nio xpeng jlr; do
+      PREFIX=$(echo "$slug" | tr '[:lower:]' '[:upper:]')
+      if grep -qE "^${PREFIX}_(USERNAME|EMAIL|ACCESS_TOKEN|CLIENT_ID)=.+" .env 2>/dev/null; then
+        PROVIDER_SLUG="$slug"
+        PROVIDER_NAME="$slug"
+        break
+      fi
+    done
+  fi
+
+  # Skip auth if demo-only mode
+  if [[ "${DEMO_ENABLED:-false}" == "true" ]] && [[ -z "${PROVIDER_SLUG:-}" || "${PROVIDER_SLUG:-}" == "demo" ]]; then
     success "Demo mode — no vehicle authentication needed"
     API_TOKEN=""  # Skip the OTP block
   fi
@@ -289,7 +1078,7 @@ main() {
   fi
 
   if [[ -z "$API_TOKEN" ]]; then
-    warn "Could not read VEHICLE_API_TOKEN from .env — skipping OTP step"
+    warn "Could not read VEHICLE_API_TOKEN from .env — skipping authentication step"
   else
     AUTH_HEADER="Authorization: Bearer $API_TOKEN"
     API_BASE="http://localhost:8100"
@@ -308,11 +1097,14 @@ main() {
     else
       success "Vehicle service is up"
 
+      # Use the detected provider slug for auth API calls
+      AUTH_SLUG="${PROVIDER_SLUG:-kia}"
+
       # Poll auth status — the background login may need a moment
-      info "Checking authentication status..."
+      info "Checking authentication status for $PROVIDER_NAME..."
       OTP_DONE=""
       for i in $(seq 1 15); do
-        STATUS_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/providers/kia/auth/status" 2>/dev/null || echo "{}")
+        STATUS_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/providers/$AUTH_SLUG/auth/status" 2>/dev/null || echo "{}")
         IS_AUTH=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('authenticated', False))" 2>/dev/null || echo "False")
         IS_OTP=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('otp_pending', False))" 2>/dev/null || echo "False")
         OTP_DEST=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('otp_destination', '') or '')" 2>/dev/null || echo "")
@@ -346,7 +1138,7 @@ main() {
             fi
 
             # Submit the OTP code
-            OTP_RESPONSE=$(curl -sf -X POST "$API_BASE/providers/kia/auth/otp" \
+            OTP_RESPONSE=$(curl -sf -X POST "$API_BASE/providers/$AUTH_SLUG/auth/otp" \
               -H "$AUTH_HEADER" \
               -H "Content-Type: application/json" \
               -d "{\"code\": \"$OTP_CODE\"}" 2>/dev/null || echo "{}")
@@ -355,7 +1147,7 @@ main() {
             sleep 3
 
             # Check if authentication succeeded
-            STATUS_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/providers/kia/auth/status" 2>/dev/null || echo "{}")
+            STATUS_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/providers/$AUTH_SLUG/auth/status" 2>/dev/null || echo "{}")
             IS_AUTH=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('authenticated', False))" 2>/dev/null || echo "False")
 
             if [[ "$IS_AUTH" == "True" ]]; then
@@ -372,18 +1164,55 @@ main() {
 
           if [[ -z "$OTP_DONE" ]]; then
             warn "OTP verification did not complete — you can retry manually:"
-            printf "     ${DIM}curl -s -X POST localhost:8100/providers/kia/auth/otp -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\" -H \"Content-Type: application/json\" -d '{\"code\": \"YOUR_CODE\"}'${NC}\n"
+            printf "     ${DIM}curl -s -X POST localhost:8100/providers/%s/auth/otp -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\" -H \"Content-Type: application/json\" -d '{\"code\": \"YOUR_CODE\"}'${NC}\n" "$AUTH_SLUG"
           fi
         else
-          warn "Could not determine auth status — the service may still be initializing"
-          info "Check status manually: curl -s localhost:8100/providers/kia/auth/status -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\""
+          # Not all providers need OTP — check if already authenticated
+          if [[ "$IS_AUTH" == "True" ]]; then
+            success "Authenticated with $PROVIDER_NAME"
+            OTP_DONE=1
+          else
+            warn "Could not determine auth status — the service may still be initializing"
+            info "Check status manually: curl -s localhost:8100/providers/$AUTH_SLUG/auth/status -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\""
+          fi
         fi
       fi
     fi
 
     # ── Auto-discover vehicle ID ───────────────────────────────
-    CURRENT_VID=$(grep -E '^KIA_VEHICLE_ID=' .env | head -1 | cut -d= -f2-)
-    if [[ -n "$OTP_DONE" ]] && [[ -z "$CURRENT_VID" ]]; then
+    # Check for any provider-specific VEHICLE_ID or VIN already set
+    CURRENT_VID=""
+    VEHICLE_ID_VAR=""
+    AUTH_SLUG_UPPER=$(echo "$AUTH_SLUG" | tr '[:lower:]' '[:upper:]')
+    for suffix in VEHICLE_ID VIN; do
+      VAL=$(grep -E "^${AUTH_SLUG_UPPER}_${suffix}=" .env 2>/dev/null | head -1 | cut -d= -f2-)
+      if [[ -n "$VAL" ]]; then
+        CURRENT_VID="$VAL"
+        VEHICLE_ID_VAR="${AUTH_SLUG_UPPER}_${suffix}"
+        break
+      fi
+    done
+    # Also check the legacy KIA_VEHICLE_ID for backward compatibility
+    if [[ -z "$CURRENT_VID" ]]; then
+      VAL=$(grep -E '^KIA_VEHICLE_ID=' .env 2>/dev/null | head -1 | cut -d= -f2-)
+      if [[ -n "$VAL" ]]; then
+        CURRENT_VID="$VAL"
+        VEHICLE_ID_VAR="KIA_VEHICLE_ID"
+      fi
+    fi
+
+    # Determine which env var to write the vehicle ID to
+    if [[ -z "$VEHICLE_ID_VAR" ]]; then
+      # Pick the right var based on provider
+      case "$AUTH_SLUG" in
+        kia)    VEHICLE_ID_VAR="KIA_VEHICLE_ID" ;;
+        ford)   VEHICLE_ID_VAR="FORD_VIN" ;;
+        onstar) VEHICLE_ID_VAR="ONSTAR_VIN" ;;
+        *)      VEHICLE_ID_VAR="${AUTH_SLUG_UPPER}_VEHICLE_ID" ;;
+      esac
+    fi
+
+    if [[ -n "${OTP_DONE:-}" ]] && [[ -z "$CURRENT_VID" ]]; then
       info "Discovering vehicles on your account..."
       VEHICLES_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/vehicles" 2>/dev/null || echo "{}")
       VEHICLE_COUNT=$(echo "$VEHICLES_JSON" | python3 -c "import sys,json; print(len(json.load(sys.stdin).get('vehicles', [])))" 2>/dev/null || echo "0")
@@ -397,8 +1226,13 @@ main() {
 
         # Update .env with the discovered vehicle ID
         if [[ -n "$VID" ]]; then
-          sed -i.bak "s/^KIA_VEHICLE_ID=.*/KIA_VEHICLE_ID=$VID/" .env && rm -f .env.bak
-          success "Set KIA_VEHICLE_ID=$VID in .env"
+          # Add or update the vehicle ID var in .env
+          if grep -qE "^${VEHICLE_ID_VAR}=" .env 2>/dev/null; then
+            sed -i.bak "s/^${VEHICLE_ID_VAR}=.*/${VEHICLE_ID_VAR}=$VID/" .env && rm -f .env.bak
+          else
+            printf '%s=%s\n' "$VEHICLE_ID_VAR" "$VID" >> .env
+          fi
+          success "Set ${VEHICLE_ID_VAR}=$VID in .env"
 
           # Recreate the container so it picks up the new env var
           info "Restarting vehicle service with vehicle ID..."
@@ -421,15 +1255,19 @@ for i, v in enumerate(vehicles, 1):
         VID=$(echo "$VEHICLES_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin)['vehicles'][$VINDEX]['id'])" 2>/dev/null || echo "")
 
         if [[ -n "$VID" ]]; then
-          sed -i.bak "s/^KIA_VEHICLE_ID=.*/KIA_VEHICLE_ID=$VID/" .env && rm -f .env.bak
-          success "Set KIA_VEHICLE_ID=$VID in .env"
+          if grep -qE "^${VEHICLE_ID_VAR}=" .env 2>/dev/null; then
+            sed -i.bak "s/^${VEHICLE_ID_VAR}=.*/${VEHICLE_ID_VAR}=$VID/" .env && rm -f .env.bak
+          else
+            printf '%s=%s\n' "$VEHICLE_ID_VAR" "$VID" >> .env
+          fi
+          success "Set ${VEHICLE_ID_VAR}=$VID in .env"
 
           info "Restarting vehicle service with vehicle ID..."
           docker compose up -d vehicle-service >/dev/null 2>&1
           sleep 3
           success "Vehicle service restarted"
         else
-          warn "Could not determine vehicle ID — set KIA_VEHICLE_ID manually in .env"
+          warn "Could not determine vehicle ID — set ${VEHICLE_ID_VAR} manually in .env"
         fi
       fi
     elif [[ -n "$CURRENT_VID" ]]; then
@@ -444,18 +1282,34 @@ for i, v in enumerate(vehicles, 1):
   printf "  ${DIM}Next steps:${NC}\n"
   printf "  1. Watch the logs:\n"
   printf "     ${DIM}docker compose logs -f zeroclaw${NC}\n"
-  if [[ "${ENABLE_WA:-}" == "true" ]] 2>/dev/null; then
+
+  # Check if WhatsApp was selected (either flavor)
+  HAS_WA=""
+  if grep -qE '^ENABLE_WHATSAPP=true' .env 2>/dev/null; then
+    HAS_WA=1
+  fi
+  if [[ -n "$HAS_WA" ]]; then
     printf "  2. Pair WhatsApp: look for the pair code in the logs, then\n"
     printf "     WhatsApp > Linked Devices > Link with phone number\n"
   fi
+
   if [[ -z "${OTP_DONE:-}" ]]; then
     printf "  3. Complete OTP authentication if not done above\n"
   fi
-  FINAL_VID=$(grep -E '^KIA_VEHICLE_ID=' .env 2>/dev/null | head -1 | cut -d= -f2-)
+
+  # Check for vehicle ID
+  FINAL_VID=""
+  if [[ -n "${VEHICLE_ID_VAR:-}" ]]; then
+    FINAL_VID=$(grep -E "^${VEHICLE_ID_VAR}=" .env 2>/dev/null | head -1 | cut -d= -f2-)
+  fi
+  # Also check legacy KIA_VEHICLE_ID
+  if [[ -z "$FINAL_VID" ]]; then
+    FINAL_VID=$(grep -E '^KIA_VEHICLE_ID=' .env 2>/dev/null | head -1 | cut -d= -f2-)
+  fi
   if [[ -z "$FINAL_VID" ]]; then
     printf "  4. Set your vehicle ID:\n"
     printf "     ${DIM}curl -s localhost:8100/vehicles -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\"${NC}\n"
-    printf "     Then add KIA_VEHICLE_ID=<id> to .env and run: docker compose up -d vehicle-service\n"
+    printf "     Then add the vehicle ID to .env and run: docker compose up -d vehicle-service\n"
   fi
   printf "\n"
   printf "  ${DIM}API docs: http://localhost:8100/docs${NC}\n"

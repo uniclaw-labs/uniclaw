@@ -28,19 +28,61 @@ uniclaw/
         adapter.py          # KiaProvider: wraps KiaClient into VehicleProvider
         client.py           # Low-level Kia Connect API client
         auth.py             # Auth manager: OTP flow, session refresh, persistence
+      bmw/                  # BMW / Mini (bimmer-connected)
+      tesla/                # Tesla (Fleet API)
+      hyundai_kia/          # Hyundai / Kia / Genesis (extended)
+      renault/              # Renault (renault-api)
+      subaru/               # Subaru (subarulink)
+      volkswagen/           # Volkswagen (weconnect)
+      mazda/                # Mazda (pymazda)
+      porsche/              # Porsche (pyporscheconnectapi)
+      skoda/                # Skoda (skodaconnect)
+      jlr/                  # Jaguar / Land Rover (jlrpy)
+      audi/                 # Audi (audiconnectpy)
+      ford/                 # Ford (FordPass — custom client)
+      onstar/               # Chevrolet / GM (OnStar — custom client)
+      mercedes/             # Mercedes-Benz (custom client)
+      volvo/                # Volvo AAOS (custom client)
+      polestar/             # Polestar (custom client)
+      toyota/               # Toyota (custom client)
+      nissan/               # Nissan Leaf (custom client)
+      honda/                # Honda (custom client)
+      stellantis/           # Stellantis (Citroen/Peugeot/Fiat/Jeep — custom client)
+      rivian/               # Rivian (custom client)
+      cupra/                # CUPRA (custom client)
+      seat/                 # SEAT (custom client)
+      lucid/                # Lucid Motors (custom client)
+      byd/                  # BYD (custom client)
+      nio/                  # NIO (custom client)
+      xpeng/                # XPeng (custom client)
       demo/                 # Demo provider for testing
         provider.py         # DemoProvider: fake vehicles, no auth needed
-  tests/                    # pytest suite (68 tests)
+  tests/                    # pytest suite (379 tests)
     conftest.py             # Shared fixtures (mock providers, registry, test client)
     test_api.py             # API endpoint tests
     test_auth.py            # Auth manager tests
     test_models.py          # Model validation tests
     test_provider.py        # Provider, adapter, and registry tests
-  extensions/               # Platform extensions (Alexa, Google Home)
+    test_providers_adapters.py  # All 27 provider adapter tests
+    test_alexa.py           # Alexa skill extension tests
+    test_google_home.py     # Google Home action extension tests
+    test_security.py        # Security hardening tests
+  extensions/               # Voice assistant extensions
+    alexa/                  # Amazon Alexa skill (FastAPI + ask-sdk)
+    google_home/            # Google Home action (FastAPI + Smart Home)
   zeroclaw/                 # ZeroClaw AI agent configuration
     config.base.toml.tmpl   # Base config template (provider, agent, security)
     config.whatsapp.toml.tmpl   # WhatsApp channel fragment
     config.telegram.toml.tmpl   # Telegram channel fragment
+    config.discord.toml.tmpl    # Discord channel fragment
+    config.slack.toml.tmpl      # Slack channel fragment
+    config.mattermost.toml.tmpl # Mattermost channel fragment
+    config.matrix.toml.tmpl     # Matrix channel fragment
+    config.irc.toml.tmpl        # IRC channel fragment
+    config.webhook.toml.tmpl    # Webhook channel fragment
+    config.email.toml.tmpl      # Email channel fragment
+    config.whatsapp_business.toml.tmpl  # WhatsApp Business fragment
+    config.lark.toml.tmpl       # Lark/Feishu channel fragment
     SOUL.md.tmpl            # Agent personality template
     AGENTS.md               # Agent tool reference
     entrypoint.sh           # Assembles config fragments and starts ZeroClaw
@@ -77,15 +119,15 @@ pip install -e ".[dev]"   # Installs pytest, httpx, pytest-asyncio
 
 ```bash
 # From the repo root with the venv activated
-KIA_USERNAME=test@example.com \
-KIA_PASSWORD=testpass \
-KIA_VEHICLE_ID=TEST123 \
+DEMO_ENABLED=true \
 VEHICLE_API_TOKEN=dev-token \
 TOKEN_PERSIST_PATH=/tmp/dev_session.json \
   uvicorn uniclaw.main:app --host 127.0.0.1 --port 8100 --reload
 ```
 
 The `--reload` flag enables auto-reload on code changes. Interactive API docs are available at `http://localhost:8100/docs`.
+
+To test with a real vehicle provider, add the provider's credentials as environment variables (e.g., `BMW_USERNAME`, `BMW_PASSWORD` for BMW).
 
 ## Running Tests
 
@@ -95,7 +137,7 @@ The `--reload` flag enables auto-reload on code changes. Interactive API docs ar
 docker compose run --rm test
 ```
 
-This builds the `test` target from the Dockerfile and runs the full pytest suite (68 tests covering models, auth logic, providers, registry, and all API endpoints).
+This builds the `test` target from the Dockerfile and runs the full pytest suite (379 tests covering models, auth logic, providers, adapters, extensions, security, and all API endpoints).
 
 ### Locally with pytest
 
@@ -167,9 +209,15 @@ A `RedactSecretsFilter` automatically scrubs Anthropic keys, Fernet tokens, and 
 
 ## Adding a New Vehicle Provider
 
-The vehicle service uses a provider abstraction defined in `src/uniclaw/provider.py`. Each provider lives in its own subpackage under `src/providers/` — a peer package alongside `uniclaw/`. Two providers are included: `providers/kia/` (Kia Connect USA) and `providers/demo/` (fake vehicles for testing).
+The vehicle service uses a provider abstraction defined in `src/uniclaw/provider.py`. Each provider lives in its own subpackage under `src/providers/` — a peer package alongside `uniclaw/`. 29 providers are included: 11 library-backed providers, 16 custom API client providers, the original Kia Connect USA provider, and the Demo provider.
 
-To add a new provider:
+### Provider types
+
+**Library-backed providers** (BMW, Tesla, Hyundai/Kia, Renault, Subaru, Volkswagen, Mazda, Porsche, Skoda, JLR, Audi) wrap a pip package and only need an `adapter.py`.
+
+**Custom client providers** (Ford, OnStar, Mercedes, Volvo, Polestar, Toyota, Nissan, Honda, Stellantis, Rivian, CUPRA, SEAT, Lucid, BYD, NIO, XPeng) include a `client.py` (and optionally `auth.py`) with their own HTTP client implementation ported from Home Assistant integrations.
+
+### To add a new provider:
 
 1. Create a new subpackage in `src/providers/` (e.g., `providers/tesla/`)
 2. Subclass `VehicleProvider` from `provider.py` and implement all abstract methods:
@@ -178,20 +226,30 @@ To add a new provider:
    - **Status:** `get_vehicle_status(vehicle_id)` → returns normalized status dict
    - **Commands:** `lock()`, `unlock()`, `start_climate()`, `stop_climate()`, `start_charge()`, `stop_charge()`, `set_charge_limits()`, `refresh_vehicle_data()`
    - **Lifecycle:** `start_keepalive()`, `close()`, `check_action_status()`
-3. Register the provider in `src/uniclaw/main.py` startup (similar to how `KiaProvider` and `DemoProvider` are registered)
+3. Register the provider in `src/uniclaw/main.py` startup (similar to how existing providers are registered conditionally based on credentials)
 4. Add corresponding env vars to `.env.example` and `config.py`
-5. Add tests in `tests/test_provider.py`
+5. Add the provider class to the lazy-import map in `src/providers/__init__.py`
+6. Add tests in `tests/test_providers_adapters.py`
 
-See `providers/kia/` for a real-world example and `providers/demo/` for a minimal implementation.
+**Sync library wrapping pattern** (for libraries without async support):
+```python
+import asyncio
+async def get_vehicle_status(self, vehicle_id: str) -> dict:
+    return await asyncio.to_thread(self._sync_get_status, vehicle_id)
+```
+
+See `providers/bmw/` for a library-backed example, `providers/ford/` for a custom client example, and `providers/demo/` for a minimal implementation.
 
 ## Adding a New Messaging Channel
 
 Messaging channels are configured as ZeroClaw TOML fragments assembled at container startup by `zeroclaw/entrypoint.sh`.
 
+12 channels are currently supported: CLI, WhatsApp Web, WhatsApp Business, Telegram, Discord, Slack, Mattermost, Matrix, IRC, Webhook, Email, and Lark.
+
 To add a new channel:
 
 1. Create `zeroclaw/config.<channel>.toml.tmpl` following the pattern of existing templates
-2. Add `ENABLE_<CHANNEL>` toggle and channel-specific vars to `.env.example`
+2. Add `ENABLE_<CHANNEL>=false` toggle and channel-specific vars to `.env.example`
 3. Update `zeroclaw/entrypoint.sh` to conditionally append the new fragment
 4. Add the volume mount in `docker-compose.yml` under the `zeroclaw` service
 5. Update `SOUL.md.tmpl` if the agent needs channel-specific behavior
@@ -200,7 +258,17 @@ To add a new channel:
 
 Extensions are standalone services that call the Vehicle API. Unlike ZeroClaw channels (Rust, configured via TOML), extensions run as separate Python services.
 
-See `extensions/README.md` for guidance. Example extensions (planned): Alexa, Google Home.
+Two extensions are implemented: Alexa (Amazon Alexa skill) and Google Home (Smart Home action).
+
+To add a new extension:
+
+1. Create a subdirectory: `extensions/myext/`
+2. Add a Dockerfile, `requirements.txt`, and source code
+3. Add a service block in `docker-compose.yml` under a Docker Compose profile
+4. The extension calls the Vehicle API at `http://vehicle-service:8100`
+5. Include `VEHICLE_API_TOKEN` and `VEHICLE_SERVICE_URL` in the service's environment
+
+See `extensions/alexa/` and `extensions/google_home/` for complete implementations.
 
 ## Environment Variables
 
@@ -210,8 +278,6 @@ Key settings for development:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `KIA_USERNAME` | `""` | Kia Connect email (leave blank for demo-only mode) |
-| `KIA_PASSWORD` | — | Kia Connect password (or use `KIA_PASSWORD_ENCRYPTED`) |
 | `DEMO_ENABLED` | `false` | Enable demo provider with fake vehicles |
 | `VEHICLE_API_TOKEN` | — | Required. Bearer token for API auth |
 | `TOKEN_PERSIST_PATH` | `./vehicle_session.json` | Where to save the session |
@@ -220,6 +286,8 @@ Key settings for development:
 | `SECRETS_KEY_PATH` | `/app/secrets/encryption.key` | Fernet key file path |
 | `LOG_LEVEL` | `INFO` | Logging level (DEBUG, INFO, WARNING, ERROR) |
 | `LOG_FORMAT` | `console` | Log output format (`console` or `json`) |
+
+Vehicle provider credentials (27 providers) and channel settings (12 channels) are also in `.env.example`. Providers auto-register when their credentials are present.
 
 The `Settings` class in `config.py` supports alias resolution — `VEHICLE_API_TOKEN` is preferred but `KIA_API_TOKEN` still works for backwards compatibility.
 
@@ -237,3 +305,5 @@ The `Settings` class in `config.py` supports alias resolution — `VEHICLE_API_T
 **Tests fail with missing env vars** — The test `conftest.py` sets defaults via `os.environ.setdefault(...)`. If you've exported conflicting values in your shell, they'll take precedence.
 
 **Port 8100 already in use** — Another instance (or the Docker container) is running. Stop it with `docker compose down` or change the port via `VEHICLE_SERVICE_PORT`.
+
+**Provider import errors** — Library-backed providers require their pip dependencies to be installed. Run `pip install -r requirements.txt` to get all dependencies. Custom client providers only need `aiohttp`.

@@ -1,21 +1,77 @@
-# Alexa Extension (Planned)
+# Alexa Extension
 
-This extension will provide an Amazon Alexa Skill to control your vehicle
-via voice commands like "Alexa, ask UniClaw for my battery level."
+Amazon Alexa Skill for controlling your vehicle via voice commands like "Alexa, ask UniClaw for my battery level."
 
 ## Architecture
 
-- Python Lambda function (or FastAPI service) behind Alexa Skills Kit
+```
+[Alexa Cloud] --> [Alexa Skill Webhook :8443] --> [Vehicle API :8100] --> [Vehicle Provider]
+```
+
+- FastAPI service implementing the Alexa Skills Kit webhook
 - Receives Alexa intents, maps them to Vehicle API calls
-- Returns speech responses
+- Returns speech responses via `ask-sdk-core`
+- Auto-discovers all vehicles regardless of provider
 
-## Implementation Notes
+## Supported Intents
 
-- Use `ask-sdk` (Alexa Skills Kit SDK for Python)
-- Intents: GetStatus, LockVehicle, UnlockVehicle, StartClimate, StopClimate, etc.
-- Runs as a Docker service alongside vehicle-service
-- Requires Alexa Developer Console setup for skill registration
+| Intent | Example Phrases |
+|--------|----------------|
+| `GetStatusIntent` | "What's my battery level?", "Check my car" |
+| `LockVehicleIntent` | "Lock my car" |
+| `UnlockVehicleIntent` | "Unlock my car" (asks for confirmation) |
+| `StartClimateIntent` | "Warm up my car", "Cool down my car" |
+| `StopClimateIntent` | "Turn off the climate" |
+| `StartChargeIntent` | "Start charging" |
+| `StopChargeIntent` | "Stop charging" |
+| `GetLocationIntent` | "Where is my car?" |
+| `SelectVehicleIntent` | "Use my Tesla" (for multi-vehicle accounts) |
 
-## Status
+## Setup
 
-Not yet implemented. Contributions welcome.
+### 1. Start the extension
+
+```bash
+docker compose --profile alexa up -d
+```
+
+This starts the Alexa webhook on port 8443 alongside the vehicle service.
+
+### 2. Configure Alexa Developer Console
+
+1. Go to [developer.amazon.com/alexa](https://developer.amazon.com/alexa) and create a new Custom Skill
+2. Set the endpoint to your server's URL: `https://your-domain:8443/alexa`
+3. Import the intent schema from `skill.json` (or configure intents manually)
+4. Set `ALEXA_SKILL_ID` in `.env` to your skill's ID for request verification
+
+### 3. Environment Variables
+
+| Variable | Description |
+|----------|-------------|
+| `VEHICLE_API_TOKEN` | Bearer token (same as vehicle service) |
+| `VEHICLE_SERVICE_URL` | Vehicle API URL (default: `http://vehicle-service:8100`) |
+| `ALEXA_SKILL_ID` | Your Alexa skill ID (for request verification) |
+
+## Development
+
+The extension has a `/alexa/dev` endpoint that skips Alexa signature verification for local testing:
+
+```bash
+curl -X POST http://localhost:8443/alexa/dev \
+  -H "Content-Type: application/json" \
+  -d '{"request": {"type": "IntentRequest", "intent": {"name": "GetStatusIntent"}}}'
+```
+
+## File Structure
+
+```
+extensions/alexa/
+├── Dockerfile
+├── requirements.txt
+├── skill.json              # Alexa skill manifest
+└── src/
+    ├── main.py             # FastAPI app (webhook endpoint)
+    ├── intents.py          # Intent handlers (GetStatus, Lock, Unlock, etc.)
+    ├── vehicle_api.py      # HTTP client for Vehicle API
+    └── speech.py           # Response text templates
+```
