@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
-    # Kia-specific credentials (provider-level, optional for demo-only mode)
+    # ── Kia Connect USA ──────────────────────────────────────────
     kia_username: str = ""
     kia_username_encrypted: str = ""
     kia_password: str = ""
@@ -15,7 +15,173 @@ class Settings(BaseSettings):
     kia_otp_notify_type: str = ""
     kia_otp_notify_type_encrypted: str = ""
 
-    # Framework-level settings (VEHICLE_* preferred, KIA_* fallback)
+    # ── BMW ───────────────────────────────────────────────────────
+    bmw_username: str = ""
+    bmw_password: str = ""
+    bmw_password_encrypted: str = ""
+    bmw_region: str = "NORTH_AMERICA"
+
+    # ── Tesla ─────────────────────────────────────────────────────
+    tesla_access_token: str = ""
+    tesla_access_token_encrypted: str = ""
+
+    # ── Hyundai / Kia / Genesis (Extended) ────────────────────────
+    hyundai_kia_username: str = ""
+    hyundai_kia_password: str = ""
+    hyundai_kia_password_encrypted: str = ""
+    hyundai_kia_brand: int = 2
+    hyundai_kia_region: int = 2
+    hyundai_kia_pin: str = ""
+    hyundai_kia_pin_encrypted: str = ""
+
+    # ── Renault ───────────────────────────────────────────────────
+    renault_username: str = ""
+    renault_password: str = ""
+    renault_password_encrypted: str = ""
+    renault_locale: str = "en_US"
+    renault_account_id: str = ""
+
+    # ── Subaru ────────────────────────────────────────────────────
+    subaru_username: str = ""
+    subaru_password: str = ""
+    subaru_password_encrypted: str = ""
+    subaru_device_id: str = ""
+    subaru_pin: str = ""
+    subaru_pin_encrypted: str = ""
+    subaru_device_name: str = "UniClaw"
+
+    # ── Volkswagen ────────────────────────────────────────────────
+    volkswagen_username: str = ""
+    volkswagen_password: str = ""
+    volkswagen_password_encrypted: str = ""
+
+    # ── Mazda ─────────────────────────────────────────────────────
+    mazda_email: str = ""
+    mazda_password: str = ""
+    mazda_password_encrypted: str = ""
+    mazda_region: str = "MNAO"
+
+    # ── Porsche ───────────────────────────────────────────────────
+    porsche_username: str = ""
+    porsche_password: str = ""
+    porsche_password_encrypted: str = ""
+
+    # ── Skoda ─────────────────────────────────────────────────────
+    skoda_username: str = ""
+    skoda_password: str = ""
+    skoda_password_encrypted: str = ""
+
+    # ── Jaguar / Land Rover ───────────────────────────────────────
+    jlr_username: str = ""
+    jlr_password: str = ""
+    jlr_password_encrypted: str = ""
+
+    # ── Audi ──────────────────────────────────────────────────────
+    audi_username: str = ""
+    audi_password: str = ""
+    audi_password_encrypted: str = ""
+    audi_country: str = "US"
+    audi_spin: str = ""
+    audi_spin_encrypted: str = ""
+
+    # ── Ford ──────────────────────────────────────────────────────
+    ford_username: str = ""
+    ford_password: str = ""
+    ford_password_encrypted: str = ""
+    ford_vin: str = ""
+
+    # ── Chevrolet / GM (OnStar) ──────────────────────────────────
+    onstar_username: str = ""
+    onstar_password: str = ""
+    onstar_password_encrypted: str = ""
+    onstar_pin: str = ""
+    onstar_pin_encrypted: str = ""
+    onstar_vin: str = ""
+
+    # ── Mercedes-Benz ─────────────────────────────────────────────
+    mercedes_client_id: str = ""
+    mercedes_client_secret: str = ""
+    mercedes_client_secret_encrypted: str = ""
+    mercedes_access_token: str = ""
+    mercedes_access_token_encrypted: str = ""
+    mercedes_refresh_token: str = ""
+    mercedes_refresh_token_encrypted: str = ""
+
+    # ── Volvo ─────────────────────────────────────────────────────
+    volvo_username: str = ""
+    volvo_password: str = ""
+    volvo_password_encrypted: str = ""
+    volvo_vcc_api_key: str = ""
+
+    # ── Polestar ──────────────────────────────────────────────────
+    polestar_username: str = ""
+    polestar_password: str = ""
+    polestar_password_encrypted: str = ""
+
+    # ── Toyota ────────────────────────────────────────────────────
+    toyota_username: str = ""
+    toyota_password: str = ""
+    toyota_password_encrypted: str = ""
+    toyota_region: str = "NA"
+
+    # ── Nissan ────────────────────────────────────────────────────
+    nissan_username: str = ""
+    nissan_password: str = ""
+    nissan_password_encrypted: str = ""
+    nissan_region: str = "US"
+
+    # ── Honda ─────────────────────────────────────────────────────
+    honda_username: str = ""
+    honda_password: str = ""
+    honda_password_encrypted: str = ""
+    honda_region: str = "NA"
+
+    # ── Stellantis ────────────────────────────────────────────────
+    stellantis_username: str = ""
+    stellantis_password: str = ""
+    stellantis_password_encrypted: str = ""
+    stellantis_brand: str = "peugeot"
+    stellantis_client_id: str = ""
+    stellantis_client_secret: str = ""
+    stellantis_client_secret_encrypted: str = ""
+
+    # ── Rivian ────────────────────────────────────────────────────
+    rivian_username: str = ""
+    rivian_password: str = ""
+    rivian_password_encrypted: str = ""
+    rivian_otp_notify_type: str = "EMAIL"
+
+    # ── CUPRA ─────────────────────────────────────────────────────
+    cupra_username: str = ""
+    cupra_password: str = ""
+    cupra_password_encrypted: str = ""
+
+    # ── SEAT ──────────────────────────────────────────────────────
+    seat_username: str = ""
+    seat_password: str = ""
+    seat_password_encrypted: str = ""
+
+    # ── Lucid ─────────────────────────────────────────────────────
+    lucid_username: str = ""
+    lucid_password: str = ""
+    lucid_password_encrypted: str = ""
+
+    # ── BYD ───────────────────────────────────────────────────────
+    byd_username: str = ""
+    byd_password: str = ""
+    byd_password_encrypted: str = ""
+
+    # ── NIO ───────────────────────────────────────────────────────
+    nio_username: str = ""
+    nio_password: str = ""
+    nio_password_encrypted: str = ""
+
+    # ── XPeng ─────────────────────────────────────────────────────
+    xpeng_username: str = ""
+    xpeng_password: str = ""
+    xpeng_password_encrypted: str = ""
+
+    # ── Framework-level settings ──────────────────────────────────
     vehicle_api_token: str = Field(
         default="",
         validation_alias=AliasChoices("VEHICLE_API_TOKEN", "KIA_API_TOKEN"),
@@ -38,7 +204,6 @@ class Settings(BaseSettings):
     model_config = {"env_file": ".env", "extra": "ignore"}
 
     def _decrypt(self, encrypted_value: str) -> str:
-        """Decrypt a Fernet-encrypted value using the secrets key."""
         from .crypto import decrypt_value, load_key
 
         key_path = Path(self.secrets_key_path)
@@ -52,7 +217,6 @@ class Settings(BaseSettings):
     def _get_or_decrypt(
         self, plain: str, encrypted: str, name: str, required: bool = False
     ) -> str:
-        """Return plain value, or decrypt encrypted value, or raise/return empty."""
         if plain:
             return plain
         if encrypted:
@@ -61,35 +225,136 @@ class Settings(BaseSettings):
             raise ValueError(f"Set {name} or {name}_ENCRYPTED in your .env")
         return ""
 
+    # ── Kia getters ───────────────────────────────────────────────
+
     def get_password(self) -> str:
-        """Return the Kia password, decrypting if necessary."""
         return self._get_or_decrypt(
             self.kia_password, self.kia_password_encrypted,
             "KIA_PASSWORD", required=True,
         )
 
     def get_vehicle_api_token(self) -> str:
-        """Return the vehicle API token, decrypting if necessary."""
         return self._get_or_decrypt(
             self.vehicle_api_token, self.vehicle_api_token_encrypted,
             "VEHICLE_API_TOKEN", required=True,
         )
 
     def get_kia_username(self) -> str:
-        """Return the Kia username, decrypting if necessary."""
         return self._get_or_decrypt(
             self.kia_username, self.kia_username_encrypted, "KIA_USERNAME",
         )
 
     def get_kia_vehicle_id(self) -> str:
-        """Return the Kia vehicle ID, decrypting if necessary."""
         return self._get_or_decrypt(
             self.kia_vehicle_id, self.kia_vehicle_id_encrypted, "KIA_VEHICLE_ID",
         )
 
     def get_kia_otp_notify_type(self) -> str:
-        """Return the OTP notification type, decrypting if necessary."""
         return self._get_or_decrypt(
             self.kia_otp_notify_type, self.kia_otp_notify_type_encrypted,
             "KIA_OTP_NOTIFY_TYPE",
         ) or "EMAIL"
+
+    # ── Provider password getters ─────────────────────────────────
+
+    def get_bmw_password(self) -> str:
+        return self._get_or_decrypt(self.bmw_password, self.bmw_password_encrypted, "BMW_PASSWORD")
+
+    def get_tesla_access_token(self) -> str:
+        return self._get_or_decrypt(self.tesla_access_token, self.tesla_access_token_encrypted, "TESLA_ACCESS_TOKEN")
+
+    def get_hyundai_kia_password(self) -> str:
+        return self._get_or_decrypt(self.hyundai_kia_password, self.hyundai_kia_password_encrypted, "HYUNDAI_KIA_PASSWORD")
+
+    def get_hyundai_kia_pin(self) -> str:
+        return self._get_or_decrypt(self.hyundai_kia_pin, self.hyundai_kia_pin_encrypted, "HYUNDAI_KIA_PIN")
+
+    def get_renault_password(self) -> str:
+        return self._get_or_decrypt(self.renault_password, self.renault_password_encrypted, "RENAULT_PASSWORD")
+
+    def get_subaru_password(self) -> str:
+        return self._get_or_decrypt(self.subaru_password, self.subaru_password_encrypted, "SUBARU_PASSWORD")
+
+    def get_subaru_pin(self) -> str:
+        return self._get_or_decrypt(self.subaru_pin, self.subaru_pin_encrypted, "SUBARU_PIN")
+
+    def get_volkswagen_password(self) -> str:
+        return self._get_or_decrypt(self.volkswagen_password, self.volkswagen_password_encrypted, "VOLKSWAGEN_PASSWORD")
+
+    def get_mazda_password(self) -> str:
+        return self._get_or_decrypt(self.mazda_password, self.mazda_password_encrypted, "MAZDA_PASSWORD")
+
+    def get_porsche_password(self) -> str:
+        return self._get_or_decrypt(self.porsche_password, self.porsche_password_encrypted, "PORSCHE_PASSWORD")
+
+    def get_skoda_password(self) -> str:
+        return self._get_or_decrypt(self.skoda_password, self.skoda_password_encrypted, "SKODA_PASSWORD")
+
+    def get_jlr_password(self) -> str:
+        return self._get_or_decrypt(self.jlr_password, self.jlr_password_encrypted, "JLR_PASSWORD")
+
+    def get_audi_password(self) -> str:
+        return self._get_or_decrypt(self.audi_password, self.audi_password_encrypted, "AUDI_PASSWORD")
+
+    def get_audi_spin(self) -> str:
+        return self._get_or_decrypt(self.audi_spin, self.audi_spin_encrypted, "AUDI_SPIN")
+
+    def get_ford_password(self) -> str:
+        return self._get_or_decrypt(self.ford_password, self.ford_password_encrypted, "FORD_PASSWORD")
+
+    def get_onstar_password(self) -> str:
+        return self._get_or_decrypt(self.onstar_password, self.onstar_password_encrypted, "ONSTAR_PASSWORD")
+
+    def get_onstar_pin(self) -> str:
+        return self._get_or_decrypt(self.onstar_pin, self.onstar_pin_encrypted, "ONSTAR_PIN")
+
+    def get_mercedes_client_secret(self) -> str:
+        return self._get_or_decrypt(self.mercedes_client_secret, self.mercedes_client_secret_encrypted, "MERCEDES_CLIENT_SECRET")
+
+    def get_mercedes_access_token(self) -> str:
+        return self._get_or_decrypt(self.mercedes_access_token, self.mercedes_access_token_encrypted, "MERCEDES_ACCESS_TOKEN")
+
+    def get_mercedes_refresh_token(self) -> str:
+        return self._get_or_decrypt(self.mercedes_refresh_token, self.mercedes_refresh_token_encrypted, "MERCEDES_REFRESH_TOKEN")
+
+    def get_volvo_password(self) -> str:
+        return self._get_or_decrypt(self.volvo_password, self.volvo_password_encrypted, "VOLVO_PASSWORD")
+
+    def get_polestar_password(self) -> str:
+        return self._get_or_decrypt(self.polestar_password, self.polestar_password_encrypted, "POLESTAR_PASSWORD")
+
+    def get_toyota_password(self) -> str:
+        return self._get_or_decrypt(self.toyota_password, self.toyota_password_encrypted, "TOYOTA_PASSWORD")
+
+    def get_nissan_password(self) -> str:
+        return self._get_or_decrypt(self.nissan_password, self.nissan_password_encrypted, "NISSAN_PASSWORD")
+
+    def get_honda_password(self) -> str:
+        return self._get_or_decrypt(self.honda_password, self.honda_password_encrypted, "HONDA_PASSWORD")
+
+    def get_stellantis_password(self) -> str:
+        return self._get_or_decrypt(self.stellantis_password, self.stellantis_password_encrypted, "STELLANTIS_PASSWORD")
+
+    def get_stellantis_client_secret(self) -> str:
+        return self._get_or_decrypt(self.stellantis_client_secret, self.stellantis_client_secret_encrypted, "STELLANTIS_CLIENT_SECRET")
+
+    def get_rivian_password(self) -> str:
+        return self._get_or_decrypt(self.rivian_password, self.rivian_password_encrypted, "RIVIAN_PASSWORD")
+
+    def get_cupra_password(self) -> str:
+        return self._get_or_decrypt(self.cupra_password, self.cupra_password_encrypted, "CUPRA_PASSWORD")
+
+    def get_seat_password(self) -> str:
+        return self._get_or_decrypt(self.seat_password, self.seat_password_encrypted, "SEAT_PASSWORD")
+
+    def get_lucid_password(self) -> str:
+        return self._get_or_decrypt(self.lucid_password, self.lucid_password_encrypted, "LUCID_PASSWORD")
+
+    def get_byd_password(self) -> str:
+        return self._get_or_decrypt(self.byd_password, self.byd_password_encrypted, "BYD_PASSWORD")
+
+    def get_nio_password(self) -> str:
+        return self._get_or_decrypt(self.nio_password, self.nio_password_encrypted, "NIO_PASSWORD")
+
+    def get_xpeng_password(self) -> str:
+        return self._get_or_decrypt(self.xpeng_password, self.xpeng_password_encrypted, "XPENG_PASSWORD")

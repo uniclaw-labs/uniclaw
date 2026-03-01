@@ -20,7 +20,7 @@ from .errors import (
 from .logging import configure_logging, get_logger
 from .models import ChargeLimitsRequest, ClimateStartRequest, OtpSubmit
 from .provider import VehicleProvider
-from providers import DemoProvider, KiaProvider
+from providers import DemoProvider, KiaProvider  # others imported lazily at startup
 from .registry import ProviderNotFoundError, VehicleNotFoundError, VehicleRegistry
 
 configure_logging()
@@ -49,7 +49,7 @@ async def startup():
     global registry
     registry = VehicleRegistry()
 
-    # Register Kia provider if configured
+    # ── Kia Connect USA ─────────────────────────────────────────
     kia_username = settings.get_kia_username()
     if kia_username:
         kia = KiaProvider(
@@ -61,7 +61,243 @@ async def startup():
         )
         registry.register_provider("kia", kia)
 
-    # Register demo provider if enabled
+    # ── BMW ─────────────────────────────────────────────────────
+    if settings.bmw_username:
+        from providers.bmw.adapter import BmwProvider
+        registry.register_provider("bmw", BmwProvider(
+            username=settings.bmw_username,
+            password=settings.get_bmw_password(),
+            region=settings.bmw_region,
+        ))
+
+    # ── Tesla ───────────────────────────────────────────────────
+    tesla_token = settings.get_tesla_access_token()
+    if tesla_token:
+        from providers.tesla.adapter import TeslaProvider
+        registry.register_provider("tesla", TeslaProvider(
+            access_token=tesla_token,
+        ))
+
+    # ── Hyundai / Kia / Genesis (Extended) ──────────────────────
+    if settings.hyundai_kia_username:
+        from providers.hyundai_kia.adapter import HyundaiKiaProvider
+        registry.register_provider("hyundai_kia", HyundaiKiaProvider(
+            username=settings.hyundai_kia_username,
+            password=settings.get_hyundai_kia_password(),
+            brand=settings.hyundai_kia_brand,
+            region=settings.hyundai_kia_region,
+            pin=settings.get_hyundai_kia_pin(),
+        ))
+
+    # ── Renault ─────────────────────────────────────────────────
+    if settings.renault_username:
+        from providers.renault.adapter import RenaultProvider
+        registry.register_provider("renault", RenaultProvider(
+            username=settings.renault_username,
+            password=settings.get_renault_password(),
+            locale=settings.renault_locale,
+            account_id=settings.renault_account_id or None,
+        ))
+
+    # ── Subaru ──────────────────────────────────────────────────
+    if settings.subaru_username:
+        from providers.subaru.adapter import SubaruProvider
+        registry.register_provider("subaru", SubaruProvider(
+            username=settings.subaru_username,
+            password=settings.get_subaru_password(),
+            device_id=settings.subaru_device_id,
+            pin=settings.get_subaru_pin(),
+            device_name=settings.subaru_device_name,
+        ))
+
+    # ── Volkswagen ──────────────────────────────────────────────
+    if settings.volkswagen_username:
+        from providers.volkswagen.adapter import VolkswagenProvider
+        registry.register_provider("volkswagen", VolkswagenProvider(
+            username=settings.volkswagen_username,
+            password=settings.get_volkswagen_password(),
+        ))
+
+    # ── Mazda ───────────────────────────────────────────────────
+    if settings.mazda_email:
+        from providers.mazda.adapter import MazdaProvider
+        registry.register_provider("mazda", MazdaProvider(
+            email=settings.mazda_email,
+            password=settings.get_mazda_password(),
+            region=settings.mazda_region,
+        ))
+
+    # ── Porsche ─────────────────────────────────────────────────
+    if settings.porsche_username:
+        from providers.porsche.adapter import PorscheProvider
+        registry.register_provider("porsche", PorscheProvider(
+            username=settings.porsche_username,
+            password=settings.get_porsche_password(),
+        ))
+
+    # ── Skoda ───────────────────────────────────────────────────
+    if settings.skoda_username:
+        from providers.skoda.adapter import SkodaProvider
+        registry.register_provider("skoda", SkodaProvider(
+            username=settings.skoda_username,
+            password=settings.get_skoda_password(),
+        ))
+
+    # ── Jaguar / Land Rover ─────────────────────────────────────
+    if settings.jlr_username:
+        from providers.jlr.adapter import JlrProvider
+        registry.register_provider("jlr", JlrProvider(
+            username=settings.jlr_username,
+            password=settings.get_jlr_password(),
+        ))
+
+    # ── Audi ────────────────────────────────────────────────────
+    if settings.audi_username:
+        from providers.audi.adapter import AudiProvider
+        registry.register_provider("audi", AudiProvider(
+            username=settings.audi_username,
+            password=settings.get_audi_password(),
+            country=settings.audi_country,
+            spin=settings.get_audi_spin(),
+        ))
+
+    # ── Ford ────────────────────────────────────────────────────
+    if settings.ford_username:
+        from providers.ford.adapter import FordProvider
+        registry.register_provider("ford", FordProvider(
+            username=settings.ford_username,
+            password=settings.get_ford_password(),
+        ))
+
+    # ── Chevrolet / GM (OnStar) ─────────────────────────────────
+    if settings.onstar_username:
+        from providers.onstar.adapter import OnStarProvider
+        registry.register_provider("onstar", OnStarProvider(
+            username=settings.onstar_username,
+            password=settings.get_onstar_password(),
+            pin=settings.get_onstar_pin(),
+        ))
+
+    # ── Mercedes-Benz ───────────────────────────────────────────
+    if settings.mercedes_client_id:
+        from providers.mercedes.adapter import MercedesProvider
+        registry.register_provider("mercedes", MercedesProvider(
+            client_id=settings.mercedes_client_id,
+            client_secret=settings.get_mercedes_client_secret(),
+            access_token=settings.get_mercedes_access_token(),
+            refresh_token=settings.get_mercedes_refresh_token(),
+        ))
+
+    # ── Volvo ───────────────────────────────────────────────────
+    if settings.volvo_username:
+        from providers.volvo.adapter import VolvoProvider
+        registry.register_provider("volvo", VolvoProvider(
+            username=settings.volvo_username,
+            password=settings.get_volvo_password(),
+            vcc_api_key=settings.volvo_vcc_api_key,
+        ))
+
+    # ── Polestar ────────────────────────────────────────────────
+    if settings.polestar_username:
+        from providers.polestar.adapter import PolestarProvider
+        registry.register_provider("polestar", PolestarProvider(
+            username=settings.polestar_username,
+            password=settings.get_polestar_password(),
+        ))
+
+    # ── Toyota ──────────────────────────────────────────────────
+    if settings.toyota_username:
+        from providers.toyota.adapter import ToyotaProvider
+        registry.register_provider("toyota", ToyotaProvider(
+            username=settings.toyota_username,
+            password=settings.get_toyota_password(),
+            region=settings.toyota_region,
+        ))
+
+    # ── Nissan ──────────────────────────────────────────────────
+    if settings.nissan_username:
+        from providers.nissan.adapter import NissanProvider
+        registry.register_provider("nissan", NissanProvider(
+            username=settings.nissan_username,
+            password=settings.get_nissan_password(),
+            region=settings.nissan_region,
+        ))
+
+    # ── Honda ───────────────────────────────────────────────────
+    if settings.honda_username:
+        from providers.honda.adapter import HondaProvider
+        registry.register_provider("honda", HondaProvider(
+            username=settings.honda_username,
+            password=settings.get_honda_password(),
+            region=settings.honda_region,
+        ))
+
+    # ── Stellantis ──────────────────────────────────────────────
+    if settings.stellantis_username:
+        from providers.stellantis.adapter import StellantisProvider
+        registry.register_provider("stellantis", StellantisProvider(
+            username=settings.stellantis_username,
+            password=settings.get_stellantis_password(),
+            brand=settings.stellantis_brand,
+        ))
+
+    # ── Rivian ──────────────────────────────────────────────────
+    if settings.rivian_username:
+        from providers.rivian.adapter import RivianProvider
+        registry.register_provider("rivian", RivianProvider(
+            username=settings.rivian_username,
+            password=settings.get_rivian_password(),
+        ))
+
+    # ── CUPRA ───────────────────────────────────────────────────
+    if settings.cupra_username:
+        from providers.cupra.adapter import CupraProvider
+        registry.register_provider("cupra", CupraProvider(
+            username=settings.cupra_username,
+            password=settings.get_cupra_password(),
+        ))
+
+    # ── SEAT ────────────────────────────────────────────────────
+    if settings.seat_username:
+        from providers.seat.adapter import SeatProvider
+        registry.register_provider("seat", SeatProvider(
+            username=settings.seat_username,
+            password=settings.get_seat_password(),
+        ))
+
+    # ── Lucid ───────────────────────────────────────────────────
+    if settings.lucid_username:
+        from providers.lucid.adapter import LucidProvider
+        registry.register_provider("lucid", LucidProvider(
+            username=settings.lucid_username,
+            password=settings.get_lucid_password(),
+        ))
+
+    # ── BYD ─────────────────────────────────────────────────────
+    if settings.byd_username:
+        from providers.byd.adapter import BydProvider
+        registry.register_provider("byd", BydProvider(
+            username=settings.byd_username,
+            password=settings.get_byd_password(),
+        ))
+
+    # ── NIO ─────────────────────────────────────────────────────
+    if settings.nio_username:
+        from providers.nio.adapter import NioProvider
+        registry.register_provider("nio", NioProvider(
+            username=settings.nio_username,
+            password=settings.get_nio_password(),
+        ))
+
+    # ── XPeng ───────────────────────────────────────────────────
+    if settings.xpeng_username:
+        from providers.xpeng.adapter import XpengProvider
+        registry.register_provider("xpeng", XpengProvider(
+            username=settings.xpeng_username,
+            password=settings.get_xpeng_password(),
+        ))
+
+    # ── Demo ────────────────────────────────────────────────────
     if settings.demo_enabled:
         registry.register_provider("demo", DemoProvider())
 
