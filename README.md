@@ -184,6 +184,10 @@ All endpoints require `Authorization: Bearer YOUR_TOKEN` header.
 
 Interactive API docs available at: `http://localhost:8100/docs`
 
+## Development
+
+See the [Development Guide](docs/development.md) for local setup, running tests, adding new vehicle providers or messaging channels, and other contributor details.
+
 ## Running Tests
 
 ```bash
@@ -320,3 +324,12 @@ The vehicle session is automatically maintained:
 **OTP keeps being required**: Ensure the Docker volume `vehicle-session` persists across restarts. Don't use `docker compose down -v` which deletes volumes.
 
 **"session expired" errors**: The background refresh should prevent this. If it happens, the service will automatically attempt to refresh. You may need to provide a new OTP code if the refresh token itself has expired.
+
+## Acknowledgments
+
+This project builds on the work of:
+
+- **[ZeroClaw](https://github.com/zeroclaw-labs/zeroclaw)** — the AI agent framework that powers the natural language interface, with native WhatsApp Web and Telegram channel support built in Rust.
+- **[ha_kia_hyundai_USA](https://github.com/MarcusTaz/ha_kia_hyundai_USA)** by [MarcusTaz](https://github.com/MarcusTaz) — the Home Assistant integration for Kia Connect USA that served as the reference for the vehicle provider API client. The Kia Connect protocol implementation in this project was reimplemented from their work.
+
+Special thanks to both projects for making this possible.
