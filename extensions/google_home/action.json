@@ -1,0 +1,14 @@
+{
+  "name": "UniClaw Vehicle Control",
+  "description": "Control your vehicle with Google Home. Check battery, lock/unlock, climate control, and more.",
+  "fulfillmentUrl": "https://your-domain/fulfillment",
+  "supportedTraits": [
+    "action.devices.traits.LockUnlock",
+    "action.devices.traits.TemperatureSetting",
+    "action.devices.traits.EnergyStorage",
+    "action.devices.traits.OnOff"
+  ],
+  "supportedDeviceTypes": [
+    "action.devices.types.VEHICLE"
+  ]
+}

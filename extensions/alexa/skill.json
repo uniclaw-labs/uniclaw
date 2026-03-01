@@ -1,0 +1,149 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "auto pilot",
+      "intents": [
+        {
+          "name": "GetStatusIntent",
+          "slots": [],
+          "samples": [
+            "check my car",
+            "what's my battery level",
+            "car status",
+            "how's my car",
+            "check vehicle status",
+            "what's the battery at",
+            "is my car charged",
+            "how much range do I have",
+            "check the battery",
+            "vehicle status"
+          ]
+        },
+        {
+          "name": "LockVehicleIntent",
+          "slots": [],
+          "samples": [
+            "lock my car",
+            "lock the car",
+            "lock doors",
+            "lock it",
+            "lock the vehicle",
+            "lock up"
+          ]
+        },
+        {
+          "name": "UnlockVehicleIntent",
+          "slots": [],
+          "samples": [
+            "unlock my car",
+            "unlock the car",
+            "unlock doors",
+            "unlock it",
+            "unlock the vehicle"
+          ]
+        },
+        {
+          "name": "StartClimateIntent",
+          "slots": [
+            {
+              "name": "temperature",
+              "type": "AMAZON.NUMBER",
+              "samples": [
+                "set it to {temperature}",
+                "at {temperature} degrees",
+                "{temperature} degrees"
+              ]
+            }
+          ],
+          "samples": [
+            "warm up my car",
+            "cool down my car",
+            "start the climate",
+            "start climate control",
+            "turn on the heat",
+            "turn on the AC",
+            "preheat my car",
+            "start climate at {temperature} degrees",
+            "warm up the car to {temperature}",
+            "set climate to {temperature}"
+          ]
+        },
+        {
+          "name": "StopClimateIntent",
+          "slots": [],
+          "samples": [
+            "stop the climate",
+            "turn off climate",
+            "stop climate control",
+            "turn off the heat",
+            "turn off the AC"
+          ]
+        },
+        {
+          "name": "StartChargeIntent",
+          "slots": [],
+          "samples": [
+            "start charging",
+            "charge my car",
+            "begin charging",
+            "start the charger",
+            "plug in"
+          ]
+        },
+        {
+          "name": "StopChargeIntent",
+          "slots": [],
+          "samples": [
+            "stop charging",
+            "stop the charger",
+            "end charging"
+          ]
+        },
+        {
+          "name": "GetLocationIntent",
+          "slots": [],
+          "samples": [
+            "where is my car",
+            "find my car",
+            "car location",
+            "locate my vehicle",
+            "where did I park"
+          ]
+        },
+        {
+          "name": "SelectVehicleIntent",
+          "slots": [
+            {
+              "name": "vehicle_name",
+              "type": "AMAZON.SearchQuery",
+              "samples": [
+                "use my {vehicle_name}",
+                "switch to {vehicle_name}",
+                "select {vehicle_name}",
+                "the {vehicle_name}"
+              ]
+            }
+          ],
+          "samples": [
+            "use my {vehicle_name}",
+            "switch to the {vehicle_name}",
+            "select the {vehicle_name}",
+            "I want to control the {vehicle_name}"
+          ]
+        },
+        {
+          "name": "AMAZON.HelpIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.CancelIntent",
+          "samples": []
+        },
+        {
+          "name": "AMAZON.StopIntent",
+          "samples": []
+        }
+      ]
+    }
+  }
+}
