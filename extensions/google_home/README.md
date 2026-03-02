@@ -22,7 +22,21 @@ Google Home Smart Home Action for controlling your vehicle via Google Assistant 
 | `TemperatureSetting` | Climate temperature | Set temperature |
 | `EnergyStorage` | Battery / charging | Start charge, Stop charge, Check level |
 
-## Setup
+## Quick Start
+
+Run the interactive setup script from the repo root:
+
+```bash
+./extensions/google_home/setup.sh
+```
+
+This will:
+1. Check prerequisites (Docker, `.env`, vehicle service)
+2. Prompt for your Google Project ID and bearer token (or generate one)
+3. Build and start the extension container
+4. Verify the health endpoint
+
+## Manual Setup
 
 ### 1. Start the extension
 
@@ -37,7 +51,7 @@ This starts the fulfillment webhook on port 8444 alongside the vehicle service.
 1. Go to [console.actions.google.com](https://console.actions.google.com) and create a new Smart Home project
 2. Set the fulfillment URL to: `https://your-domain:8444/fulfillment`
 3. Configure account linking (if applicable)
-4. Set `GOOGLE_PROJECT_ID` in `.env`
+4. Set `GOOGLE_PROJECT_ID` and `GOOGLE_HOME_TOKEN` in `.env`
 
 ### 3. Environment Variables
 
@@ -46,6 +60,9 @@ This starts the fulfillment webhook on port 8444 alongside the vehicle service.
 | `VEHICLE_API_TOKEN` | Bearer token (same as vehicle service) |
 | `VEHICLE_SERVICE_URL` | Vehicle API URL (default: `http://vehicle-service:8100`) |
 | `GOOGLE_PROJECT_ID` | Your Google Actions project ID |
+| `GOOGLE_HOME_TOKEN` | OAuth2 bearer token for fulfillment authentication |
+
+> **Note:** For production, your server needs a valid SSL certificate and must be reachable from the internet on port 8444.
 
 ## Development
 
@@ -69,10 +86,11 @@ curl -X POST http://localhost:8444/fulfillment/dev \
 extensions/google_home/
 ├── Dockerfile
 ├── requirements.txt
-├── action.json             # Action manifest
+├── setup.sh               # Interactive setup script
+├── action.json            # Action manifest
 └── src/
-    ├── main.py             # FastAPI app (fulfillment webhook)
-    ├── traits.py           # Smart Home device trait mapping
-    ├── vehicle_api.py      # HTTP client for Vehicle API
-    └── responses.py        # Google Smart Home response builders
+    ├── main.py            # FastAPI app (fulfillment webhook)
+    ├── traits.py          # Smart Home device trait mapping
+    ├── vehicle_api.py     # HTTP client for Vehicle API
+    └── responses.py       # Google Smart Home response builders
 ```

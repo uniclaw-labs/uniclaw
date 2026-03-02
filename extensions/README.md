@@ -29,6 +29,18 @@ Each extension:
 
 ## Quick Start
 
+Each extension has an interactive setup script that handles configuration, building, and deployment:
+
+```bash
+# Alexa — guided setup
+./extensions/alexa/setup.sh
+
+# Google Home — guided setup
+./extensions/google_home/setup.sh
+```
+
+Or start manually if already configured:
+
 ```bash
 # Start with Alexa
 docker compose --profile alexa up -d

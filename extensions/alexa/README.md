@@ -27,7 +27,21 @@ Amazon Alexa Skill for controlling your vehicle via voice commands like "Alexa, 
 | `GetLocationIntent` | "Where is my car?" |
 | `SelectVehicleIntent` | "Use my Tesla" (for multi-vehicle accounts) |
 
-## Setup
+## Quick Start
+
+Run the interactive setup script from the repo root:
+
+```bash
+./extensions/alexa/setup.sh
+```
+
+This will:
+1. Check prerequisites (Docker, `.env`, vehicle service)
+2. Prompt for your Alexa Skill ID
+3. Build and start the extension container
+4. Verify the health endpoint
+
+## Manual Setup
 
 ### 1. Start the extension
 
@@ -52,6 +66,8 @@ This starts the Alexa webhook on port 8443 alongside the vehicle service.
 | `VEHICLE_SERVICE_URL` | Vehicle API URL (default: `http://vehicle-service:8100`) |
 | `ALEXA_SKILL_ID` | Your Alexa skill ID (for request verification) |
 
+> **Note:** For production, your server needs a valid SSL certificate and must be reachable from the internet on port 8443.
+
 ## Development
 
 The extension has a `/alexa/dev` endpoint that skips Alexa signature verification for local testing:
@@ -68,10 +84,11 @@ curl -X POST http://localhost:8443/alexa/dev \
 extensions/alexa/
 ├── Dockerfile
 ├── requirements.txt
-├── skill.json              # Alexa skill manifest
+├── setup.sh               # Interactive setup script
+├── skill.json             # Alexa skill manifest
 └── src/
-    ├── main.py             # FastAPI app (webhook endpoint)
-    ├── intents.py          # Intent handlers (GetStatus, Lock, Unlock, etc.)
-    ├── vehicle_api.py      # HTTP client for Vehicle API
-    └── speech.py           # Response text templates
+    ├── main.py            # FastAPI app (webhook endpoint)
+    ├── intents.py         # Intent handlers (GetStatus, Lock, Unlock, etc.)
+    ├── vehicle_api.py     # HTTP client for Vehicle API
+    └── speech.py          # Response text templates
 ```
