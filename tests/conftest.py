@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import ssl
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -91,11 +92,14 @@ def mock_registry(mock_kia_provider):
 @pytest.fixture(autouse=True)
 def _disable_rate_limit():
     """Disable rate limiting during tests."""
-    import uniclaw.main as main_mod
+    try:
+        import uniclaw.main as main_mod
 
-    main_mod.limiter.enabled = False
-    yield
-    main_mod.limiter.enabled = True
+        main_mod.limiter.enabled = False
+        yield
+        main_mod.limiter.enabled = True
+    except (ImportError, ModuleNotFoundError):
+        yield
 
 
 @pytest.fixture
@@ -113,6 +117,14 @@ async def app_client(mock_registry):
 
 
 AUTH_HEADER = {"Authorization": "Bearer test-token"}
+
+
+@pytest.fixture
+def mock_ssl():
+    """Patch _build_ssl_context across all custom client modules."""
+    mock_ctx = MagicMock(spec=ssl.SSLContext)
+    with patch("ssl.create_default_context", return_value=mock_ctx):
+        yield mock_ctx
 
 
 def _sample_vehicle_status():

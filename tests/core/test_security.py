@@ -201,7 +201,18 @@ class TestConfigSecurity:
         """Settings should not require any fields — all default to empty."""
         from uniclaw.config import Settings
 
-        with patch.dict(os.environ, {}, clear=False):
+        # Clear env vars that conftest / docker-compose test service may set,
+        # so Settings falls back to its declared defaults.
+        overrides = {
+            "KIA_USERNAME": "",
+            "KIA_PASSWORD": "",
+            "KIA_VEHICLE_ID": "",
+            "VEHICLE_API_TOKEN": "",
+            "KIA_OTP_NOTIFY_TYPE": "",
+            "TOKEN_PERSIST_PATH": "",
+            "DEMO_ENABLED": "false",
+        }
+        with patch.dict(os.environ, overrides, clear=False):
             s = Settings(
                 _env_file=None,
                 vehicle_api_token="tok",
@@ -358,9 +369,18 @@ class TestInputValidation:
     def test_otp_code_valid_range(self):
         from uniclaw.models import OtpSubmit
 
-        for code in ["1234", "12345678", "ABCD"]:
+        for code in ["1234", "12345678", "654321"]:
             otp = OtpSubmit(code=code)
             assert otp.code == code
+
+    def test_otp_code_rejects_non_numeric(self):
+        from pydantic import ValidationError
+
+        from uniclaw.models import OtpSubmit
+
+        for code in ["ABCD", "12ab56", "12 34", "1234!"]:
+            with pytest.raises(ValidationError):
+                OtpSubmit(code=code)
 
     def test_climate_temp_below_range(self):
         from pydantic import ValidationError
@@ -513,7 +533,16 @@ class TestProviderCredentialIsolation:
 
     @staticmethod
     def _get_provider_dir() -> Path:
-        return Path(__file__).resolve().parent.parent / "src" / "providers"
+        repo_root = Path(__file__).resolve().parent.parent.parent
+        # Source tree layout: repo/src/providers/
+        src_providers = repo_root / "src" / "providers"
+        if src_providers.is_dir():
+            return src_providers
+        # Docker / installed layout: /app/providers/ (no src/ prefix)
+        flat_providers = repo_root / "providers"
+        if flat_providers.is_dir():
+            return flat_providers
+        return src_providers  # fall back so glob returns empty + clear error
 
     def test_no_adapter_logs_credentials(self):
         """No adapter.py should log password, secret, or bare token values.

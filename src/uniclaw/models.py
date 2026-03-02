@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field
 
 
 class OtpSubmit(BaseModel):
-    code: str = Field(..., min_length=4, max_length=8)
+    code: str = Field(..., min_length=4, max_length=8, pattern=r"^\d{4,8}$")
 
 
 class ClimateStartRequest(BaseModel):

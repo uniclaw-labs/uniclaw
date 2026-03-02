@@ -33,12 +33,19 @@ CMD ["uvicorn", "uniclaw.main:app", "--host", "0.0.0.0", "--port", "8100", "--lo
 FROM vehicle-service AS test
 
 USER root
-RUN pip install --no-cache-dir pytest httpx pytest-asyncio
+RUN pip install --no-cache-dir pytest httpx pytest-asyncio pytest-cov \
+    ask-sdk-core>=1.19.0 ask-sdk-webservice-support>=1.4.0 slowapi>=0.1.9
 COPY pyproject.toml ./
 COPY --chown=vehicle:vehicle tests/ tests/
+COPY --chown=vehicle:vehicle extensions/ extensions/
+COPY --chown=vehicle:vehicle setup.sh ./
+COPY --chown=vehicle:vehicle zeroclaw/entrypoint.sh zeroclaw/entrypoint.sh
+
+ENV PYTHONPATH="/app:${PYTHONPATH}"
+
 USER vehicle
 
-CMD ["pytest", "-v", "tests/"]
+CMD ["pytest", "-v", "--cov=uniclaw", "--cov=providers", "--cov=extensions", "--cov-report=term-missing", "tests/"]
 
 # ── ZeroClaw builder (Rust compilation) ──────────────────────────────
 

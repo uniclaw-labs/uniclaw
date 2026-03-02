@@ -1,0 +1,311 @@
+# Test Suite
+
+3,300+ tests at 99%+ source coverage. All tests are fully mocked — no real API calls are made.
+
+## Directory Structure
+
+```
+tests/
+├── conftest.py              # Root fixtures: mock_kia_client, mock_registry, app_client, etc.
+├── helpers/
+│   └── aiohttp_mocks.py     # MockResponse, make_mock_session, make_multi_response_session
+├── core/                    # Core uniclaw package tests
+│   ├── test_api.py          # FastAPI endpoint tests (all routes)
+│   ├── test_auth.py         # AuthManager: login, OTP, session refresh, persistence
+│   ├── test_config.py       # pydantic-settings configuration loading
+│   ├── test_decrypt_env.py  # Runtime .env decryption
+│   ├── test_encrypt.py      # Secret encryption CLI
+│   ├── test_main.py         # Startup lifecycle, provider registration
+│   ├── test_models.py       # Pydantic request/response model validation
+│   ├── test_registry.py     # VehicleRegistry: registration, lookup, multi-provider
+│   ├── test_rotate_key.py   # Encryption key rotation CLI
+│   └── test_security.py     # Security hardening (timing attacks, non-root, file perms)
+├── providers/               # One test file per vehicle provider (29 files)
+│   ├── conftest.py          # Shared constants, assertion helpers, adapter factories
+│   ├── test_contract.py     # Cross-provider parametrized interface tests
+│   ├── test_audi.py
+│   ├── test_bmw.py
+│   ├── ...                  # (one file per provider)
+│   └── test_xpeng.py
+└── extensions/              # Voice assistant extension tests
+    ├── test_alexa.py        # Alexa skill: all intents, slot handling, error responses
+    └── test_google_home.py  # Google Home: Smart Home traits, QUERY/EXECUTE/SYNC
+```
+
+## Running Tests
+
+```bash
+# Via Docker (recommended — matches CI environment)
+docker compose run --rm test
+
+# Locally
+source .venv/bin/activate
+pytest -v
+
+# Single file or directory
+pytest tests/providers/test_ford.py -v
+pytest tests/core/ -v
+
+# With coverage report
+pytest --cov=uniclaw --cov=providers --cov=extensions --cov-report=term-missing tests/
+```
+
+## Key Conventions
+
+### Async by default
+
+`asyncio_mode = "auto"` is set in `pyproject.toml` — async test functions are auto-detected. No need for `@pytest.mark.asyncio` decorators.
+
+### No real API calls
+
+Every test uses mocked clients. Custom clients use `MockResponse` + `make_mock_session` from `tests/helpers/aiohttp_mocks.py`. Library-backed providers use `MagicMock` for their third-party library objects.
+
+### Auth header
+
+All authenticated API requests use `AUTH_HEADER` from `tests/conftest.py`:
+
+```python
+from tests.conftest import AUTH_HEADER
+
+async def test_some_endpoint(app_client):
+    resp = await app_client.get("/vehicles", headers=AUTH_HEADER)
+    assert resp.status_code == 200
+```
+
+## Writing Provider Tests
+
+Each provider has a single test file at `tests/providers/test_<provider>.py` organized with clear test class sections.
+
+### Custom-client providers (16 providers: Ford, OnStar, Mercedes, etc.)
+
+These providers include both a `client.py` (HTTP client) and an `adapter.py` (VehicleProvider subclass). Tests cover both:
+
+```python
+"""Tests for the Ford provider adapter and client."""
+
+from tests.helpers.aiohttp_mocks import MockResponse, make_mock_session
+from tests.providers.conftest import make_custom_adapter, assert_normalized_status
+
+# ── Client Tests ──────────────────────────────────────────
+class TestFordClient:
+    """FordPassClient: init, auth, API methods, error handling."""
+
+# ── Adapter: Lifecycle ────────────────────────────────────
+class TestFordAdapterLifecycle:
+    """authenticate, refresh_session, invalidate, close, keepalive."""
+
+# ── Adapter: Vehicle Discovery ────────────────────────────
+class TestFordAdapterVehicleDiscovery:
+    """get_vehicles() parsing."""
+
+# ── Adapter: Commands ─────────────────────────────────────
+class TestFordAdapterCommands:
+    """lock, unlock, start_climate, stop_climate, start/stop_charge, set_charge_limits."""
+
+# ── Adapter: Status Parsing ───────────────────────────────
+class TestFordAdapterStatusParsing:
+    """_parse_status() with full data, empty data, edge cases."""
+
+# ── Adapter: Error Handling ───────────────────────────────
+class TestFordAdapterErrorHandling:
+    """VehicleApiError passthrough, AuthError guards, exception wrapping."""
+```
+
+**Creating client instances:** Use `__new__` to bypass `__init__` side effects:
+
+```python
+def _make_client(cls, **extra):
+    c = cls.__new__(cls)
+    c._session = None
+    c._token = None
+    for k, v in extra.items():
+        setattr(c, k, v)
+    return c
+```
+
+**Creating adapter instances:** Use `make_custom_adapter()` from `tests/providers/conftest.py`:
+
+```python
+from tests.providers.conftest import make_custom_adapter
+
+provider = make_custom_adapter(FordProvider)
+# Sets _authenticated=True, _login_error=None, _client=AsyncMock()
+```
+
+**Mocking HTTP calls:** Use `MockResponse` and `make_mock_session`:
+
+```python
+from tests.helpers.aiohttp_mocks import MockResponse, make_mock_session
+
+async def test_lock(self, mock_ssl):
+    client = _make_client(FordPassClient, _token="tok", _vin="VIN")
+    client._session = make_mock_session("post", MockResponse(200, json_data={"status": "ok"}))
+    result = await client.lock("VIN")
+    assert result["status"] == "ok"
+```
+
+### Library-backed providers (11 providers: BMW, Tesla, Hyundai/Kia, etc.)
+
+These providers wrap a third-party pip package. The library must be mocked via `sys.modules` before the adapter module is imported:
+
+```python
+from tests.providers.conftest import install_mock_module, cleanup_modules
+
+# At module level — mock the library before importing the adapter
+install_mock_module("bimmer_connected")
+install_mock_module("bimmer_connected.account")
+install_mock_module("bimmer_connected.api.regions")
+
+class TestBmwAdapterLifecycle:
+    @pytest.fixture
+    def provider(self):
+        with (
+            patch("bimmer_connected.account.MyBMWAccount") as MockAccount,
+            patch("bimmer_connected.api.regions.Regions") as MockRegions,
+        ):
+            MockRegions.NORTH_AMERICA = "NA"
+            from providers.bmw.adapter import BmwProvider
+
+            p = BmwProvider(username="user", password="pass")
+            p._account = MockAccount.return_value
+            yield p
+```
+
+### Status normalization
+
+All providers must return a normalized status dict with a consistent set of keys. Use `assert_normalized_status()` from `tests/providers/conftest.py` to validate:
+
+```python
+from tests.providers.conftest import assert_normalized_status
+
+async def test_get_vehicle_status(self, provider):
+    result = await provider.get_vehicle_status("VIN")
+    assert_normalized_status(result)
+    assert result["battery_percent"] == 78
+```
+
+Expected keys: `battery_percent`, `is_charging`, `is_plugged_in`, `battery_preconditioning`, `charge_remaining_minutes`, `charge_limits` (`ac`, `dc`), `ev_range_miles`, `fuel_range_miles`, `total_range_miles`, `doors_locked`, `doors` (`front_left`, `front_right`, `back_left`, `back_right`, `trunk`, `hood`), `engine_on`, `climate_on`, `climate_temp`, `defrost_on`, `location` (`lat`, `lon`), `odometer`, `battery_12v_percent`, `tire_pressure_warning`, `low_fuel_light`, `last_synced`.
+
+## Writing Core Tests
+
+Core tests live in `tests/core/` and test the `uniclaw` package (API routes, auth, config, models, encryption, security).
+
+**API endpoint tests** use the `app_client` fixture from the root `conftest.py`:
+
+```python
+from tests.conftest import AUTH_HEADER
+
+async def test_vehicles_list(app_client):
+    resp = await app_client.get("/vehicles", headers=AUTH_HEADER)
+    assert resp.status_code == 200
+    vehicles = resp.json()["vehicles"]
+    assert len(vehicles) == 1
+```
+
+**Model tests** directly instantiate Pydantic models and test validation:
+
+```python
+from uniclaw.models import ClimateRequest
+
+def test_climate_defaults():
+    req = ClimateRequest(temp=72)
+    assert req.duration == 10
+    assert req.defrost is False
+```
+
+## Writing Extension Tests
+
+Extension tests live in `tests/extensions/` and test Alexa/Google Home integrations.
+
+These tests mock the vehicle API calls (the extensions make HTTP requests to the vehicle service). Each intent/trait should be tested with both success and error cases.
+
+## Cross-Provider Contract Tests
+
+`tests/providers/test_contract.py` contains parametrized tests that verify shared behaviour across all 16 custom-client providers:
+
+- **Client initialization** — all clients start with no session/token
+- **Session lifecycle** — `_ensure_session` creates session, `close` tears it down
+- **Auth headers** — correct structure per client
+- **Error mapping** — `_handle_response` maps 401 to `AuthError`, 429 to `RateError`, etc.
+- **Adapter properties** — `provider_type`, `authenticated`, `login_error` all work
+- **Command error wrapping** — all commands wrap exceptions in `VehicleApiError`
+
+Do not split parametrized tests into individual provider files — they belong in `test_contract.py`.
+
+## Shared Test Helpers
+
+### `tests/conftest.py` (root)
+
+| Fixture | Description |
+|---------|-------------|
+| `mock_kia_client` | MagicMock with AsyncMock methods for every Kia API call |
+| `mock_kia_provider` | KiaProvider wrapping the mock client |
+| `mock_registry` | VehicleRegistry with mock Kia provider + vehicle |
+| `app_client` | httpx.AsyncClient wired to the FastAPI app |
+| `_disable_rate_limit` | Auto-fixture: disables slowapi rate limiting |
+| `mock_ssl` | Patches `ssl.create_default_context` |
+| `AUTH_HEADER` | `{"Authorization": "Bearer test-token"}` |
+
+### `tests/providers/conftest.py`
+
+| Helper | Description |
+|--------|-------------|
+| `EXPECTED_STATUS_KEYS` | Set of all required keys in a normalized status dict |
+| `EXPECTED_DOOR_KEYS` | Set of required door sub-keys |
+| `assert_normalized_status(status)` | Assert a status dict has all required keys and sub-structure |
+| `install_mock_module(name)` | Insert MagicMock into `sys.modules` for a library and its parents |
+| `cleanup_modules(*prefixes)` | Remove all `sys.modules` entries matching prefixes |
+| `make_custom_adapter(cls, **extra)` | Create adapter via `__new__`, set default attrs, skip `__init__` |
+
+### `tests/helpers/aiohttp_mocks.py`
+
+| Helper | Description |
+|--------|-------------|
+| `MockResponse(status, json_data, text, headers)` | Fake `aiohttp.ClientResponse` with async `.json()` and `.text()` |
+| `make_mock_session(method, response)` | Returns a MagicMock session where `session.<method>()` returns `response` |
+| `make_multi_response_session(responses)` | Returns a session that yields responses in sequence across calls |
+
+## Checklist: Adding Tests for a New Provider
+
+1. Create `tests/providers/test_<provider>.py`
+2. Add docstring: `"""Tests for the <Provider> provider adapter and client."""`
+3. If library-backed: mock the library via `install_mock_module()` before importing the adapter
+4. If custom-client: use `MockResponse` + `make_mock_session` for HTTP mocking
+5. Include test classes for: lifecycle, vehicle discovery, commands, status parsing, error handling
+6. Validate status output with `assert_normalized_status()`
+7. Test both success and error paths for `authenticate()`, `refresh_session()`, and all commands
+8. Test `AuthError` guards (commands should fail when `authenticated is False`)
+9. Run: `pytest tests/providers/test_<provider>.py -v`
+10. Verify coverage: `pytest --cov=providers.<provider> --cov-report=term-missing tests/providers/test_<provider>.py`
+
+## Checklist: Validating a Bug Fix
+
+1. Write a test that reproduces the bug (should fail without the fix)
+2. Apply the fix
+3. Run the failing test to confirm it passes
+4. Run the full suite to confirm no regressions: `docker compose run --rm test`
+5. Place the test in the appropriate file based on what it tests:
+   - API route bug → `tests/core/test_api.py`
+   - Provider bug → `tests/providers/test_<provider>.py`
+   - Auth bug → `tests/core/test_auth.py`
+   - Extension bug → `tests/extensions/test_<extension>.py`
+
+## Checklist: Validating a New Feature
+
+1. Add tests for the happy path
+2. Add tests for edge cases and error conditions
+3. If the feature adds a new API endpoint, add tests in `tests/core/test_api.py`
+4. If the feature adds a new provider command, add tests in the provider's test file
+5. Run with coverage to ensure the new code is covered:
+   ```bash
+   pytest --cov=uniclaw --cov=providers --cov=extensions --cov-report=term-missing tests/
+   ```
+6. Ensure overall coverage stays above 99%
+
+## Common Pitfalls
+
+**PropertyMock class pollution:** Never use `type(instance).property = PropertyMock(...)` without restoring the original descriptor afterward. This replaces the class-level property for *all* instances and pollutes subsequent tests. Use `patch.object` context managers instead.
+
+**sys.modules leaking between tests:** Library-backed provider tests must clean up `sys.modules` if they insert mock modules at the module level. Use `cleanup_modules()` in a fixture teardown if needed.
+
+**pydantic-settings environment override:** `pydantic-settings` v2 prefers environment variables over `__init__` kwargs. Use `patch.dict(os.environ)` or `Settings.model_construct()` to control test values.

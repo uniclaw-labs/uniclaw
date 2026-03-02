@@ -57,16 +57,28 @@ uniclaw/
       xpeng/                # XPeng (custom client)
       demo/                 # Demo provider for testing
         provider.py         # DemoProvider: fake vehicles, no auth needed
-  tests/                    # pytest suite (379 tests)
-    conftest.py             # Shared fixtures (mock providers, registry, test client)
-    test_api.py             # API endpoint tests
-    test_auth.py            # Auth manager tests
-    test_models.py          # Model validation tests
-    test_provider.py        # Provider, adapter, and registry tests
-    test_providers_adapters.py  # All 27 provider adapter tests
-    test_alexa.py           # Alexa skill extension tests
-    test_google_home.py     # Google Home action extension tests
-    test_security.py        # Security hardening tests
+  tests/                    # pytest suite (3,300+ tests, 99%+ coverage)
+    conftest.py             # Root fixtures (mock providers, registry, test client)
+    helpers/
+      aiohttp_mocks.py      # MockResponse, make_mock_session helpers
+    core/                    # Core module tests
+      test_api.py            # API endpoint tests
+      test_auth.py           # Auth manager tests
+      test_config.py         # Settings / configuration tests
+      test_decrypt_env.py    # Decryption tests
+      test_encrypt.py        # Encryption tests
+      test_main.py           # Startup lifecycle tests
+      test_models.py         # Model validation tests
+      test_registry.py       # Provider registry tests
+      test_rotate_key.py     # Key rotation tests
+      test_security.py       # Security hardening tests
+    providers/               # One file per vehicle provider
+      conftest.py            # Shared provider helpers + assertion utilities
+      test_contract.py       # Cross-provider parametrized interface tests
+      test_<provider>.py     # Per-provider tests (29 files)
+    extensions/              # Extension tests
+      test_alexa.py          # Alexa skill tests
+      test_google_home.py    # Google Home action tests
   extensions/               # Voice assistant extensions
     alexa/                  # Amazon Alexa skill (FastAPI + ask-sdk)
     google_home/            # Google Home action (FastAPI + Smart Home)
@@ -137,7 +149,7 @@ To test with a real vehicle provider, add the provider's credentials as environm
 docker compose run --rm test
 ```
 
-This builds the `test` target from the Dockerfile and runs the full pytest suite (379 tests covering models, auth logic, providers, adapters, extensions, security, and all API endpoints).
+This builds the `test` target from the Dockerfile and runs the full pytest suite (3,300+ tests at 99%+ source coverage, covering models, auth, all 27 provider adapters, extensions, security hardening, and all API endpoints).
 
 ### Locally with pytest
 
@@ -146,12 +158,21 @@ source .venv/bin/activate
 pytest -v
 ```
 
-The test suite uses fully mocked providers — no real API calls are made. See `tests/conftest.py` for the shared fixtures:
+The test suite uses fully mocked providers — no real API calls are made. See [tests/README.md](../tests/README.md) for the full test structure, conventions, and guidelines for writing new tests.
 
-- **`mock_kia_client`** — a `MagicMock` with `AsyncMock` methods for every Kia API call (used by `test_auth.py`)
-- **`mock_kia_provider`** — a `KiaProvider` instance wrapping the mock client (used by `test_provider.py`)
+Key fixtures in `tests/conftest.py`:
+
+- **`mock_kia_client`** — a `MagicMock` with `AsyncMock` methods for every Kia API call
+- **`mock_kia_provider`** — a `KiaProvider` instance wrapping the mock client
 - **`mock_registry`** — a `VehicleRegistry` pre-loaded with a mock Kia provider and vehicle
 - **`app_client`** — an `httpx.AsyncClient` wired to the FastAPI app with a pre-loaded `VehicleRegistry`
+- **`mock_ssl`** — patches `ssl.create_default_context` for custom client tests
+
+Provider-specific helpers in `tests/providers/conftest.py`:
+
+- **`assert_normalized_status()`** — validates all expected keys in a parsed vehicle status
+- **`install_mock_module()`** / **`cleanup_modules()`** — manage `sys.modules` mocks for library-backed providers
+- **`make_custom_adapter()`** — creates adapter instances bypassing `__init__` for isolated testing
 
 All tests use the `AUTH_HEADER` constant (`Bearer test-token`) defined in `conftest.py`.
 
@@ -229,7 +250,7 @@ The vehicle service uses a provider abstraction defined in `src/uniclaw/provider
 3. Register the provider in `src/uniclaw/main.py` startup (similar to how existing providers are registered conditionally based on credentials)
 4. Add corresponding env vars to `.env.example` and `config.py`
 5. Add the provider class to the lazy-import map in `src/providers/__init__.py`
-6. Add tests in `tests/test_providers_adapters.py`
+6. Add tests in `tests/providers/test_<provider>.py` (see [tests/README.md](../tests/README.md) for the expected file structure)
 
 **Sync library wrapping pattern** (for libraries without async support):
 ```python

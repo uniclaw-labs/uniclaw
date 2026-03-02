@@ -33,7 +33,13 @@ class AudiProvider(VehicleProvider):
     def _ensure_api(self):
         """Lazily initialize the AudiConnect API client."""
         if self._api is None:
-            from audiconnectpy import AudiConnect
+            try:
+                from audiconnectpy import AudiConnect
+            except ImportError:
+                raise VehicleApiError(
+                    "audiconnectpy package is not installed — "
+                    "Audi provider is unavailable"
+                )
 
             self._api = AudiConnect(
                 username=self._username,

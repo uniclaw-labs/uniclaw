@@ -1,5 +1,7 @@
 # UniClaw
 
+[![License: Apache 2.0 or MIT](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-blue.svg)](LICENSE.md)
+
 Control your vehicle via messaging, voice, or API. Send natural language messages like "What's my battery level?" or "Lock the car" and get instant responses through WhatsApp, Telegram, Discord, Slack, Alexa, Google Home, and more.
 
 **Supports 27+ vehicle brands** including BMW, Tesla, Ford, Chevrolet, Mercedes-Benz, Toyota, Hyundai, Kia, Volkswagen, Rivian, Porsche, Audi, Volvo, and more — plus a demo provider for testing. The multi-provider framework supports multiple vehicles across different providers simultaneously.
@@ -76,12 +78,12 @@ Multiple channels can run simultaneously.
 
 ## Voice Assistants
 
-| Assistant | Status | Enable |
-|-----------|--------|--------|
-| **Amazon Alexa** | Implemented | `docker compose --profile alexa up` |
-| **Google Home** | Implemented | `docker compose --profile google-home up` |
+| Assistant | Status | Setup |
+|-----------|--------|-------|
+| **Amazon Alexa** | Implemented | `./extensions/alexa/setup.sh` |
+| **Google Home** | Implemented | `./extensions/google_home/setup.sh` |
 
-Voice assistants run as standalone extension services that call the Vehicle API. They auto-discover all your vehicles regardless of provider. See [extensions/](extensions/) for details.
+Voice assistants run as standalone extension services that call the Vehicle API. They auto-discover all your vehicles regardless of provider. Each has an interactive setup script that handles configuration, building, and deployment. See [extensions/](extensions/) for details.
 
 ## Prerequisites
 
@@ -176,17 +178,19 @@ DISCORD_ALLOWED_USERS=userid1,userid2
 
 ### Voice Assistants
 
-Voice assistants use Docker Compose profiles — they don't start by default:
+Use the interactive setup scripts (recommended):
 
 ```bash
-# Start with Alexa
+./extensions/alexa/setup.sh        # Alexa — configures, builds, starts
+./extensions/google_home/setup.sh  # Google Home — configures, builds, starts
+```
+
+Or start manually via Docker Compose profiles:
+
+```bash
 docker compose --profile alexa up -d
-
-# Start with Google Home
 docker compose --profile google-home up -d
-
-# Start with both
-docker compose --profile alexa --profile google-home up -d
+docker compose --profile alexa --profile google-home up -d  # Both
 ```
 
 ## Encrypting Secrets
@@ -309,7 +313,7 @@ See the [Development Guide](docs/development.md) for local setup, running tests,
 docker compose run --rm test
 ```
 
-Runs 379 tests covering models, auth logic, providers, adapters, extensions, security, and all API endpoints.
+Runs 3,300+ tests (99%+ coverage) covering models, auth logic, all 27 provider adapters, extensions, security hardening, and all API endpoints. See [tests/README.md](tests/README.md) for test structure and guidelines.
 
 ## Project Structure
 
@@ -355,7 +359,7 @@ uniclaw/
       nio/                        # NIO
       xpeng/                      # XPeng
       demo/                       # Demo provider for testing
-  tests/                          # pytest suite (379 tests)
+  tests/                          # pytest suite (3,300+ tests, 99%+ coverage)
   extensions/                     # Voice assistant extensions
     alexa/                        # Amazon Alexa skill (FastAPI + ask-sdk)
     google_home/                  # Google Home action (FastAPI + Smart Home)
@@ -508,11 +512,6 @@ The vehicle session is automatically maintained:
 
 ## Acknowledgments
 
-This project builds on the work of:
+This project builds on the work of many open-source projects and contributors. See [REFERENCES.md](REFERENCES.md) for the full list, including all 11 vehicle API libraries, 17 Home Assistant integrations we ported from, and every contributor credited by name.
 
-- **[ZeroClaw](https://github.com/zeroclaw-labs/zeroclaw)** — the AI agent framework that powers the natural language interface, with native WhatsApp Web and Telegram channel support built in Rust.
-- **[ha_kia_hyundai_USA](https://github.com/MarcusTaz/ha_kia_hyundai_USA)** by [MarcusTaz](https://github.com/MarcusTaz) — the Home Assistant integration for Kia Connect USA that served as the reference for the vehicle provider API client.
-- The Home Assistant community — many provider implementations were ported from or inspired by HA custom integrations.
-- **[bimmer-connected](https://github.com/bimmer-connected/bimmer_connected)**, **[tesla-fleet-api](https://github.com/Teslemetry/python-tesla-fleet-api)**, **[hyundai-kia-connect-api](https://github.com/Hyundai-Kia-Connect/hyundai_kia_connect_api)**, and other open-source vehicle API libraries.
-
-Special thanks to all these projects for making this possible.
+Special thanks to the Home Assistant community and all the individual developers who reverse-engineered vehicle APIs and built open-source integrations.

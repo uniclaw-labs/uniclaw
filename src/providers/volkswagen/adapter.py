@@ -56,7 +56,7 @@ class VolkswagenProvider(VehicleProvider):
     async def authenticate(self) -> bool:
         """Authenticate with Volkswagen WeConnect."""
         try:
-            from weconnect import WeConnect
+            from weconnect.weconnect import WeConnect
 
             self._wc = await asyncio.to_thread(
                 WeConnect,

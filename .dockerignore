@@ -12,6 +12,6 @@ __pycache__/
 *.egg-info/
 node_modules/
 .pids/
-extensions/
+# extensions/ — needed by test stage, each extension has its own Dockerfile
 .venv/
 vehicle-service/

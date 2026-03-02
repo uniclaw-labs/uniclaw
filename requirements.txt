@@ -13,12 +13,12 @@ hyundai-kia-connect-api>=3.44.0
 renault-api>=0.5.0
 subarulink>=0.7.0
 weconnect>=0.60.0
-pymazda>=0.3.0
+# pymazda — removed from PyPI; Mazda provider uses custom client fallback
 pyporscheconnectapi>=0.2.0
 skodaconnect>=1.3.0
 tesla-fleet-api>=1.4.0
 jlrpy>=1.7.0
-audiconnectpy>=0.5.0
+# audiconnectpy — removed from PyPI; Audi provider uses custom client fallback
 
 # Voice assistant extensions
 ask-sdk-core>=1.19.0

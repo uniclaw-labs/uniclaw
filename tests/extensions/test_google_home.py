@@ -1,5 +1,8 @@
-"""Tests for the Google Home Action extension — response builders, traits, vehicle API, and fulfillment endpoint."""
+"""Tests for the Google Home Action extension."""
 
+import importlib
+import os
+import sys
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -8,7 +11,7 @@ from httpx import ASGITransport, AsyncClient
 pytestmark = pytest.mark.asyncio
 
 
-# ── Sample data helpers ───────────────────────────────────────────
+# ── Sample data helpers (from test_google_home.py) ───────────────
 
 
 def _sample_status():
@@ -37,7 +40,9 @@ def _sample_vehicles():
     return [_sample_vehicle()]
 
 
-# ── Response builder tests ────────────────────────────────────────
+# =========================================================================
+# Response builder tests (from test_google_home.py)
+# =========================================================================
 
 
 class TestResponseBuilders:
@@ -90,7 +95,9 @@ class TestResponseBuilders:
         assert result["payload"]["errorCode"] == "protocolError"
 
 
-# ── VehicleApiClient tests (mock aiohttp) ────────────────────────
+# =========================================================================
+# VehicleApiClient tests (from test_google_home.py)
+# =========================================================================
 
 
 class TestVehicleApiClient:
@@ -245,7 +252,9 @@ class TestVehicleApiClient:
         mock_session.close.assert_called_once()
 
 
-# ── Trait handler tests ───────────────────────────────────────────
+# =========================================================================
+# Trait handler tests (from test_google_home.py)
+# =========================================================================
 
 
 class TestTraitHandlers:
@@ -307,8 +316,10 @@ class TestTraitHandlers:
         # TemperatureSetting
         assert result["thermostatMode"] == "off"
         assert result["on"] is False
-        assert result["thermostatTemperatureAmbient"] == 72.0
-        assert result["thermostatTemperatureSetpoint"] == 72.0
+        # Vehicle API returns 72 deg F, trait handler converts both to Celsius
+        expected_c = round((72 - 32) * 5 / 9, 1)
+        assert result["thermostatTemperatureAmbient"] == expected_c
+        assert result["thermostatTemperatureSetpoint"] == expected_c
         mock_api.get_status.assert_called_once_with("v1")
 
     async def test_handle_query_high_battery(self):
@@ -540,7 +551,9 @@ class TestTraitHandlers:
         assert result["errorCode"] == "transientError"
 
 
-# ── FastAPI fulfillment endpoint tests ────────────────────────────
+# =========================================================================
+# FastAPI fulfillment endpoint tests (from test_google_home.py)
+# =========================================================================
 
 
 class TestGoogleHomeFulfillment:
@@ -548,12 +561,26 @@ class TestGoogleHomeFulfillment:
 
     @pytest.fixture
     async def gh_client(self):
-        """Create an HTTP test client for the Google Home app."""
-        from extensions.google_home.src.main import app
+        """Create an HTTP test client for the Google Home app.
 
-        transport = ASGITransport(app=app)
-        async with AsyncClient(transport=transport, base_url="http://test") as client:
-            yield client
+        Sets DEV_MODE=true so the /fulfillment/dev endpoint is registered
+        (skips OAuth token verification, suitable for testing).
+        """
+        old_dev_mode = os.environ.get("DEV_MODE")
+        os.environ["DEV_MODE"] = "true"
+        try:
+            import extensions.google_home.src.main as gh_main_mod
+            importlib.reload(gh_main_mod)
+            app = gh_main_mod.app
+
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                yield client
+        finally:
+            if old_dev_mode is None:
+                os.environ.pop("DEV_MODE", None)
+            else:
+                os.environ["DEV_MODE"] = old_dev_mode
 
     async def test_health_endpoint(self, gh_client):
         resp = await gh_client.get("/health")
@@ -570,7 +597,7 @@ class TestGoogleHomeFulfillment:
         mock_api.list_vehicles = AsyncMock(return_value=_sample_vehicles())
 
         with patch.object(gh_main, "api_client", mock_api):
-            resp = await gh_client.post("/fulfillment", json={
+            resp = await gh_client.post("/fulfillment/dev", json={
                 "requestId": "req-sync-1",
                 "inputs": [{"intent": "action.devices.SYNC"}],
             })
@@ -594,7 +621,7 @@ class TestGoogleHomeFulfillment:
         mock_api.list_vehicles = AsyncMock(side_effect=Exception("API down"))
 
         with patch.object(gh_main, "api_client", mock_api):
-            resp = await gh_client.post("/fulfillment", json={
+            resp = await gh_client.post("/fulfillment/dev", json={
                 "requestId": "req-sync-err",
                 "inputs": [{"intent": "action.devices.SYNC"}],
             })
@@ -615,7 +642,7 @@ class TestGoogleHomeFulfillment:
 
         with patch.object(gh_main, "api_client", mock_main_api), \
              patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment", json={
+            resp = await gh_client.post("/fulfillment/dev", json={
                 "requestId": "req-query-1",
                 "inputs": [{
                     "intent": "action.devices.QUERY",
@@ -656,7 +683,7 @@ class TestGoogleHomeFulfillment:
 
         with patch.object(gh_main, "api_client", AsyncMock()), \
              patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment", json={
+            resp = await gh_client.post("/fulfillment/dev", json={
                 "requestId": "req-query-2",
                 "inputs": [{
                     "intent": "action.devices.QUERY",
@@ -681,7 +708,7 @@ class TestGoogleHomeFulfillment:
 
         with patch.object(gh_main, "api_client", AsyncMock()), \
              patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment", json={
+            resp = await gh_client.post("/fulfillment/dev", json={
                 "requestId": "req-exec-1",
                 "inputs": [{
                     "intent": "action.devices.EXECUTE",
@@ -717,7 +744,7 @@ class TestGoogleHomeFulfillment:
 
         with patch.object(gh_main, "api_client", AsyncMock()), \
              patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment", json={
+            resp = await gh_client.post("/fulfillment/dev", json={
                 "requestId": "req-exec-2",
                 "inputs": [{
                     "intent": "action.devices.EXECUTE",
@@ -749,7 +776,7 @@ class TestGoogleHomeFulfillment:
 
         with patch.object(gh_main, "api_client", AsyncMock()), \
              patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment", json={
+            resp = await gh_client.post("/fulfillment/dev", json={
                 "requestId": "req-exec-3",
                 "inputs": [{
                     "intent": "action.devices.EXECUTE",
@@ -781,7 +808,7 @@ class TestGoogleHomeFulfillment:
 
         with patch.object(gh_main, "api_client", AsyncMock()), \
              patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment", json={
+            resp = await gh_client.post("/fulfillment/dev", json={
                 "requestId": "req-exec-4",
                 "inputs": [{
                     "intent": "action.devices.EXECUTE",
@@ -815,7 +842,7 @@ class TestGoogleHomeFulfillment:
 
         with patch.object(gh_main, "api_client", AsyncMock()), \
              patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment", json={
+            resp = await gh_client.post("/fulfillment/dev", json={
                 "requestId": "req-exec-5",
                 "inputs": [{
                     "intent": "action.devices.EXECUTE",
@@ -848,7 +875,7 @@ class TestGoogleHomeFulfillment:
 
         with patch.object(gh_main, "api_client", AsyncMock()), \
              patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment", json={
+            resp = await gh_client.post("/fulfillment/dev", json={
                 "requestId": "req-exec-6",
                 "inputs": [{
                     "intent": "action.devices.EXECUTE",
@@ -872,7 +899,7 @@ class TestGoogleHomeFulfillment:
 
     async def test_disconnect_intent(self, gh_client):
         """DISCONNECT intent should return an empty response."""
-        resp = await gh_client.post("/fulfillment", json={
+        resp = await gh_client.post("/fulfillment/dev", json={
             "requestId": "req-disc-1",
             "inputs": [{"intent": "action.devices.DISCONNECT"}],
         })
@@ -885,7 +912,7 @@ class TestGoogleHomeFulfillment:
 
     async def test_unknown_intent(self, gh_client):
         """Unknown intent should return a protocolError."""
-        resp = await gh_client.post("/fulfillment", json={
+        resp = await gh_client.post("/fulfillment/dev", json={
             "requestId": "req-unknown-1",
             "inputs": [{"intent": "action.devices.SOME_UNKNOWN"}],
         })
@@ -897,7 +924,7 @@ class TestGoogleHomeFulfillment:
 
     async def test_empty_inputs(self, gh_client):
         """Empty inputs array should return a transientError."""
-        resp = await gh_client.post("/fulfillment", json={
+        resp = await gh_client.post("/fulfillment/dev", json={
             "requestId": "req-empty-1",
             "inputs": [],
         })
@@ -917,7 +944,7 @@ class TestGoogleHomeFulfillment:
 
         with patch.object(gh_main, "api_client", AsyncMock()), \
              patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment", json={
+            resp = await gh_client.post("/fulfillment/dev", json={
                 "requestId": "req-exec-multi",
                 "inputs": [{
                     "intent": "action.devices.EXECUTE",
@@ -935,9 +962,12 @@ class TestGoogleHomeFulfillment:
 
         assert resp.status_code == 200
         commands = resp.json()["payload"]["commands"]
+        # Handler creates separate result entries per device
+        assert len(commands) == 2
+        assert commands[0]["ids"] == ["v1"]
         assert commands[0]["status"] == "SUCCESS"
-        assert "v1" in commands[0]["ids"]
-        assert "v2" in commands[0]["ids"]
+        assert commands[1]["ids"] == ["v2"]
+        assert commands[1]["status"] == "SUCCESS"
         assert mock_traits_api.lock.call_count == 2
 
     async def test_execute_intent_error_from_api(self, gh_client):
@@ -950,7 +980,7 @@ class TestGoogleHomeFulfillment:
 
         with patch.object(gh_main, "api_client", AsyncMock()), \
              patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment", json={
+            resp = await gh_client.post("/fulfillment/dev", json={
                 "requestId": "req-exec-err",
                 "inputs": [{
                     "intent": "action.devices.EXECUTE",
@@ -971,3 +1001,403 @@ class TestGoogleHomeFulfillment:
         assert commands[0]["status"] == "ERROR"
         assert commands[0]["errorCode"] == "transientError"
         assert "v1" in commands[0]["ids"]
+
+
+# =========================================================================
+# Google Home additions (from test_remaining_gaps.py)
+# =========================================================================
+
+
+class TestGoogleHomeVerifyToken:
+    """Test the _verify_google_token() function directly."""
+
+    def test_no_token_configured_returns_503(self):
+        from fastapi import HTTPException
+
+        with patch("extensions.google_home.src.main.GOOGLE_HOME_TOKEN", ""):
+            from extensions.google_home.src.main import _verify_google_token
+
+            request = MagicMock()
+            request.headers = {}
+
+            with pytest.raises(HTTPException) as exc_info:
+                _verify_google_token(request)
+            assert exc_info.value.status_code == 503
+            assert "not configured" in exc_info.value.detail
+
+    def test_missing_bearer_returns_401(self):
+        from fastapi import HTTPException
+
+        with patch("extensions.google_home.src.main.GOOGLE_HOME_TOKEN", "valid-token"):
+            from extensions.google_home.src.main import _verify_google_token
+
+            request = MagicMock()
+            request.headers = {"authorization": "Basic abc123"}
+
+            with pytest.raises(HTTPException) as exc_info:
+                _verify_google_token(request)
+            assert exc_info.value.status_code == 401
+            assert "Missing bearer" in exc_info.value.detail
+
+    def test_wrong_token_returns_401(self):
+        from fastapi import HTTPException
+
+        with patch("extensions.google_home.src.main.GOOGLE_HOME_TOKEN", "correct-token"):
+            from extensions.google_home.src.main import _verify_google_token
+
+            request = MagicMock()
+            request.headers = {"authorization": "Bearer wrong-token"}
+
+            with pytest.raises(HTTPException) as exc_info:
+                _verify_google_token(request)
+            assert exc_info.value.status_code == 401
+            assert "Invalid bearer" in exc_info.value.detail
+
+    def test_correct_token_passes(self):
+        with patch("extensions.google_home.src.main.GOOGLE_HOME_TOKEN", "correct-token"):
+            from extensions.google_home.src.main import _verify_google_token
+
+            request = MagicMock()
+            request.headers = {"authorization": "Bearer correct-token"}
+
+            # Should not raise
+            _verify_google_token(request)
+
+    def test_no_authorization_header_returns_401(self):
+        from fastapi import HTTPException
+
+        with patch("extensions.google_home.src.main.GOOGLE_HOME_TOKEN", "valid-token"):
+            from extensions.google_home.src.main import _verify_google_token
+
+            request = MagicMock()
+            request.headers = {}
+
+            with pytest.raises(HTTPException) as exc_info:
+                _verify_google_token(request)
+            assert exc_info.value.status_code == 401
+
+
+class TestGoogleHomeSanitizeId:
+    """Test the _sanitize_id() helper function."""
+
+    def test_strips_newlines(self):
+        from extensions.google_home.src.main import _sanitize_id
+
+        assert _sanitize_id("hello\nworld") == "helloworld"
+
+    def test_strips_carriage_returns(self):
+        from extensions.google_home.src.main import _sanitize_id
+
+        assert _sanitize_id("hello\r\nworld") == "helloworld"
+
+    def test_truncates_to_64_chars(self):
+        from extensions.google_home.src.main import _sanitize_id
+
+        long_id = "a" * 100
+        result = _sanitize_id(long_id)
+        assert len(result) == 64
+        assert result == "a" * 64
+
+    def test_short_id_unchanged(self):
+        from extensions.google_home.src.main import _sanitize_id
+
+        assert _sanitize_id("vehicle-123") == "vehicle-123"
+
+    def test_combined_newlines_and_long(self):
+        from extensions.google_home.src.main import _sanitize_id
+
+        value = "a" * 30 + "\n" + "b" * 30 + "\r" + "c" * 30
+        result = _sanitize_id(value)
+        assert "\n" not in result
+        assert "\r" not in result
+        assert len(result) == 64
+
+
+class TestGoogleHomeFulfillmentAuth:
+    """Test the authenticated /fulfillment endpoint (not /fulfillment/dev)."""
+
+    @pytest.fixture
+    async def gh_auth_client(self):
+        """Create a GH test client with GOOGLE_HOME_TOKEN set (no DEV_MODE)."""
+        old_dev_mode = os.environ.get("DEV_MODE")
+        old_token = os.environ.get("GOOGLE_HOME_TOKEN")
+        os.environ["DEV_MODE"] = "true"  # needed to register /fulfillment/dev
+        os.environ["GOOGLE_HOME_TOKEN"] = "test-gh-token"
+
+        # Clear cached modules for a clean import
+        for k in [k for k in sys.modules if k.startswith("extensions.google_home")]:
+            del sys.modules[k]
+
+        try:
+            import extensions.google_home.src.main as gh_main_mod
+            importlib.reload(gh_main_mod)
+            app = gh_main_mod.app
+
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
+                yield client, gh_main_mod
+        finally:
+            if old_dev_mode is None:
+                os.environ.pop("DEV_MODE", None)
+            else:
+                os.environ["DEV_MODE"] = old_dev_mode
+            if old_token is None:
+                os.environ.pop("GOOGLE_HOME_TOKEN", None)
+            else:
+                os.environ["GOOGLE_HOME_TOKEN"] = old_token
+            for k in [k for k in sys.modules if k.startswith("extensions.google_home")]:
+                del sys.modules[k]
+
+    async def test_fulfillment_with_valid_bearer_token(self, gh_auth_client):
+        """Authenticated /fulfillment endpoint should accept a valid bearer token."""
+        client, gh_main = gh_auth_client
+
+        mock_api = AsyncMock()
+        mock_api.list_vehicles = AsyncMock(return_value=[])
+
+        with patch.object(gh_main, "api_client", mock_api), \
+             patch.object(gh_main, "GOOGLE_HOME_TOKEN", "test-gh-token"):
+            resp = await client.post(
+                "/fulfillment",
+                json={
+                    "requestId": "req-auth-1",
+                    "inputs": [{"intent": "action.devices.SYNC"}],
+                },
+                headers={"Authorization": "Bearer test-gh-token"},
+            )
+
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["requestId"] == "req-auth-1"
+
+    async def test_fulfillment_without_token_returns_401(self, gh_auth_client):
+        """Authenticated /fulfillment endpoint should reject missing token."""
+        client, gh_main = gh_auth_client
+
+        with patch.object(gh_main, "GOOGLE_HOME_TOKEN", "test-gh-token"):
+            resp = await client.post(
+                "/fulfillment",
+                json={
+                    "requestId": "req-noauth",
+                    "inputs": [{"intent": "action.devices.SYNC"}],
+                },
+            )
+
+        assert resp.status_code == 401
+
+    async def test_fulfillment_with_wrong_token_returns_401(self, gh_auth_client):
+        """Authenticated /fulfillment endpoint should reject wrong token."""
+        client, gh_main = gh_auth_client
+
+        with patch.object(gh_main, "GOOGLE_HOME_TOKEN", "test-gh-token"):
+            resp = await client.post(
+                "/fulfillment",
+                json={
+                    "requestId": "req-badauth",
+                    "inputs": [{"intent": "action.devices.SYNC"}],
+                },
+                headers={"Authorization": "Bearer wrong-token"},
+            )
+
+        assert resp.status_code == 401
+
+
+class TestGoogleHomeTraitsGaps:
+    """Test uncovered paths in traits.py."""
+
+    async def test_handle_query_no_battery(self):
+        """When status has no battery_percent, battery fields should be absent."""
+        from extensions.google_home.src import traits
+
+        status = {
+            "doors_locked": True,
+            "climate_on": False,
+        }
+        mock_api = AsyncMock()
+        mock_api.get_status = AsyncMock(return_value=status)
+
+        with patch.object(traits, "api_client", mock_api):
+            result = await traits.handle_query("v1")
+
+        assert result["online"] is True
+        # Battery fields should not be present
+        assert "descriptiveCapacityRemaining" not in result
+        assert "capacityRemaining" not in result
+        assert "isCharging" not in result
+        # Lock fields should still be present
+        assert result["isLocked"] is True
+
+    async def test_handle_query_no_climate_temp(self):
+        """When climate_temp is missing, thermostat temp fields should be absent."""
+        from extensions.google_home.src import traits
+
+        status = {
+            "battery_percent": 50,
+            "doors_locked": False,
+            "climate_on": True,
+        }
+        mock_api = AsyncMock()
+        mock_api.get_status = AsyncMock(return_value=status)
+
+        with patch.object(traits, "api_client", mock_api):
+            result = await traits.handle_query("v1")
+
+        assert result["online"] is True
+        assert result["on"] is True
+        assert result["thermostatMode"] == "on"
+        # No temperature fields since climate_temp is missing
+        assert "thermostatTemperatureAmbient" not in result
+        assert "thermostatTemperatureSetpoint" not in result
+
+    async def test_handle_query_no_doors_locked(self):
+        """When doors_locked is not in status, isLocked should be absent."""
+        from extensions.google_home.src import traits
+
+        status = {
+            "battery_percent": 60,
+            "climate_on": False,
+        }
+        mock_api = AsyncMock()
+        mock_api.get_status = AsyncMock(return_value=status)
+
+        with patch.object(traits, "api_client", mock_api):
+            result = await traits.handle_query("v1")
+
+        assert result["online"] is True
+        assert "isLocked" not in result
+        assert "isJammed" not in result
+
+    async def test_handle_query_battery_no_ev_range(self):
+        """When battery is present but ev_range_miles is absent, only percentage capacity."""
+        from extensions.google_home.src import traits
+
+        status = {
+            "battery_percent": 40,
+            "climate_on": False,
+        }
+        mock_api = AsyncMock()
+        mock_api.get_status = AsyncMock(return_value=status)
+
+        with patch.object(traits, "api_client", mock_api):
+            result = await traits.handle_query("v1")
+
+        assert result["online"] is True
+        assert result["descriptiveCapacityRemaining"] == "MEDIUM"
+        # Only one capacity entry (PERCENTAGE), no MILES
+        assert len(result["capacityRemaining"]) == 1
+        assert result["capacityRemaining"][0]["unit"] == "PERCENTAGE"
+
+    async def test_handle_query_climate_temp_invalid(self):
+        """When climate_temp is set but not a valid number, gracefully skip."""
+        from extensions.google_home.src import traits
+
+        status = {
+            "climate_on": True,
+            "climate_temp": "invalid",
+        }
+        mock_api = AsyncMock()
+        mock_api.get_status = AsyncMock(return_value=status)
+
+        with patch.object(traits, "api_client", mock_api):
+            result = await traits.handle_query("v1")
+
+        assert result["online"] is True
+        assert result["on"] is True
+        # thermostat temp fields should NOT be set due to ValueError
+        assert "thermostatTemperatureAmbient" not in result
+
+    async def test_handle_execute_charge_stop(self):
+        """Charge command with charge=False should call stop_charge."""
+        from extensions.google_home.src import traits
+
+        mock_api = AsyncMock()
+        mock_api.stop_charge = AsyncMock(return_value={"status": "ok"})
+
+        with patch.object(traits, "api_client", mock_api):
+            result = await traits.handle_execute(
+                "v1", "action.devices.commands.Charge", {"charge": False}
+            )
+
+        assert result["status"] == "SUCCESS"
+        assert result["states"]["isCharging"] is False
+        mock_api.stop_charge.assert_called_once_with("v1")
+
+    def test_vehicle_to_device_no_year(self):
+        """vehicle_to_device when year is missing should not leave trailing space."""
+        from extensions.google_home.src.traits import vehicle_to_device
+
+        vehicle = {"id": "v-noyear", "model": "Civic", "provider": "honda"}
+        device = vehicle_to_device(vehicle)
+
+        assert device["id"] == "v-noyear"
+        assert device["deviceInfo"]["model"] == "Civic"
+        assert device["name"]["name"] == "Civic"
+        assert device["deviceInfo"]["manufacturer"] == "Honda"
+
+    def test_vehicle_to_device_with_name(self):
+        """When vehicle has a name, it should take precedence over model."""
+        from extensions.google_home.src.traits import vehicle_to_device
+
+        vehicle = {"id": "v-named", "name": "My Ride", "model": "Ioniq", "provider": "hyundai", "year": "2025"}
+        device = vehicle_to_device(vehicle)
+
+        assert device["name"]["name"] == "My Ride"
+        assert device["name"]["defaultNames"] == ["Hyundai Ioniq"]
+        assert "My Ride" in device["name"]["nicknames"]
+        assert "Ioniq" in device["name"]["nicknames"]
+
+    def test_f_to_c_conversion(self):
+        """Verify Fahrenheit to Celsius conversion."""
+        from extensions.google_home.src.traits import _f_to_c
+
+        assert _f_to_c(32) == 0.0
+        assert _f_to_c(212) == 100.0
+        assert _f_to_c(72) == round((72 - 32) * 5 / 9, 1)
+
+
+# =========================================================================
+# Google Home extension gaps (from test_final_gaps.py)
+# =========================================================================
+
+
+def _cleanup_modules(*prefixes):
+    """Remove all modules whose name starts with any of *prefixes*."""
+    to_remove = [
+        k for k in sys.modules
+        if any(k == p or k.startswith(p + ".") for p in prefixes)
+    ]
+    for k in to_remove:
+        del sys.modules[k]
+
+
+class TestGoogleHomeExtensionGaps:
+    """Cover Google Home extension missed lines."""
+
+    async def test_google_home_no_token_warning(self):
+        """Lines 24, 51-55 -- GOOGLE_HOME_TOKEN warning when not set and not DEV_MODE."""
+        saved_token = os.environ.pop("GOOGLE_HOME_TOKEN", None)
+        saved_dev = os.environ.pop("DEV_MODE", None)
+        os.environ.setdefault("VEHICLE_API_TOKEN", "test-token")
+        try:
+            # Force re-import
+            _cleanup_modules("extensions.google_home.src.main")
+            mod = importlib.import_module("extensions.google_home.src.main")
+            # If we get here, line 24 was covered (warning logged)
+            assert mod.GOOGLE_HOME_TOKEN == ""
+        finally:
+            if saved_token:
+                os.environ["GOOGLE_HOME_TOKEN"] = saved_token
+            if saved_dev:
+                os.environ["DEV_MODE"] = saved_dev
+            _cleanup_modules("extensions.google_home.src.main")
+
+    async def test_google_home_vehicle_api_validate_id_invalid(self):
+        """Line 64 -- _validate_id raises ValueError for invalid ID."""
+        from extensions.google_home.src.vehicle_api import VehicleApiClient
+        with pytest.raises(ValueError, match="Invalid vehicle ID"):
+            VehicleApiClient._validate_id("")
+
+    async def test_google_home_vehicle_api_validate_id_valid(self):
+        """Line 64 -- _validate_id returns ID for valid input."""
+        from extensions.google_home.src.vehicle_api import VehicleApiClient
+        assert VehicleApiClient._validate_id("test-id_123") == "test-id_123"

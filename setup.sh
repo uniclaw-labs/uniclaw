@@ -1020,6 +1020,7 @@ main() {
   step 3 "Securing credentials"
 
   mkdir -p secrets
+  chmod 700 secrets
 
   if [[ -n "$SKIP_CONFIG" ]]; then
     info "Skipping (using existing configuration)"

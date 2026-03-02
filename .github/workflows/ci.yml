@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build test image
+        run: docker compose build test
+
+      - name: Run pytest
+        run: docker compose run --rm test
+
+  shellcheck:
+    name: Shell Linting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ShellCheck
+        run: sudo apt-get install -y shellcheck
+
+      - name: Lint setup.sh
+        run: shellcheck setup.sh
+
+      - name: Lint extension setup scripts
+        run: |
+          shellcheck extensions/alexa/setup.sh
+          shellcheck extensions/google_home/setup.sh
+
+      - name: Lint entrypoint scripts
+        run: shellcheck -s sh zeroclaw/entrypoint.sh
+
+  docker-build:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build all images
+        run: |
+          docker compose build vehicle-service
+          docker compose build test
+          docker compose --profile alexa build alexa
+          docker compose --profile google-home build google-home
