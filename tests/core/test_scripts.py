@@ -278,3 +278,169 @@ class TestEntrypointScript:
         assert result.returncode == 0, (
             f"Syntax error in entrypoint.sh:\n{result.stderr}"
         )
+
+
+# ── WhatsApp chat filter patch ───────────────────────────────────
+
+
+class TestWhatsAppChatFilterPatch:
+    """Verify zeroclaw/whatsapp_chat_filter.patch structure and Dockerfile integration."""
+
+    PATCH_PATH = REPO_ROOT / "zeroclaw" / "whatsapp_chat_filter.patch"
+
+    @pytest.fixture
+    def patch_text(self):
+        return self.PATCH_PATH.read_text()
+
+    @pytest.fixture
+    def dockerfile_text(self):
+        return (REPO_ROOT / "Dockerfile").read_text()
+
+    # ── Patch file basics ──
+
+    def test_patch_file_exists(self):
+        assert self.PATCH_PATH.is_file(), "whatsapp_chat_filter.patch does not exist"
+
+    def test_patch_is_unified_diff(self, patch_text):
+        """Must be a unified diff with --- and +++ headers."""
+        assert "--- a/" in patch_text, "Missing --- a/ header (not a unified diff)"
+        assert "+++ b/" in patch_text, "Missing +++ b/ header (not a unified diff)"
+
+    def test_patch_targets_whatsapp_web_rs(self, patch_text):
+        """Patch must target the whatsapp_web.rs source file."""
+        assert "whatsapp_web.rs" in patch_text
+
+    def test_patch_has_hunk_header(self, patch_text):
+        """Must contain at least one @@ hunk header."""
+        assert re.search(r"^@@\s", patch_text, re.MULTILINE), "Missing @@ hunk header"
+
+    # ── Patch content ──
+
+    def test_patch_anchors_on_chat_variable(self, patch_text):
+        """Patch context must anchor on the chat JID assignment line."""
+        assert "let chat = info.source.chat.to_string()" in patch_text
+
+    def test_patch_reads_whatsapp_allowed_chat_env(self, patch_text):
+        """Filter must read WHATSAPP_ALLOWED_CHAT environment variable."""
+        assert 'std::env::var("WHATSAPP_ALLOWED_CHAT")' in patch_text
+
+    def test_patch_checks_empty_filter(self, patch_text):
+        """Must skip filtering when the env var is empty."""
+        assert "is_empty()" in patch_text
+
+    def test_patch_uses_contains_match(self, patch_text):
+        """Must use contains() for partial JID matching."""
+        assert "chat.contains(&allowed_chat)" in patch_text
+
+    def test_patch_returns_on_mismatch(self, patch_text):
+        """Must return early for non-matching chats."""
+        assert "return;" in patch_text
+
+    def test_patch_logs_filtered_messages(self, patch_text):
+        """Must log filtered messages at debug level for diagnostics."""
+        assert "tracing::debug!" in patch_text
+        assert "Skipping message" in patch_text
+
+    def test_patch_no_hardcoded_jids(self, patch_text):
+        """Patch must not contain hardcoded phone numbers or chat JIDs."""
+        assert re.search(r"\d{10,}", patch_text) is None, (
+            "Patch contains what looks like a hardcoded phone number"
+        )
+        assert "@s.whatsapp.net" not in patch_text
+        assert "@g.us" not in patch_text
+
+    # ── Dockerfile integration ──
+
+    def test_dockerfile_copies_patch(self, dockerfile_text):
+        """Dockerfile must COPY the patch file into the build stage."""
+        assert "COPY zeroclaw/whatsapp_chat_filter.patch" in dockerfile_text
+
+    def test_dockerfile_applies_with_git_apply(self, dockerfile_text):
+        """Dockerfile must apply the patch with git apply (not sed)."""
+        assert "git apply" in dockerfile_text
+        # Should not use fragile line-number sed for this patch
+        lines = dockerfile_text.split("\n")
+        in_zeroclaw_builder = False
+        for line in lines:
+            if "zeroclaw-builder" in line and "FROM" in line:
+                in_zeroclaw_builder = True
+            elif line.startswith("FROM ") and in_zeroclaw_builder:
+                break
+            if in_zeroclaw_builder and "sed" in line and "whatsapp" in line.lower():
+                pytest.fail("Dockerfile uses sed instead of git apply for WhatsApp patch")
+
+    def test_dockerfile_cleans_up_patch(self, dockerfile_text):
+        """Patch file should be removed after application to keep image clean."""
+        assert "rm" in dockerfile_text and "whatsapp_chat_filter.patch" in dockerfile_text
+
+
+# ── AUTH_SLUG scoping in setup.sh ────────────────────────────────
+
+
+class TestSetupAuthSlugScoping:
+    """Verify AUTH_SLUG is set before the health check, not inside it.
+
+    Regression: AUTH_SLUG was previously set only inside the health-check
+    success block, causing an unbound variable crash when the vehicle
+    service failed to start (set -u catches unbound variables).
+    """
+
+    @pytest.fixture
+    def script_text(self):
+        return (REPO_ROOT / "setup.sh").read_text()
+
+    @pytest.fixture
+    def script_lines(self, script_text):
+        return script_text.split("\n")
+
+    def _find_line(self, lines, pattern):
+        """Return the 0-based index of the first line matching pattern."""
+        for i, line in enumerate(lines):
+            if pattern in line:
+                return i
+        return None
+
+    def test_auth_slug_set_before_health_check(self, script_lines):
+        """AUTH_SLUG must be assigned before the health check loop starts."""
+        slug_line = self._find_line(script_lines, 'AUTH_SLUG=')
+        health_line = self._find_line(script_lines, "Waiting for vehicle service")
+        assert slug_line is not None, "AUTH_SLUG assignment not found in setup.sh"
+        assert health_line is not None, "Health check loop not found in setup.sh"
+        assert slug_line < health_line, (
+            f"AUTH_SLUG (line {slug_line + 1}) must be set before health check "
+            f"(line {health_line + 1})"
+        )
+
+    def test_auth_slug_set_at_same_level_as_api_base(self, script_lines):
+        """AUTH_SLUG should be at the same indentation as API_BASE (outer scope)."""
+        slug_line = self._find_line(script_lines, 'AUTH_SLUG=')
+        api_base_line = self._find_line(script_lines, 'API_BASE=')
+        assert slug_line is not None, "AUTH_SLUG assignment not found"
+        assert api_base_line is not None, "API_BASE assignment not found"
+        slug_indent = len(script_lines[slug_line]) - len(script_lines[slug_line].lstrip())
+        api_indent = len(script_lines[api_base_line]) - len(script_lines[api_base_line].lstrip())
+        assert slug_indent == api_indent, (
+            f"AUTH_SLUG indent ({slug_indent}) should match API_BASE indent ({api_indent}) "
+            f"— AUTH_SLUG must not be nested inside the health check"
+        )
+
+    def test_auth_slug_defaults_to_provider_slug(self, script_text):
+        """AUTH_SLUG should default from PROVIDER_SLUG."""
+        assert '${PROVIDER_SLUG:-' in script_text or 'PROVIDER_SLUG' in script_text
+
+    def test_auth_slug_not_only_inside_health_success(self, script_lines):
+        """AUTH_SLUG must NOT appear only between 'Vehicle service is up' and the fi closing it."""
+        slug_line = self._find_line(script_lines, 'AUTH_SLUG=')
+        success_line = self._find_line(script_lines, "Vehicle service is up")
+        assert slug_line is not None, "AUTH_SLUG assignment not found"
+        assert success_line is not None, "'Vehicle service is up' not found"
+        assert slug_line < success_line, (
+            "AUTH_SLUG must be set before the 'Vehicle service is up' branch"
+        )
+
+    def test_auth_slug_used_in_vehicle_discovery(self, script_text):
+        """AUTH_SLUG must be used in the vehicle ID auto-discovery section."""
+        assert "AUTH_SLUG_UPPER" in script_text, (
+            "Vehicle discovery should derive AUTH_SLUG_UPPER from AUTH_SLUG"
+        )
+        assert 'AUTH_SLUG" | tr' in script_text or "AUTH_SLUG_UPPER" in script_text

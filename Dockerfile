@@ -40,6 +40,8 @@ COPY --chown=vehicle:vehicle tests/ tests/
 COPY --chown=vehicle:vehicle extensions/ extensions/
 COPY --chown=vehicle:vehicle setup.sh ./
 COPY --chown=vehicle:vehicle zeroclaw/entrypoint.sh zeroclaw/entrypoint.sh
+COPY --chown=vehicle:vehicle zeroclaw/whatsapp_chat_filter.patch zeroclaw/whatsapp_chat_filter.patch
+COPY --chown=vehicle:vehicle Dockerfile ./
 
 ENV PYTHONPATH="/app:${PYTHONPATH}"
 
