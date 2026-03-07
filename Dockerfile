@@ -59,7 +59,9 @@ WORKDIR /build
 RUN git clone --depth 1 https://github.com/zeroclaw-labs/zeroclaw.git .
 
 # Patch: Filter WhatsApp messages by chat JID (WHATSAPP_ALLOWED_CHAT env var)
-RUN sed -i '271i\                                // Chat JID filter (env: WHATSAPP_ALLOWED_CHAT)\n                                if let Ok(allowed_chat) = std::env::var("WHATSAPP_ALLOWED_CHAT") {\n                                    if !allowed_chat.is_empty() \&\& !chat.contains(\&allowed_chat) {\n                                        tracing::debug!("Skipping message in chat {} (filter: {})", chat, allowed_chat);\n                                        return;\n                                    }\n                                }' src/channels/whatsapp_web.rs
+# Stored as a versioned patch file — update zeroclaw/whatsapp_chat_filter.patch if upstream changes.
+COPY zeroclaw/whatsapp_chat_filter.patch /tmp/
+RUN git apply --3way /tmp/whatsapp_chat_filter.patch && rm /tmp/whatsapp_chat_filter.patch
 
 RUN cargo build --release --features whatsapp-web
 

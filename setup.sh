@@ -1083,6 +1083,7 @@ main() {
   else
     AUTH_HEADER="Authorization: Bearer $API_TOKEN"
     API_BASE="http://localhost:8100"
+    AUTH_SLUG="${PROVIDER_SLUG:-kia}"
 
     # Wait for the vehicle service to become healthy
     info "Waiting for vehicle service to start..."
@@ -1097,9 +1098,6 @@ main() {
       warn "Vehicle service not responding — check logs with: docker compose logs vehicle-service"
     else
       success "Vehicle service is up"
-
-      # Use the detected provider slug for auth API calls
-      AUTH_SLUG="${PROVIDER_SLUG:-kia}"
 
       # Poll auth status — the background login may need a moment
       info "Checking authentication status for $PROVIDER_NAME..."

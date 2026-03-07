@@ -1,0 +1,16 @@
+--- a/src/channels/whatsapp_web.rs
++++ b/src/channels/whatsapp_web.rs
+@@ -341,6 +341,13 @@
+                             let sender_alt = info.source.sender_alt.clone();
+                             let sender = sender_jid.user().to_string();
+                             let chat = info.source.chat.to_string();
++                            // Chat JID filter (env: WHATSAPP_ALLOWED_CHAT)
++                            if let Ok(allowed_chat) = std::env::var("WHATSAPP_ALLOWED_CHAT") {
++                                if !allowed_chat.is_empty() && !chat.contains(&allowed_chat) {
++                                    tracing::debug!("Skipping message in chat {} (filter: {})", chat, allowed_chat);
++                                    return;
++                                }
++                            }
+
+                             tracing::info!(
+                                 "WhatsApp Web message from {} in {}: {}",
