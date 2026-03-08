@@ -444,3 +444,96 @@ class TestSetupAuthSlugScoping:
             "Vehicle discovery should derive AUTH_SLUG_UPPER from AUTH_SLUG"
         )
         assert 'AUTH_SLUG" | tr' in script_text or "AUTH_SLUG_UPPER" in script_text
+
+
+# ── Docker Compose structure ─────────────────────────────────────
+
+
+class TestDockerComposeStructure:
+    """Verify docker-compose.yml port mappings and service configuration.
+
+    Regression: vehicle-service had no host port mapping, so setup.sh
+    health checks against localhost:8100 could never connect.
+    """
+
+    @pytest.fixture
+    def compose_text(self):
+        return (REPO_ROOT / "docker-compose.yml").read_text()
+
+    @pytest.fixture
+    def compose_lines(self, compose_text):
+        return compose_text.split("\n")
+
+    # ── Vehicle service port mapping ──
+
+    def test_vehicle_service_has_port_mapping(self, compose_text):
+        """vehicle-service must expose port 8100 to the host for setup.sh health checks."""
+        assert "8100:8100" in compose_text, (
+            "vehicle-service must map port 8100 to the host"
+        )
+
+    def test_vehicle_service_port_localhost_only(self, compose_text):
+        """vehicle-service port must be bound to 127.0.0.1 only."""
+        assert "127.0.0.1:8100:8100" in compose_text, (
+            "vehicle-service port must bind to 127.0.0.1, not 0.0.0.0"
+        )
+
+    # ── All exposed ports must be localhost-only ──
+
+    def test_all_ports_localhost_only(self, compose_text):
+        """Every host port binding must use 127.0.0.1 — never expose to 0.0.0.0."""
+        port_lines = [
+            line.strip().strip("- ").strip('"').strip("'")
+            for line in compose_text.split("\n")
+            if re.search(r'"\d+.*:\d+"', line.strip()) or re.search(r"'\d+.*:\d+'", line.strip())
+        ]
+        for binding in port_lines:
+            assert binding.startswith("127.0.0.1:"), (
+                f"Port binding '{binding}' must use 127.0.0.1 prefix — "
+                f"never expose services to all interfaces"
+            )
+
+    # ── Service dependencies ──
+
+    def test_vehicle_service_depends_on_encrypt(self, compose_text):
+        """vehicle-service must wait for encrypt-decrypt to complete."""
+        assert "encrypt-decrypt" in compose_text
+        assert "service_completed_successfully" in compose_text
+
+    def test_zeroclaw_depends_on_vehicle_service(self, compose_text):
+        """zeroclaw must depend on vehicle-service."""
+        # Find the zeroclaw service block and check it references vehicle-service
+        in_zeroclaw = False
+        found_dep = False
+        for line in compose_text.split("\n"):
+            stripped = line.strip()
+            # Detect top-level service keys (no leading whitespace beyond 2 for YAML)
+            if re.match(r"  \w", line) and not line.startswith("    "):
+                in_zeroclaw = stripped.startswith("zeroclaw:")
+            if in_zeroclaw and "vehicle-service" in stripped and "depends" not in stripped:
+                found_dep = True
+                break
+        assert found_dep, "zeroclaw service must depend on vehicle-service"
+
+    # ── No root containers ──
+
+    def test_no_privileged_mode(self, compose_text):
+        """No service should run in privileged mode."""
+        assert "privileged: true" not in compose_text
+        assert "privileged:true" not in compose_text
+
+    # ── Port consistency with setup.sh ──
+
+    def test_setup_health_port_matches_compose(self):
+        """The port setup.sh health-checks must match docker-compose.yml mapping."""
+        setup_text = (REPO_ROOT / "setup.sh").read_text()
+        compose_text = (REPO_ROOT / "docker-compose.yml").read_text()
+        # Extract the port from setup.sh API_BASE
+        api_match = re.search(r'API_BASE="http://localhost:(\d+)"', setup_text)
+        assert api_match, "Could not find API_BASE in setup.sh"
+        setup_port = api_match.group(1)
+        # That port must be mapped in docker-compose.yml
+        assert f":{setup_port}:{setup_port}" in compose_text, (
+            f"setup.sh health-checks port {setup_port} but docker-compose.yml "
+            f"does not map it to the host"
+        )
