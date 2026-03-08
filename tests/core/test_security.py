@@ -766,3 +766,158 @@ class TestOtpBruteForceProtection:
         assert mgr._max_otp_attempts == 5, (
             "Default max OTP attempts should be 5"
         )
+
+
+# ===========================================================================
+# 10. HTTP Client Timeout Enforcement
+# ===========================================================================
+
+
+class TestHttpClientTimeouts:
+    """Every provider aiohttp.ClientSession must have a timeout configured."""
+
+    @staticmethod
+    def _get_provider_dir() -> Path:
+        repo_root = Path(__file__).resolve().parent.parent.parent
+        src_providers = repo_root / "src" / "providers"
+        if src_providers.is_dir():
+            return src_providers
+        flat_providers = repo_root / "providers"
+        if flat_providers.is_dir():
+            return flat_providers
+        return src_providers
+
+    def test_all_clients_set_aiohttp_timeout(self):
+        """No bare aiohttp.ClientSession() calls — all must include timeout."""
+        provider_dir = self._get_provider_dir()
+        violations = []
+
+        for py_file in sorted(provider_dir.rglob("*.py")):
+            source = py_file.read_text()
+            for lineno, line in enumerate(source.splitlines(), 1):
+                stripped = line.strip()
+                if stripped.startswith("#"):
+                    continue
+                if "aiohttp.ClientSession()" in stripped:
+                    violations.append(f"{py_file.name}:{lineno}: {stripped}")
+
+        assert not violations, (
+            "aiohttp.ClientSession() must include timeout=aiohttp.ClientTimeout(total=30):\n"
+            + "\n".join(violations)
+        )
+
+    def test_extension_clients_set_timeout(self):
+        """Extension HTTP clients (Alexa, Google Home) must set timeouts."""
+        repo_root = Path(__file__).resolve().parent.parent.parent
+        ext_dir = repo_root / "extensions"
+        if not ext_dir.is_dir():
+            pytest.skip("extensions directory not found")
+
+        for vehicle_api in sorted(ext_dir.rglob("vehicle_api.py")):
+            source = vehicle_api.read_text()
+            assert "timeout" in source.lower(), (
+                f"{vehicle_api} must configure a request timeout"
+            )
+
+
+# ===========================================================================
+# 11. Docker Security Hardening
+# ===========================================================================
+
+
+class TestDockerSecurity:
+    """Verify docker-compose.yml has security hardening applied."""
+
+    @staticmethod
+    def _load_compose() -> str:
+        repo_root = Path(__file__).resolve().parent.parent.parent
+        compose_file = repo_root / "docker-compose.yml"
+        if not compose_file.exists():
+            pytest.skip("docker-compose.yml not found")
+        return compose_file.read_text()
+
+    def test_all_ports_bound_to_localhost(self):
+        """All port bindings must be on 127.0.0.1 only."""
+        content = self._load_compose()
+        import re
+        port_lines = re.findall(r'"(\d+\.\d+\.\d+\.\d+:\d+:\d+)"', content)
+        for binding in port_lines:
+            assert binding.startswith("127.0.0.1:"), (
+                f"Port binding must be on 127.0.0.1, found: {binding}"
+            )
+
+    def test_no_new_privileges_set(self):
+        """All services should have no-new-privileges security option."""
+        content = self._load_compose()
+        assert "no-new-privileges:true" in content, (
+            "docker-compose.yml should set no-new-privileges:true"
+        )
+
+    def test_capabilities_dropped(self):
+        """Services should drop all capabilities."""
+        content = self._load_compose()
+        assert "cap_drop:" in content, (
+            "docker-compose.yml should include cap_drop directive"
+        )
+        assert "- ALL" in content, (
+            "cap_drop should drop ALL capabilities"
+        )
+
+    def test_memory_limits_set(self):
+        """Production services should have memory limits."""
+        content = self._load_compose()
+        assert "mem_limit:" in content, (
+            "docker-compose.yml should set mem_limit on services"
+        )
+
+    def test_setup_script_binds_to_localhost(self):
+        """setup.sh must generate VEHICLE_SERVICE_HOST=127.0.0.1, not 0.0.0.0."""
+        repo_root = Path(__file__).resolve().parent.parent.parent
+        setup_file = repo_root / "setup.sh"
+        if not setup_file.exists():
+            pytest.skip("setup.sh not found")
+        content = setup_file.read_text()
+        assert "VEHICLE_SERVICE_HOST=0.0.0.0" not in content, (
+            "setup.sh must not bind to 0.0.0.0 — use 127.0.0.1"
+        )
+        assert "VEHICLE_SERVICE_HOST=127.0.0.1" in content, (
+            "setup.sh must set VEHICLE_SERVICE_HOST=127.0.0.1"
+        )
+
+
+# ===========================================================================
+# 12. Volvo OAuth Credential Hygiene
+# ===========================================================================
+
+
+class TestVolvoCredentialHygiene:
+    """Volvo client must not have inline hardcoded auth headers."""
+
+    @staticmethod
+    def _get_volvo_client_source() -> str:
+        repo_root = Path(__file__).resolve().parent.parent.parent
+        volvo_client = repo_root / "src" / "providers" / "volvo" / "client.py"
+        if not volvo_client.exists():
+            pytest.skip("Volvo client.py not found")
+        return volvo_client.read_text()
+
+    def test_no_inline_basic_auth_in_methods(self):
+        """authenticate() and refresh_auth() must not have inline Basic auth strings."""
+        source = self._get_volvo_client_source()
+        tree = ast.parse(source)
+
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if node.name in ("authenticate", "refresh_auth"):
+                    func_source = ast.get_source_segment(source, node)
+                    assert '"Basic ' not in func_source, (
+                        f"{node.name}() must use VOLVO_OAUTH_BASIC constant, "
+                        f"not inline 'Basic ...' string"
+                    )
+
+    def test_volvo_oauth_basic_is_overridable(self):
+        """VOLVO_OAUTH_BASIC must be overridable via environment variable."""
+        source = self._get_volvo_client_source()
+        assert 'os.environ.get' in source and 'VOLVO_OAUTH_BASIC' in source, (
+            "VOLVO_OAUTH_BASIC should be configurable via os.environ.get()"
+        )

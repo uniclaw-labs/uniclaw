@@ -6,6 +6,7 @@ Volvo Cars Connected Vehicle API (newer AAOS platform).
 """
 
 import json
+import os
 import ssl
 import time
 from typing import Any
@@ -26,6 +27,13 @@ VOLVO_ENERGY_API = f"{VOLVO_API_URL}/energy/v1"
 # Volvo OAuth2 constants
 VOLVO_TOKEN_URL = VOLVO_AUTH_URL
 VOLVO_SCOPE = "openid email profile care_by_volvo:financial_information:invoice:read care_by_volvo:financial_information:order:read customer:attributes customer:attributes:write order:attributes vehicle:attributes tsp_customer_api:all conve:brake_status conve:climatization_start_stop conve:command_accessibility conve:commands conve:diagnostics_engine_status conve:diagnostics_workshop conve:doors_status conve:engine_status conve:environment conve:fuel_status conve:honk_flash conve:lock conve:lock_status conve:navigation conve:odometer_status conve:trip_statistics conve:tyre_status conve:unlock conve:vehicle_relation conve:warnings conve:windows_status energy:battery_charge_level energy:charging_connection_status energy:charging_system_status energy:electric_range energy:estimated_charging_time energy:recharge_status"
+
+# Public OAuth2 app credentials extracted from the Volvo Cars mobile app.
+# Same for all users — not a per-user secret (like FORD_APP_ID, GM_CLIENT_ID, etc.)
+VOLVO_OAUTH_BASIC = os.environ.get(
+    "VOLVO_OAUTH_BASIC",
+    "Basic aDRZZjBiOlU4WWtTYlZsNnh3c2c1WVFxWmZyZ1ZtSWFEcGhPc3kxUENhVXNpY1F0bzNUUjVrd2FKc2U0QVpkZ2ZJZmNMeXc=",
+)
 
 
 def _build_ssl_context() -> ssl.SSLContext:
@@ -55,7 +63,7 @@ class VolvoClient:
 
     async def _ensure_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
-            self._session = aiohttp.ClientSession()
+            self._session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30))
         return self._session
 
     async def close(self) -> None:
@@ -122,7 +130,7 @@ class VolvoClient:
         }
         headers = {
             "Content-Type": "application/x-www-form-urlencoded",
-            "Authorization": "Basic aDRZZjBiOlU4WWtTYlZsNnh3c2c1WVFxWmZyZ1ZtSWFEcGhPc3kxUENhVXNpY1F0bzNUUjVrd2FKc2U0QVpkZ2ZJZmNMeXc=",
+            "Authorization": VOLVO_OAUTH_BASIC,
         }
 
         logger.debug("POST %s (Volvo OAuth login)", VOLVO_TOKEN_URL)
@@ -167,7 +175,7 @@ class VolvoClient:
         }
         headers = {
             "Content-Type": "application/x-www-form-urlencoded",
-            "Authorization": "Basic aDRZZjBiOlU4WWtTYlZsNnh3c2c1WVFxWmZyZ1ZtSWFEcGhPc3kxUENhVXNpY1F0bzNUUjVrd2FKc2U0QVpkZ2ZJZmNMeXc=",
+            "Authorization": VOLVO_OAUTH_BASIC,
         }
 
         logger.debug("POST %s (Volvo token refresh)", VOLVO_TOKEN_URL)

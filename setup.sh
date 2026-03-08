@@ -979,7 +979,7 @@ main() {
       printf '# ── Vehicle Service ────────────────────────────────────────────────\n'
       printf 'VEHICLE_API_TOKEN=%s\n' "$API_TOKEN"
       printf 'VEHICLE_SERVICE_URL=http://vehicle-service:8100\n'
-      printf 'VEHICLE_SERVICE_HOST=0.0.0.0\n'
+      printf 'VEHICLE_SERVICE_HOST=127.0.0.1\n'
       printf 'VEHICLE_SERVICE_PORT=8100\n'
       printf '\n'
       printf '# ── AI Agent ───────────────────────────────────────────────────────\n'

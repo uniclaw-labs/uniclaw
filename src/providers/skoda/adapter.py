@@ -53,7 +53,7 @@ class SkodaProvider(VehicleProvider):
         try:
             from skodaconnect import Connection
 
-            self._session = aiohttp.ClientSession()
+            self._session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30))
             self._connection = Connection(
                 self._session,
                 self._username,

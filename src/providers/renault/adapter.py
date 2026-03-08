@@ -37,7 +37,7 @@ class RenaultProvider(VehicleProvider):
             import aiohttp
             from renault_api.renault_client import RenaultClient
 
-            websession = aiohttp.ClientSession()
+            websession = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30))
             self._client = RenaultClient(
                 websession=websession, locale=self._locale
             )

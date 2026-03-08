@@ -8,6 +8,12 @@ services:
       - ./.env:/app/.env
       - ./secrets:/app/secrets
     command: python -m uniclaw.encrypt
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - internal
 
   vehicle-service:
     build:
@@ -28,6 +34,20 @@ services:
       encrypt-decrypt:
         condition: service_completed_successfully
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    networks:
+      - internal
 
   zeroclaw:
     build:
@@ -67,6 +87,20 @@ services:
       vehicle-service:
         condition: service_started
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    networks:
+      - internal
 
   # ── Alexa Skill (on-demand) ────────────────────────────────────
   alexa:
@@ -89,6 +123,20 @@ services:
     profiles:
       - alexa
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8443/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - internal
 
   # ── Google Home Action (on-demand) ─────────────────────────────
   google-home:
@@ -112,6 +160,20 @@ services:
     profiles:
       - google-home
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8444/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    networks:
+      - internal
 
   # ── Test runner (on-demand) ──────────────────────────────────────
   test:
@@ -126,6 +188,12 @@ services:
       - TOKEN_PERSIST_PATH=/tmp/test_session.json
     profiles:
       - test
+    networks:
+      - internal
+
+networks:
+  internal:
+    driver: bridge
 
 volumes:
   vehicle-session:
