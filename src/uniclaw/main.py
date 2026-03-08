@@ -2,9 +2,11 @@
 
 import asyncio
 import hmac
+import os
 import re
 import secrets
 import time
+from pathlib import Path
 
 import jwt
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
@@ -13,6 +15,7 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
+from .channel_oauth import ChannelOAuthRegistry, build_channel_oauth_registry
 from .config import Settings
 from .errors import (
     ActionAlreadyInProgressError,
@@ -39,6 +42,16 @@ _oauth_client_registry = None
 # In-memory store for OAuth2 provider authorization state tokens (10-min TTL)
 _oauth_states: dict[str, tuple[str, float]] = {}  # state → (provider_id, expires_at)
 
+# Channel OAuth2 registry and state storage
+_channel_oauth_registry: ChannelOAuthRegistry | None = None
+_channel_oauth_states: dict[str, tuple[str, float]] = {}  # state → (channel_id, expires_at)
+
+# Path for persisting channel OAuth2 tokens (same dir as vehicle session)
+_CHANNEL_TOKENS_PATH = (
+    Path(os.environ.get("TOKEN_PERSIST_PATH", "./vehicle_session.json")).parent
+    / "channel_tokens.env"
+)
+
 limiter = Limiter(key_func=get_remote_address)
 app = FastAPI(
     title="Vehicle API Service",
@@ -56,7 +69,7 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 @app.on_event("startup")
 async def startup():
-    global registry, _oauth_client_registry
+    global registry, _oauth_client_registry, _channel_oauth_registry
     registry = VehicleRegistry()
 
     # Initialize OAuth2 client registry (only if JWT secret is configured)
@@ -67,6 +80,12 @@ async def startup():
             logger.info("OAuth2 authorization server initialized")
     except Exception as e:
         logger.warning("OAuth2 not configured (no OAUTH_JWT_SECRET): %s", e)
+
+    # Initialize channel OAuth2 registry
+    _channel_oauth_registry = build_channel_oauth_registry(settings)
+    configured = _channel_oauth_registry.all_channel_ids()
+    if configured:
+        logger.info("Channel OAuth2 configured for: %s", ", ".join(configured))
 
     # ── Kia Connect USA ─────────────────────────────────────────
     kia_username = settings.get_kia_username()
@@ -566,6 +585,7 @@ async def oauth_token(
 
 
 _VALID_VEHICLE_ID = re.compile(r"^[a-zA-Z0-9_\-]+$")
+_VALID_CHANNEL_ID = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 
 
 async def _get_provider(
@@ -888,13 +908,253 @@ async def provider_oauth_callback(
     except NotImplementedError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"OAuth2 code exchange failed: {e}")
+        logger.error("OAuth2 code exchange failed for '%s': %s", provider_id, e)
+        raise HTTPException(status_code=502, detail="OAuth2 code exchange failed — see server logs")
 
     if not success:
         raise HTTPException(status_code=401, detail="OAuth2 code exchange failed — check the code and try again")
 
     await reg.discover_vehicles(provider_id)
     return {"status": "authenticated", "provider_id": provider_id}
+
+
+# ── Channel OAuth2 Endpoints ─────────────────────────────────────────
+
+
+def _get_channel_redirect_uri(channel_id: str) -> str:
+    base = settings.uniclaw_public_url.rstrip("/")
+    return f"{base}/channels/{channel_id}/auth/oauth/callback"
+
+
+def _write_channel_tokens(tokens: dict[str, str]) -> None:
+    """Append or update channel token vars in channel_tokens.env."""
+    import stat
+
+    _CHANNEL_TOKENS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    # Read existing lines, replace any keys that are being updated
+    existing: list[str] = []
+    if _CHANNEL_TOKENS_PATH.exists():
+        existing = _CHANNEL_TOKENS_PATH.read_text().splitlines()
+    updated_keys = set(tokens.keys())
+    kept = [ln for ln in existing if not any(ln.startswith(f"export {k}=") for k in updated_keys)]
+    new_lines = [f"export {k}={v}" for k, v in tokens.items()]
+    _CHANNEL_TOKENS_PATH.write_text("\n".join(kept + new_lines) + "\n")
+    # Group-readable (0o640) so zeroclaw user (same group) can source this file
+    _CHANNEL_TOKENS_PATH.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP)
+
+
+def _read_channel_tokens() -> dict[str, str]:
+    """Read persisted channel token vars from channel_tokens.env."""
+    if not _CHANNEL_TOKENS_PATH.exists():
+        return {}
+    result: dict[str, str] = {}
+    for line in _CHANNEL_TOKENS_PATH.read_text().splitlines():
+        line = line.strip()
+        if line.startswith("export ") and "=" in line:
+            _, rest = line.split(" ", 1)
+            key, _, val = rest.partition("=")
+            result[key.strip()] = val.strip()
+    return result
+
+
+@app.get("/channels/{channel_id}/auth/oauth/authorize")
+@limiter.limit("5/minute")
+async def channel_oauth_authorize(
+    request: Request,
+    channel_id: str,
+    reg: VehicleRegistry = Depends(_providers_read_dep()),
+):
+    """Return OAuth2 authorization URL for a messaging channel.
+
+    Supports: slack, discord, whatsapp_business, lark.
+    """
+    if not _VALID_CHANNEL_ID.match(channel_id):
+        raise HTTPException(status_code=400, detail="Invalid channel ID format")
+    if _channel_oauth_registry is None:
+        raise HTTPException(status_code=503, detail="Channel OAuth2 registry not initialized")
+
+    channel = _channel_oauth_registry.get(channel_id)
+    if channel is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Channel '{channel_id}' is not configured or does not support OAuth2. "
+                   "Set the required credentials (e.g. SLACK_CLIENT_ID) in your .env.",
+        )
+
+    redirect_uri = _get_channel_redirect_uri(channel_id)
+
+    # Lark: credential verification only — no authorization URL
+    if not channel.supports_code_exchange() or channel_id == "lark":
+        try:
+            channel.get_authorization_url(redirect_uri, "")
+        except NotImplementedError as e:
+            return {
+                "channel_id": channel_id,
+                "name": channel.name,
+                "note": str(e),
+                "next_step": (
+                    f"POST /channels/{channel_id}/auth/oauth/callback with an empty body "
+                    "to validate your credentials."
+                ),
+            }
+
+    # Discord: invite URL only — no CSRF state needed
+    if not channel.supports_code_exchange():
+        auth_url = channel.get_authorization_url(redirect_uri, "")
+        return {
+            "channel_id": channel_id,
+            "name": channel.name,
+            "authorization_url": auth_url,
+            "note": (
+                "Open this URL to add the bot to your Discord server. "
+                "The DISCORD_BOT_TOKEN must still be copied manually from "
+                "https://discord.com/developers/applications and set in your .env."
+            ),
+        }
+
+    # Slack / WhatsApp Business: full OAuth2 with CSRF state
+    state = secrets.token_urlsafe(32)
+    _channel_oauth_states[state] = (channel_id, time.time() + 600)
+    # Purge expired states
+    expired = [s for s, (_, exp) in _channel_oauth_states.items() if time.time() > exp]
+    for s in expired:
+        del _channel_oauth_states[s]
+
+    auth_url = channel.get_authorization_url(redirect_uri, state)
+    return {
+        "channel_id": channel_id,
+        "name": channel.name,
+        "authorization_url": auth_url,
+        "redirect_uri": redirect_uri,
+        "state": state,
+        "instructions": (
+            f"1. Open authorization_url in your browser and authorize access.\n"
+            f"2. You will be redirected to {redirect_uri}?code=...&state=...\n"
+            f"3. If UniClaw is running locally, the callback is handled automatically.\n"
+            f"4. After connecting, run: docker compose restart zeroclaw"
+        ),
+    }
+
+
+@app.get("/channels/{channel_id}/auth/oauth/callback")
+@limiter.limit("10/minute")
+async def channel_oauth_callback_get(
+    request: Request,
+    channel_id: str,
+    code: str = "",
+    state: str = "",
+    error: str = "",
+):
+    """Handle OAuth2 browser redirect callback (GET).
+
+    This endpoint is called by the OAuth2 provider after the user authorizes.
+    No authentication required — the CSRF state token provides security.
+    """
+    if error:
+        raise HTTPException(status_code=400, detail=f"OAuth2 authorization denied: {error}")
+
+    return await _process_channel_callback(channel_id, code, state)
+
+
+@app.post("/channels/{channel_id}/auth/oauth/callback")
+@limiter.limit("5/minute")
+async def channel_oauth_callback_post(
+    request: Request,
+    channel_id: str,
+    reg: VehicleRegistry = Depends(_providers_write_dep()),
+):
+    """Handle OAuth2 code exchange (POST — manual submission or Lark credential validation).
+
+    Body: {"code": "<auth_code>", "state": "<state>"} (or empty for Lark)
+    """
+    body = await request.json() if request.headers.get("content-type", "").startswith("application/json") else {}
+    code = body.get("code", "").strip()
+    state = body.get("state", "").strip()
+    return await _process_channel_callback(channel_id, code, state)
+
+
+async def _process_channel_callback(channel_id: str, code: str, state: str) -> dict:
+    if not _VALID_CHANNEL_ID.match(channel_id):
+        raise HTTPException(status_code=400, detail="Invalid channel ID format")
+    """Shared logic for GET and POST channel OAuth2 callbacks."""
+    if _channel_oauth_registry is None:
+        raise HTTPException(status_code=503, detail="Channel OAuth2 registry not initialized")
+
+    channel = _channel_oauth_registry.get(channel_id)
+    if channel is None:
+        raise HTTPException(status_code=404, detail=f"Channel '{channel_id}' not configured")
+
+    # Validate CSRF state (skip for Lark which has no state)
+    if state:
+        stored = _channel_oauth_states.pop(state, None)
+        if stored is None or time.time() > stored[1]:
+            raise HTTPException(status_code=400, detail="Invalid or expired state token")
+        if stored[0] != channel_id:
+            raise HTTPException(status_code=400, detail="State token does not match channel")
+    elif channel.supports_code_exchange() and channel_id != "lark" and code:
+        # State is optional but recommended — warn if missing
+        logger.warning("Channel OAuth2 callback for '%s' received without state token", channel_id)
+
+    redirect_uri = _get_channel_redirect_uri(channel_id)
+    try:
+        tokens = await channel.exchange_code(code, redirect_uri)
+    except NotImplementedError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        logger.error("Channel OAuth2 exchange failed for '%s': %s", channel_id, e)
+        raise HTTPException(status_code=502, detail="Channel OAuth2 exchange failed — see server logs")
+
+    _write_channel_tokens(tokens)
+    logger.info("Channel '%s' OAuth2 tokens stored", channel_id)
+
+    return {
+        "status": "connected",
+        "channel_id": channel_id,
+        "name": channel.name,
+        "stored_vars": list(tokens.keys()),
+        "next_step": "Restart ZeroClaw to activate: docker compose restart zeroclaw",
+    }
+
+
+@app.get("/channels/{channel_id}/auth/status")
+@limiter.limit("30/minute")
+async def channel_auth_status(
+    request: Request,
+    channel_id: str,
+    reg: VehicleRegistry = Depends(_providers_read_dep()),
+):
+    """Return the OAuth2 connection status for a channel."""
+    if not _VALID_CHANNEL_ID.match(channel_id):
+        raise HTTPException(status_code=400, detail="Invalid channel ID format")
+    if _channel_oauth_registry is None:
+        raise HTTPException(status_code=503, detail="Channel OAuth2 registry not initialized")
+
+    channel = _channel_oauth_registry.get(channel_id)
+    if channel is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Channel '{channel_id}' is not configured. "
+                   "Set the required credentials in your .env.",
+        )
+
+    existing = _read_channel_tokens()
+    # Determine which env vars this channel would produce
+    channel_vars = {
+        "slack": ["SLACK_BOT_TOKEN", "ENABLE_SLACK"],
+        "discord": ["DISCORD_BOT_TOKEN"],
+        "whatsapp_business": ["WHATSAPP_BUSINESS_TOKEN", "ENABLE_WHATSAPP_BUSINESS"],
+        "lark": ["ENABLE_LARK"],
+    }
+    expected_vars = channel_vars.get(channel_id, [])
+    primary_var = expected_vars[0] if expected_vars else None
+    connected = bool(primary_var and existing.get(primary_var))
+
+    return {
+        "channel_id": channel_id,
+        "name": channel.name,
+        "connected": connected,
+        "token_vars": [v for v in expected_vars if existing.get(v)],
+    }
 
 
 # ── Entry Point ─────────────────────────────────────────────────────

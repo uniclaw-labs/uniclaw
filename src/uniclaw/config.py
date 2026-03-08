@@ -218,6 +218,28 @@ class Settings(BaseSettings):
     oauth_google_home_client_secret: str = ""
     oauth_google_home_client_secret_encrypted: str = ""
 
+    # ── Channel OAuth2 ────────────────────────────────────────────
+    # Base URL used to build OAuth2 redirect URIs (e.g. http://localhost:8100)
+    uniclaw_public_url: str = "http://localhost:8100"
+
+    # Slack OAuth2 app credentials (from api.slack.com)
+    slack_client_id: str = ""
+    slack_client_secret: str = ""
+    slack_client_secret_encrypted: str = ""
+
+    # Discord bot invite URL (client_id only — bot token is static)
+    discord_client_id: str = ""
+
+    # Meta app credentials for WhatsApp Business (from developers.facebook.com)
+    meta_app_id: str = ""
+    meta_app_secret: str = ""
+    meta_app_secret_encrypted: str = ""
+
+    # Lark/Feishu re-uses existing lark_app_id / lark_app_secret fields
+    lark_app_id: str = ""
+    lark_app_secret: str = ""
+    lark_app_secret_encrypted: str = ""
+
     model_config = {"env_file": ".env", "extra": "ignore"}
 
     def _decrypt(self, encrypted_value: str) -> str:
@@ -379,9 +401,14 @@ class Settings(BaseSettings):
     # ── OAuth2 getters ────────────────────────────────────────────
 
     def get_oauth_jwt_secret(self) -> str:
-        return self._get_or_decrypt(
+        secret = self._get_or_decrypt(
             self.oauth_jwt_secret, self.oauth_jwt_secret_encrypted, "OAUTH_JWT_SECRET"
         )
+        if secret and len(secret) < 32:
+            raise ValueError(
+                "OAUTH_JWT_SECRET must be at least 32 characters (256 bits) for HS256"
+            )
+        return secret
 
     def get_oauth_zeroclaw_client_id(self) -> str:
         return self.oauth_zeroclaw_client_id
@@ -411,4 +438,21 @@ class Settings(BaseSettings):
             self.oauth_google_home_client_secret,
             self.oauth_google_home_client_secret_encrypted,
             "OAUTH_GOOGLE_HOME_CLIENT_SECRET",
+        )
+
+    # ── Channel OAuth2 getters ────────────────────────────────────
+
+    def get_slack_client_secret(self) -> str:
+        return self._get_or_decrypt(
+            self.slack_client_secret, self.slack_client_secret_encrypted, "SLACK_CLIENT_SECRET"
+        )
+
+    def get_meta_app_secret(self) -> str:
+        return self._get_or_decrypt(
+            self.meta_app_secret, self.meta_app_secret_encrypted, "META_APP_SECRET"
+        )
+
+    def get_lark_app_secret(self) -> str:
+        return self._get_or_decrypt(
+            self.lark_app_secret, self.lark_app_secret_encrypted, "LARK_APP_SECRET"
         )

@@ -19,6 +19,7 @@ Control your vehicle via messaging, voice, or API. Send natural language message
 | **AI Agent** | ZeroClaw + Claude Sonnet 4.6 | Natural language understanding, tool use, memory |
 | **Vehicle API** | FastAPI (Python) | REST API with auth, rate limiting, encrypted secrets |
 | **Vehicle Providers** | 27 brands + Demo | Provider registry with pluggable adapters |
+| **OAuth2 Server** | JWT + scoped tokens | Provider consent, channel browser-connect |
 | **Security** | Fernet AES-128-CBC | Auto-encrypted credentials, non-root containers, HMAC tokens |
 
 ## Supported Vehicles
@@ -75,6 +76,38 @@ Providers are auto-registered at startup when their credentials are present in `
 | **CLI** | Terminal | Local only | `ENABLE_CLI=true` |
 
 Multiple channels can run simultaneously.
+
+### Browser-Based Channel Connection (OAuth2)
+
+Slack, Discord, WhatsApp Business, and Lark support browser-based connection via OAuth2. Instead of manually copying bot tokens from developer portals, you can connect channels through your browser:
+
+```bash
+# 1. Start the authorize flow
+curl -s localhost:8100/channels/slack/auth/oauth/authorize \
+  -H "Authorization: Bearer YOUR_TOKEN"
+# Returns: { "authorization_url": "https://slack.com/oauth/v2/authorize?...", ... }
+
+# 2. Open the URL in your browser, authorize the app
+
+# 3. The callback is handled automatically — tokens are stored and ready
+
+# 4. Restart ZeroClaw to pick up the new channel
+docker compose restart zeroclaw
+
+# 5. Check connection status
+curl -s localhost:8100/channels/slack/auth/status \
+  -H "Authorization: Bearer YOUR_TOKEN"
+# Returns: { "connected": true, "token_vars": ["SLACK_BOT_TOKEN"] }
+```
+
+| Channel | OAuth2 Flow | What You Get |
+|---------|-------------|--------------|
+| **Slack** | Full OAuth2 "Install to Workspace" | `SLACK_BOT_TOKEN` auto-obtained |
+| **Discord** | Returns "Add to Server" invite URL | Bot token must still be copied from portal |
+| **WhatsApp Business** | Meta OAuth2 consent | `WHATSAPP_BUSINESS_TOKEN` auto-obtained |
+| **Lark** | Credential verification (no browser consent) | Validates existing App ID/Secret |
+
+This requires `SLACK_CLIENT_ID`/`SLACK_CLIENT_SECRET` (or equivalent) in `.env`. The setup script prompts for these when you enable a channel. Redirect URIs use `localhost` — no tunnel or public server needed.
 
 ## Voice Assistants
 
@@ -301,6 +334,23 @@ All endpoints require `Authorization: Bearer YOUR_TOKEN` header.
 | POST | `/providers/{provider_id}/auth/login` | Trigger login (may require OTP) |
 | POST | `/providers/{provider_id}/auth/otp` | Submit OTP code |
 
+### Channel OAuth2 Routes
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/channels/{channel_id}/auth/oauth/authorize` | Get OAuth2 authorization URL |
+| GET | `/channels/{channel_id}/auth/oauth/callback` | Browser redirect callback (public) |
+| POST | `/channels/{channel_id}/auth/oauth/callback` | Manual code submission |
+| GET | `/channels/{channel_id}/auth/status` | Channel connection status |
+
+### OAuth2 Authorization Server
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/oauth/token` | Exchange client credentials for JWT |
+| GET | `/providers/{provider_id}/auth/oauth2/authorize` | Provider OAuth2 consent |
+| GET | `/providers/{provider_id}/auth/oauth2/callback` | Provider OAuth2 callback |
+
 Interactive API docs available at: `http://localhost:8100/docs`
 
 ## Development
@@ -313,7 +363,7 @@ See the [Development Guide](docs/development.md) for local setup, running tests,
 docker compose run --rm test
 ```
 
-Runs 3,300+ tests (99%+ coverage) covering models, auth logic, all 27 provider adapters, extensions, security hardening, and all API endpoints. See [tests/README.md](tests/README.md) for test structure and guidelines.
+Runs 3,600+ tests (99% coverage) covering models, auth logic, all 27 provider adapters, extensions, OAuth2 flows, channel OAuth2, security hardening, and all API endpoints. See [tests/README.md](tests/README.md) for test structure and guidelines.
 
 ## Project Structure
 
@@ -328,6 +378,8 @@ uniclaw/
       models.py                   # Pydantic request/response models
       errors.py                   # Exception classes
       crypto.py                   # Fernet encryption helpers
+      oauth.py                    # OAuth2 authorization server (JWT + scoped tokens)
+      channel_oauth.py            # Channel OAuth2 browser-connect (Slack, Discord, etc.)
       logging/                    # Structured logging (JSON + console formatters)
     providers/                    # Vehicle provider implementations (peer package)
       kia/                        # Kia Connect USA (custom client + OTP auth)
@@ -359,7 +411,7 @@ uniclaw/
       nio/                        # NIO
       xpeng/                      # XPeng
       demo/                       # Demo provider for testing
-  tests/                          # pytest suite (3,300+ tests, 99%+ coverage)
+  tests/                          # pytest suite (3,600+ tests, 99% coverage)
   extensions/                     # Voice assistant extensions
     alexa/                        # Amazon Alexa skill (FastAPI + ask-sdk)
     google_home/                  # Google Home action (FastAPI + Smart Home)

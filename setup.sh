@@ -960,6 +960,47 @@ main() {
       "configure_${slug}"
     done
 
+    # ── Channel OAuth2 setup (optional) ─────────────────────────
+    # Prompt for OAuth2 app credentials for channels that support browser-based setup
+    SLACK_CLIENT_ID="" SLACK_CLIENT_SECRET=""
+    DISCORD_CLIENT_ID=""
+    META_APP_ID="" META_APP_SECRET=""
+    CHANNEL_OAUTH_CONFIGURED=false
+
+    for ch in "${SELECTED_CHANNELS[@]}"; do
+      slug=$(channel_slug_for "$ch")
+      case "$slug" in
+        slack)
+          printf "\n  ${DIM}── Slack OAuth2 (optional — enables browser-based bot token setup) ──${NC}\n"
+          printf "  ${DIM}Register an app at https://api.slack.com/apps and add redirect URI:${NC}\n"
+          printf "  ${DIM}http://localhost:8100/channels/slack/auth/oauth/callback${NC}\n"
+          ask "Slack OAuth2 App Client ID (leave blank to skip)" ""; SLACK_CLIENT_ID="$REPLY"
+          if [[ -n "$SLACK_CLIENT_ID" ]]; then
+            ask_secret "Slack OAuth2 App Client Secret"; SLACK_CLIENT_SECRET="$REPLY"
+            CHANNEL_OAUTH_CONFIGURED=true
+          fi
+          ;;
+        discord)
+          printf "\n  ${DIM}── Discord OAuth2 (optional — generates bot invite URL) ──${NC}\n"
+          printf "  ${DIM}Register an app at https://discord.com/developers/applications${NC}\n"
+          ask "Discord App Client ID (leave blank to skip)" ""; DISCORD_CLIENT_ID="$REPLY"
+          if [[ -n "$DISCORD_CLIENT_ID" ]]; then
+            CHANNEL_OAUTH_CONFIGURED=true
+          fi
+          ;;
+        whatsapp_business)
+          printf "\n  ${DIM}── WhatsApp Business OAuth2 (optional — enables browser-based token setup) ──${NC}\n"
+          printf "  ${DIM}Register an app at https://developers.facebook.com and add redirect URI:${NC}\n"
+          printf "  ${DIM}http://localhost:8100/channels/whatsapp_business/auth/oauth/callback${NC}\n"
+          ask "Meta App ID (leave blank to skip)" ""; META_APP_ID="$REPLY"
+          if [[ -n "$META_APP_ID" ]]; then
+            ask_secret "Meta App Secret"; META_APP_SECRET="$REPLY"
+            CHANNEL_OAUTH_CONFIGURED=true
+          fi
+          ;;
+      esac
+    done
+
     # Generate random API token and OAuth2 credentials
     if has openssl; then
       API_TOKEN=$(openssl rand -hex 32)
@@ -1024,6 +1065,23 @@ main() {
         "write_${slug}_env"
         printf '\n'
       done
+
+      if [[ "$CHANNEL_OAUTH_CONFIGURED" == "true" ]]; then
+        printf '# ── Channel OAuth2 ──────────────────────────────────────────────────\n'
+        printf 'UNICLAW_PUBLIC_URL=http://localhost:8100\n'
+        if [[ -n "$SLACK_CLIENT_ID" ]]; then
+          printf 'SLACK_CLIENT_ID=%s\n' "$SLACK_CLIENT_ID"
+          printf 'SLACK_CLIENT_SECRET=%s\n' "$SLACK_CLIENT_SECRET"
+        fi
+        if [[ -n "$DISCORD_CLIENT_ID" ]]; then
+          printf 'DISCORD_CLIENT_ID=%s\n' "$DISCORD_CLIENT_ID"
+        fi
+        if [[ -n "$META_APP_ID" ]]; then
+          printf 'META_APP_ID=%s\n' "$META_APP_ID"
+          printf 'META_APP_SECRET=%s\n' "$META_APP_SECRET"
+        fi
+        printf '\n'
+      fi
 
       printf '# ── Demo Provider (for testing) ────────────────────────────────────\n'
       printf 'DEMO_ENABLED=%s\n' "$DEMO_ENABLED"

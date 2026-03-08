@@ -17,6 +17,14 @@ if [ -n "${OAUTH_ZEROCLAW_CLIENT_ID:-}" ] && [ -n "${OAUTH_ZEROCLAW_CLIENT_SECRE
   fi
 fi
 
+# ── Load channel OAuth2 tokens if available ──────────────────────────
+# Written by vehicle-service when a channel is connected via the OAuth2 flow
+if [ -f "/app/channel-data/channel_tokens.env" ]; then
+  # shellcheck disable=SC1091
+  . /app/channel-data/channel_tokens.env
+  echo "ZeroClaw: Channel OAuth2 tokens loaded"
+fi
+
 # ── Build config.toml from base + enabled channel fragments ─────────
 # Base config (substitute VEHICLE_API_TOKEN for http_request default_headers)
 envsubst '$VEHICLE_API_TOKEN' < /templates/config.base.toml > /home/zeroclaw/.zeroclaw/config.toml

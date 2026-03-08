@@ -83,6 +83,8 @@ services:
       - ./zeroclaw/AGENTS.md:/templates/AGENTS.md:ro
       # Persistent state
       - zeroclaw-state:/home/zeroclaw/.zeroclaw/state
+      # Channel OAuth2 tokens written by vehicle-service (read-only)
+      - vehicle-session:/app/channel-data:ro
     depends_on:
       encrypt-decrypt:
         condition: service_completed_successfully
@@ -199,6 +201,15 @@ services:
       - OAUTH_ALEXA_CLIENT_SECRET=alexa-test-secret
       - OAUTH_GOOGLE_HOME_CLIENT_ID=google-home-test
       - OAUTH_GOOGLE_HOME_CLIENT_SECRET=google-home-test-secret
+      # Channel OAuth2 test credentials
+      - SLACK_CLIENT_ID=test-slack-client-id
+      - SLACK_CLIENT_SECRET=test-slack-client-secret
+      - DISCORD_CLIENT_ID=test-discord-client-id
+      - META_APP_ID=test-meta-app-id
+      - META_APP_SECRET=test-meta-app-secret
+      - LARK_APP_ID=test-lark-app-id
+      - LARK_APP_SECRET=test-lark-app-secret
+      - UNICLAW_PUBLIC_URL=http://localhost:8100
     profiles:
       - test
     networks:

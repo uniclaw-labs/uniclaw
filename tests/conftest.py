@@ -26,6 +26,16 @@ os.environ.setdefault("OAUTH_ALEXA_CLIENT_SECRET", "alexa-test-secret")
 os.environ.setdefault("OAUTH_GOOGLE_HOME_CLIENT_ID", "google-home-test")
 os.environ.setdefault("OAUTH_GOOGLE_HOME_CLIENT_SECRET", "google-home-test-secret")
 
+# Channel OAuth2 test credentials
+os.environ.setdefault("SLACK_CLIENT_ID", "test-slack-client-id")
+os.environ.setdefault("SLACK_CLIENT_SECRET", "test-slack-client-secret")
+os.environ.setdefault("DISCORD_CLIENT_ID", "test-discord-client-id")
+os.environ.setdefault("META_APP_ID", "test-meta-app-id")
+os.environ.setdefault("META_APP_SECRET", "test-meta-app-secret")
+os.environ.setdefault("LARK_APP_ID", "test-lark-app-id")
+os.environ.setdefault("LARK_APP_SECRET", "test-lark-app-secret")
+os.environ.setdefault("UNICLAW_PUBLIC_URL", "http://localhost:8100")
+
 
 @pytest.fixture
 def mock_kia_client():
@@ -118,10 +128,13 @@ async def app_client(mock_registry):
 
     import uniclaw.main as main_mod
     from uniclaw.oauth import build_client_registry
+    from uniclaw.channel_oauth import build_channel_oauth_registry
 
     main_mod.registry = mock_registry
     # Initialise OAuth2 client registry for tests
     main_mod._oauth_client_registry = build_client_registry(main_mod.settings)
+    # Initialise channel OAuth2 registry for tests
+    main_mod._channel_oauth_registry = build_channel_oauth_registry(main_mod.settings)
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -129,6 +142,8 @@ async def app_client(mock_registry):
 
     # Reset after test
     main_mod._oauth_client_registry = None
+    main_mod._channel_oauth_registry = None
+    main_mod._channel_oauth_states.clear()
 
 
 AUTH_HEADER = {"Authorization": "Bearer test-token"}
