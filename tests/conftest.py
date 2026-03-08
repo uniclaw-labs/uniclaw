@@ -17,6 +17,15 @@ os.environ.setdefault("KIA_OTP_NOTIFY_TYPE", "EMAIL")
 os.environ.setdefault("TOKEN_PERSIST_PATH", "/tmp/test_vehicle_session.json")
 os.environ.setdefault("DEMO_ENABLED", "false")
 
+# OAuth2 test credentials
+os.environ.setdefault("OAUTH_JWT_SECRET", "test-jwt-secret-32-chars-minimum!")
+os.environ.setdefault("OAUTH_ZEROCLAW_CLIENT_ID", "zeroclaw-test")
+os.environ.setdefault("OAUTH_ZEROCLAW_CLIENT_SECRET", "zeroclaw-test-secret")
+os.environ.setdefault("OAUTH_ALEXA_CLIENT_ID", "alexa-test")
+os.environ.setdefault("OAUTH_ALEXA_CLIENT_SECRET", "alexa-test-secret")
+os.environ.setdefault("OAUTH_GOOGLE_HOME_CLIENT_ID", "google-home-test")
+os.environ.setdefault("OAUTH_GOOGLE_HOME_CLIENT_SECRET", "google-home-test-secret")
+
 
 @pytest.fixture
 def mock_kia_client():
@@ -104,16 +113,22 @@ def _disable_rate_limit():
 
 @pytest.fixture
 async def app_client(mock_registry):
-    """An async HTTP test client with a mocked registry."""
+    """An async HTTP test client with a mocked registry and OAuth2 server."""
     from uniclaw.main import app
 
     import uniclaw.main as main_mod
+    from uniclaw.oauth import build_client_registry
 
     main_mod.registry = mock_registry
+    # Initialise OAuth2 client registry for tests
+    main_mod._oauth_client_registry = build_client_registry(main_mod.settings)
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
+
+    # Reset after test
+    main_mod._oauth_client_registry = None
 
 
 AUTH_HEADER = {"Authorization": "Bearer test-token"}

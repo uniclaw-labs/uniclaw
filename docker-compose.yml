@@ -61,6 +61,8 @@ services:
         required: false
     environment:
       - VEHICLE_SERVICE_URL=http://vehicle-service:8100
+      - OAUTH_ZEROCLAW_CLIENT_ID=${OAUTH_ZEROCLAW_CLIENT_ID}
+      - OAUTH_ZEROCLAW_CLIENT_SECRET=${OAUTH_ZEROCLAW_CLIENT_SECRET}
     volumes:
       # Base config
       - ./zeroclaw/config.base.toml.tmpl:/templates/config.base.toml:ro
@@ -115,6 +117,8 @@ services:
     environment:
       - VEHICLE_SERVICE_URL=http://vehicle-service:8100
       - ALEXA_SKILL_ID=${ALEXA_SKILL_ID}
+      - OAUTH_ALEXA_CLIENT_ID=${OAUTH_ALEXA_CLIENT_ID}
+      - OAUTH_ALEXA_CLIENT_SECRET=${OAUTH_ALEXA_CLIENT_SECRET}
     depends_on:
       encrypt-decrypt:
         condition: service_completed_successfully
@@ -152,6 +156,8 @@ services:
       - VEHICLE_SERVICE_URL=http://vehicle-service:8100
       - GOOGLE_PROJECT_ID=${GOOGLE_PROJECT_ID}
       - GOOGLE_HOME_TOKEN=${GOOGLE_HOME_TOKEN}
+      - OAUTH_GOOGLE_HOME_CLIENT_ID=${OAUTH_GOOGLE_HOME_CLIENT_ID}
+      - OAUTH_GOOGLE_HOME_CLIENT_SECRET=${OAUTH_GOOGLE_HOME_CLIENT_SECRET}
     depends_on:
       encrypt-decrypt:
         condition: service_completed_successfully
@@ -186,6 +192,13 @@ services:
       - KIA_VEHICLE_ID=TEST123
       - VEHICLE_API_TOKEN=test-token
       - TOKEN_PERSIST_PATH=/tmp/test_session.json
+      - OAUTH_JWT_SECRET=test-jwt-secret-for-docker-tests
+      - OAUTH_ZEROCLAW_CLIENT_ID=zeroclaw-test
+      - OAUTH_ZEROCLAW_CLIENT_SECRET=zeroclaw-test-secret
+      - OAUTH_ALEXA_CLIENT_ID=alexa-test
+      - OAUTH_ALEXA_CLIENT_SECRET=alexa-test-secret
+      - OAUTH_GOOGLE_HOME_CLIENT_ID=google-home-test
+      - OAUTH_GOOGLE_HOME_CLIENT_SECRET=google-home-test-secret
     profiles:
       - test
     networks:

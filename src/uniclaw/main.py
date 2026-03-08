@@ -3,8 +3,11 @@
 import asyncio
 import hmac
 import re
+import secrets
+import time
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+import jwt
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import JSONResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -20,6 +23,7 @@ from .errors import (
 )
 from .logging import configure_logging, get_logger
 from .models import ChargeLimitsRequest, ClimateStartRequest, OtpSubmit
+from .oauth import TokenPayload, build_client_registry, create_access_token, verify_access_token
 from .provider import VehicleProvider
 from providers import DemoProvider, KiaProvider  # others imported lazily at startup
 from .registry import ProviderNotFoundError, VehicleNotFoundError, VehicleRegistry
@@ -29,6 +33,11 @@ logger = get_logger(__name__)
 
 settings = Settings()
 registry: VehicleRegistry | None = None
+
+# OAuth2 state: built at startup once OAuth2 settings are confirmed available
+_oauth_client_registry = None
+# In-memory store for OAuth2 provider authorization state tokens (10-min TTL)
+_oauth_states: dict[str, tuple[str, float]] = {}  # state → (provider_id, expires_at)
 
 limiter = Limiter(key_func=get_remote_address)
 app = FastAPI(
@@ -47,8 +56,17 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 @app.on_event("startup")
 async def startup():
-    global registry
+    global registry, _oauth_client_registry
     registry = VehicleRegistry()
+
+    # Initialize OAuth2 client registry (only if JWT secret is configured)
+    try:
+        jwt_secret = settings.get_oauth_jwt_secret()
+        if jwt_secret:
+            _oauth_client_registry = build_client_registry(settings)
+            logger.info("OAuth2 authorization server initialized")
+    except Exception as e:
+        logger.warning("OAuth2 not configured (no OAUTH_JWT_SECRET): %s", e)
 
     # ── Kia Connect USA ─────────────────────────────────────────
     kia_username = settings.get_kia_username()
@@ -321,14 +339,90 @@ async def shutdown():
 # ── Auth Dependency ─────────────────────────────────────────────────
 
 
-async def verify_token(request: Request) -> VehicleRegistry:
+def _extract_bearer(request: Request) -> str:
     auth_header = request.headers.get("authorization", "")
     if not auth_header.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing bearer token")
-    token = auth_header[7:]
-    if not hmac.compare_digest(token, settings.get_vehicle_api_token()):
-        raise HTTPException(status_code=401, detail="Invalid bearer token")
-    return registry
+    return auth_header[7:]
+
+
+async def verify_token(request: Request) -> VehicleRegistry:
+    """Verify bearer token — supports both OAuth2 JWT tokens and legacy static token."""
+    token = _extract_bearer(request)
+
+    # 1. Try legacy static token first (backward compat, constant-time compare)
+    legacy_token = settings.get_vehicle_api_token()
+    if legacy_token and hmac.compare_digest(token, legacy_token):
+        return registry
+
+    # 2. Try OAuth2 JWT token
+    if _oauth_client_registry is not None:
+        try:
+            jwt_secret = settings.get_oauth_jwt_secret()
+            verify_access_token(token, jwt_secret)
+            return registry
+        except jwt.ExpiredSignatureError:
+            raise HTTPException(status_code=401, detail="Access token expired")
+        except jwt.InvalidTokenError:
+            pass  # Fall through to 401
+
+    raise HTTPException(status_code=401, detail="Invalid bearer token")
+
+
+async def _require_scope(request: Request, scope: str) -> VehicleRegistry:
+    """Verify bearer token and enforce a specific OAuth2 scope.
+
+    Legacy static token holders have all scopes. JWT holders must have
+    the requested scope explicitly.
+    """
+    token = _extract_bearer(request)
+
+    # 1. Legacy static token → all scopes
+    legacy_token = settings.get_vehicle_api_token()
+    if legacy_token and hmac.compare_digest(token, legacy_token):
+        return registry
+
+    # 2. OAuth2 JWT → check scope
+    if _oauth_client_registry is not None:
+        try:
+            jwt_secret = settings.get_oauth_jwt_secret()
+            payload = verify_access_token(token, jwt_secret)
+            if scope not in payload.scopes:
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Insufficient scope — '{scope}' required",
+                )
+            return registry
+        except jwt.ExpiredSignatureError:
+            raise HTTPException(status_code=401, detail="Access token expired")
+        except jwt.InvalidTokenError:
+            pass
+
+    raise HTTPException(status_code=401, detail="Invalid bearer token")
+
+
+def _read_dep(scope: str = "vehicles:read"):
+    async def dep(request: Request) -> VehicleRegistry:
+        return await _require_scope(request, scope)
+    return dep
+
+
+def _write_dep(scope: str = "vehicles:write"):
+    async def dep(request: Request) -> VehicleRegistry:
+        return await _require_scope(request, scope)
+    return dep
+
+
+def _providers_read_dep():
+    async def dep(request: Request) -> VehicleRegistry:
+        return await _require_scope(request, "providers:read")
+    return dep
+
+
+def _providers_write_dep():
+    async def dep(request: Request) -> VehicleRegistry:
+        return await _require_scope(request, "providers:write")
+    return dep
 
 
 # ── Error Handlers ──────────────────────────────────────────────────
@@ -398,6 +492,76 @@ async def handle_vehicle_error(request: Request, exc: VehicleApiError):
     )
 
 
+# ── OAuth2 Token Endpoint ────────────────────────────────────────────
+
+
+@app.post("/oauth/token")
+@limiter.limit("10/minute")
+async def oauth_token(
+    request: Request,
+    grant_type: str = Form(...),
+    client_id: str = Form(...),
+    client_secret: str = Form(...),
+    scope: str = Form(default=""),
+):
+    """Issue an OAuth2 access token (Client Credentials Grant).
+
+    Accepts: application/x-www-form-urlencoded
+    Returns: standard OAuth2 token response
+    """
+    if grant_type != "client_credentials":
+        return JSONResponse(
+            status_code=400,
+            content={"error": "unsupported_grant_type", "error_description": "Only client_credentials is supported"},
+        )
+
+    if _oauth_client_registry is None:
+        return JSONResponse(
+            status_code=503,
+            content={"error": "server_error", "error_description": "OAuth2 not configured on this server"},
+        )
+
+    client = _oauth_client_registry.get(client_id)
+    if client is None or not _oauth_client_registry.verify_secret(client, client_secret):
+        return JSONResponse(
+            status_code=401,
+            content={"error": "invalid_client", "error_description": "Invalid client credentials"},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    # Resolve requested scopes (default to all client scopes)
+    if scope:
+        requested = scope.split()
+        invalid = [s for s in requested if s not in client.scopes]
+        if invalid:
+            return JSONResponse(
+                status_code=400,
+                content={"error": "invalid_scope", "error_description": f"Scope(s) not allowed: {' '.join(invalid)}"},
+            )
+        granted_scopes = requested
+    else:
+        granted_scopes = client.scopes
+
+    try:
+        jwt_secret = settings.get_oauth_jwt_secret()
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={"error": "server_error", "error_description": "OAuth2 JWT secret not configured"},
+        )
+
+    from .oauth import TOKEN_EXPIRY_SECONDS
+    token = create_access_token(client_id, granted_scopes, jwt_secret)
+    logger.info("OAuth2 token issued to client '%s' with scopes: %s", client_id, granted_scopes)
+
+    return JSONResponse(content={
+        "access_token": token,
+        "token_type": "Bearer",
+        "expires_in": TOKEN_EXPIRY_SECONDS,
+        "scope": " ".join(granted_scopes),
+    })
+
+
 # ── Helpers ─────────────────────────────────────────────────────────
 
 
@@ -440,7 +604,7 @@ async def health():
 @app.get("/vehicles")
 @limiter.limit("30/minute")
 async def vehicles_list(
-    request: Request, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, reg: VehicleRegistry = Depends(_read_dep("vehicles:read"))
 ):
     return {
         "vehicles": [
@@ -459,7 +623,7 @@ async def vehicles_list(
 @app.get("/vehicles/{vehicle_id}/status")
 @limiter.limit("30/minute")
 async def vehicle_status(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_read_dep("vehicles:read"))
 ):
     provider = await _get_provider(vehicle_id, reg)
     return await provider.get_vehicle_status(vehicle_id)
@@ -468,7 +632,7 @@ async def vehicle_status(
 @app.post("/vehicles/{vehicle_id}/refresh")
 @limiter.limit("10/minute")
 async def vehicle_refresh(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
 ):
     provider = await _get_provider(vehicle_id, reg)
     await provider.refresh_vehicle_data(vehicle_id)
@@ -481,7 +645,7 @@ async def vehicle_refresh(
 @app.post("/vehicles/{vehicle_id}/lock")
 @limiter.limit("10/minute")
 async def vehicle_lock(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
 ):
     provider = await _get_provider(vehicle_id, reg)
     await provider.lock(vehicle_id)
@@ -491,7 +655,7 @@ async def vehicle_lock(
 @app.post("/vehicles/{vehicle_id}/unlock")
 @limiter.limit("10/minute")
 async def vehicle_unlock(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
 ):
     provider = await _get_provider(vehicle_id, reg)
     await provider.unlock(vehicle_id)
@@ -504,7 +668,7 @@ async def vehicle_climate_start(
     request: Request,
     vehicle_id: str,
     body: ClimateStartRequest,
-    reg: VehicleRegistry = Depends(verify_token),
+    reg: VehicleRegistry = Depends(_write_dep("vehicles:write")),
 ):
     provider = await _get_provider(vehicle_id, reg)
     await provider.start_climate(
@@ -525,7 +689,7 @@ async def vehicle_climate_start(
 @app.post("/vehicles/{vehicle_id}/climate/stop")
 @limiter.limit("10/minute")
 async def vehicle_climate_stop(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
 ):
     provider = await _get_provider(vehicle_id, reg)
     await provider.stop_climate(vehicle_id)
@@ -535,7 +699,7 @@ async def vehicle_climate_stop(
 @app.post("/vehicles/{vehicle_id}/charge/start")
 @limiter.limit("10/minute")
 async def vehicle_charge_start(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
 ):
     provider = await _get_provider(vehicle_id, reg)
     await provider.start_charge(vehicle_id)
@@ -545,7 +709,7 @@ async def vehicle_charge_start(
 @app.post("/vehicles/{vehicle_id}/charge/stop")
 @limiter.limit("10/minute")
 async def vehicle_charge_stop(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
 ):
     provider = await _get_provider(vehicle_id, reg)
     await provider.stop_charge(vehicle_id)
@@ -558,7 +722,7 @@ async def vehicle_charge_limits(
     request: Request,
     vehicle_id: str,
     body: ChargeLimitsRequest,
-    reg: VehicleRegistry = Depends(verify_token),
+    reg: VehicleRegistry = Depends(_write_dep("vehicles:write")),
 ):
     provider = await _get_provider(vehicle_id, reg)
     await provider.set_charge_limits(
@@ -573,7 +737,7 @@ async def vehicle_charge_limits(
 @app.get("/vehicles/{vehicle_id}/action/status")
 @limiter.limit("30/minute")
 async def vehicle_action_status(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_read_dep("vehicles:read"))
 ):
     provider = await _get_provider(vehicle_id, reg)
     finished = await provider.check_action_status(vehicle_id)
@@ -586,7 +750,7 @@ async def vehicle_action_status(
 @app.get("/providers")
 @limiter.limit("30/minute")
 async def providers_list(
-    request: Request, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, reg: VehicleRegistry = Depends(_providers_read_dep())
 ):
     return {"providers": reg.list_providers()}
 
@@ -594,7 +758,7 @@ async def providers_list(
 @app.get("/providers/{provider_id}/auth/status")
 @limiter.limit("30/minute")
 async def provider_auth_status(
-    request: Request, provider_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, provider_id: str, reg: VehicleRegistry = Depends(_providers_read_dep())
 ):
     provider = reg.get_provider(provider_id)
     return provider.get_auth_status()
@@ -603,7 +767,7 @@ async def provider_auth_status(
 @app.post("/providers/{provider_id}/auth/login")
 @limiter.limit("5/minute")
 async def provider_auth_login(
-    request: Request, provider_id: str, reg: VehicleRegistry = Depends(verify_token)
+    request: Request, provider_id: str, reg: VehicleRegistry = Depends(_providers_write_dep())
 ):
     provider = reg.get_provider(provider_id)
     success = await provider.authenticate()
@@ -631,7 +795,7 @@ async def provider_auth_otp(
     request: Request,
     provider_id: str,
     body: OtpSubmit,
-    reg: VehicleRegistry = Depends(verify_token),
+    reg: VehicleRegistry = Depends(_providers_write_dep()),
 ):
     provider = reg.get_provider(provider_id)
     if not provider.otp_pending:
@@ -647,6 +811,90 @@ async def provider_auth_otp(
             "message": "OTP verified, login complete",
         }
     return {"status": "processing", "message": "OTP submitted, login in progress"}
+
+
+# ── Provider OAuth2 Consent Flow Endpoints ───────────────────────────
+
+
+@app.get("/providers/{provider_id}/auth/oauth/authorize")
+@limiter.limit("5/minute")
+async def provider_oauth_authorize(
+    request: Request,
+    provider_id: str,
+    reg: VehicleRegistry = Depends(_providers_read_dep()),
+):
+    """Return OAuth2 authorization URL for providers that support the consent flow (e.g. Mercedes)."""
+    provider = reg.get_provider(provider_id)
+    if not provider.supports_oauth2:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Provider '{provider_id}' does not support OAuth2 authorization code flow",
+        )
+    # Generate a CSRF state token, store with 10-min expiry
+    state = secrets.token_urlsafe(32)
+    _oauth_states[state] = (provider_id, time.time() + 600)
+    # Purge expired states
+    expired = [s for s, (_, exp) in _oauth_states.items() if time.time() > exp]
+    for s in expired:
+        del _oauth_states[s]
+
+    auth_url = provider.get_authorization_url(state=state)
+    return {
+        "provider_id": provider_id,
+        "authorization_url": auth_url,
+        "state": state,
+        "instructions": (
+            "Visit the authorization_url in your browser, authenticate, then "
+            f"POST the returned 'code' to /providers/{provider_id}/auth/oauth/callback"
+        ),
+    }
+
+
+@app.post("/providers/{provider_id}/auth/oauth/callback")
+@limiter.limit("5/minute")
+async def provider_oauth_callback(
+    request: Request,
+    provider_id: str,
+    reg: VehicleRegistry = Depends(_providers_write_dep()),
+):
+    """Exchange an OAuth2 authorization code for provider tokens.
+
+    Body: {"code": "<auth_code>", "state": "<state>"}
+    """
+    body = await request.json()
+    code = body.get("code", "").strip()
+    state = body.get("state", "").strip()
+
+    if not code:
+        raise HTTPException(status_code=400, detail="Missing 'code' in request body")
+
+    # Validate state token (CSRF protection)
+    if state:
+        stored = _oauth_states.pop(state, None)
+        if stored is None or time.time() > stored[1]:
+            raise HTTPException(status_code=400, detail="Invalid or expired state token")
+        if stored[0] != provider_id:
+            raise HTTPException(status_code=400, detail="State token does not match provider")
+
+    provider = reg.get_provider(provider_id)
+    if not provider.supports_oauth2:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Provider '{provider_id}' does not support OAuth2 code exchange",
+        )
+
+    try:
+        success = await provider.exchange_auth_code(code)
+    except NotImplementedError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"OAuth2 code exchange failed: {e}")
+
+    if not success:
+        raise HTTPException(status_code=401, detail="OAuth2 code exchange failed — check the code and try again")
+
+    await reg.discover_vehicles(provider_id)
+    return {"status": "authenticated", "provider_id": provider_id}
 
 
 # ── Entry Point ─────────────────────────────────────────────────────

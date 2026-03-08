@@ -960,11 +960,19 @@ main() {
       "configure_${slug}"
     done
 
-    # Generate random API token
+    # Generate random API token and OAuth2 credentials
     if has openssl; then
       API_TOKEN=$(openssl rand -hex 32)
+      OAUTH_JWT_SECRET=$(openssl rand -hex 32)
+      OAUTH_ZEROCLAW_SECRET=$(openssl rand -hex 32)
+      OAUTH_ALEXA_SECRET=$(openssl rand -hex 32)
+      OAUTH_GOOGLE_HOME_SECRET=$(openssl rand -hex 32)
     else
-      API_TOKEN=$(python3 -c "import secrets; print(secrets.token_urlsafe(32))" 2>/dev/null || head -c 32 /dev/urandom | xxd -p)
+      API_TOKEN=$(python3 -c "import secrets; print(secrets.token_hex(32))")
+      OAUTH_JWT_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
+      OAUTH_ZEROCLAW_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
+      OAUTH_ALEXA_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
+      OAUTH_GOOGLE_HOME_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
     fi
 
     # ── Write .env ─────────────────────────────────────────────
@@ -981,6 +989,15 @@ main() {
       printf 'VEHICLE_SERVICE_URL=http://vehicle-service:8100\n'
       printf 'VEHICLE_SERVICE_HOST=127.0.0.1\n'
       printf 'VEHICLE_SERVICE_PORT=8100\n'
+      printf '\n'
+      printf '# ── OAuth2 Authorization Server ─────────────────────────────────────\n'
+      printf 'OAUTH_JWT_SECRET=%s\n' "$OAUTH_JWT_SECRET"
+      printf 'OAUTH_ZEROCLAW_CLIENT_ID=zeroclaw\n'
+      printf 'OAUTH_ZEROCLAW_CLIENT_SECRET=%s\n' "$OAUTH_ZEROCLAW_SECRET"
+      printf 'OAUTH_ALEXA_CLIENT_ID=alexa\n'
+      printf 'OAUTH_ALEXA_CLIENT_SECRET=%s\n' "$OAUTH_ALEXA_SECRET"
+      printf 'OAUTH_GOOGLE_HOME_CLIENT_ID=google-home\n'
+      printf 'OAUTH_GOOGLE_HOME_CLIENT_SECRET=%s\n' "$OAUTH_GOOGLE_HOME_SECRET"
       printf '\n'
       printf '# ── AI Agent ───────────────────────────────────────────────────────\n'
       printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_KEY"

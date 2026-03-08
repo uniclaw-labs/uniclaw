@@ -6,6 +6,9 @@ pydantic-settings>=2.0
 pytz>=2021.3
 cryptography>=44.0.0
 slowapi>=0.1.9
+PyJWT>=2.9.0
+bcrypt>=4.0.0
+python-multipart>=0.0.9
 
 # Vehicle provider libraries
 bimmer-connected>=0.17.0

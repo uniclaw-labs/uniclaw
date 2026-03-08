@@ -1,6 +1,22 @@
 #!/bin/sh
 set -e
 
+# ── Fetch OAuth2 access token (if client credentials are configured) ─
+# Prefer OAuth2 client credentials over the legacy static VEHICLE_API_TOKEN
+if [ -n "${OAUTH_ZEROCLAW_CLIENT_ID:-}" ] && [ -n "${OAUTH_ZEROCLAW_CLIENT_SECRET:-}" ]; then
+  _token_resp=$(wget -qO- \
+    --post-data "grant_type=client_credentials&client_id=${OAUTH_ZEROCLAW_CLIENT_ID}&client_secret=${OAUTH_ZEROCLAW_CLIENT_SECRET}&scope=vehicles%3Aread%20vehicles%3Awrite%20providers%3Aread%20providers%3Awrite" \
+    --header "Content-Type: application/x-www-form-urlencoded" \
+    "${VEHICLE_SERVICE_URL:-http://vehicle-service:8100}/oauth/token" 2>/dev/null) || true
+  _oauth_token=$(printf '%s' "$_token_resp" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+  if [ -n "$_oauth_token" ]; then
+    export VEHICLE_API_TOKEN="$_oauth_token"
+    echo "ZeroClaw: OAuth2 token obtained"
+  else
+    echo "ZeroClaw: OAuth2 token fetch failed, falling back to static VEHICLE_API_TOKEN"
+  fi
+fi
+
 # ── Build config.toml from base + enabled channel fragments ─────────
 # Base config (substitute VEHICLE_API_TOKEN for http_request default_headers)
 envsubst '$VEHICLE_API_TOKEN' < /templates/config.base.toml > /home/zeroclaw/.zeroclaw/config.toml

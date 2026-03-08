@@ -201,6 +201,23 @@ class Settings(BaseSettings):
     # Demo provider
     demo_enabled: bool = False
 
+    # ── OAuth2 Authorization Server ───────────────────────────────
+    oauth_jwt_secret: str = ""
+    oauth_jwt_secret_encrypted: str = ""
+
+    # Built-in OAuth2 clients (zeroclaw, alexa, google-home)
+    oauth_zeroclaw_client_id: str = ""
+    oauth_zeroclaw_client_secret: str = ""
+    oauth_zeroclaw_client_secret_encrypted: str = ""
+
+    oauth_alexa_client_id: str = ""
+    oauth_alexa_client_secret: str = ""
+    oauth_alexa_client_secret_encrypted: str = ""
+
+    oauth_google_home_client_id: str = ""
+    oauth_google_home_client_secret: str = ""
+    oauth_google_home_client_secret_encrypted: str = ""
+
     model_config = {"env_file": ".env", "extra": "ignore"}
 
     def _decrypt(self, encrypted_value: str) -> str:
@@ -358,3 +375,40 @@ class Settings(BaseSettings):
 
     def get_xpeng_password(self) -> str:
         return self._get_or_decrypt(self.xpeng_password, self.xpeng_password_encrypted, "XPENG_PASSWORD")
+
+    # ── OAuth2 getters ────────────────────────────────────────────
+
+    def get_oauth_jwt_secret(self) -> str:
+        return self._get_or_decrypt(
+            self.oauth_jwt_secret, self.oauth_jwt_secret_encrypted, "OAUTH_JWT_SECRET"
+        )
+
+    def get_oauth_zeroclaw_client_id(self) -> str:
+        return self.oauth_zeroclaw_client_id
+
+    def get_oauth_zeroclaw_client_secret(self) -> str:
+        return self._get_or_decrypt(
+            self.oauth_zeroclaw_client_secret,
+            self.oauth_zeroclaw_client_secret_encrypted,
+            "OAUTH_ZEROCLAW_CLIENT_SECRET",
+        )
+
+    def get_oauth_alexa_client_id(self) -> str:
+        return self.oauth_alexa_client_id
+
+    def get_oauth_alexa_client_secret(self) -> str:
+        return self._get_or_decrypt(
+            self.oauth_alexa_client_secret,
+            self.oauth_alexa_client_secret_encrypted,
+            "OAUTH_ALEXA_CLIENT_SECRET",
+        )
+
+    def get_oauth_google_home_client_id(self) -> str:
+        return self.oauth_google_home_client_id
+
+    def get_oauth_google_home_client_secret(self) -> str:
+        return self._get_or_decrypt(
+            self.oauth_google_home_client_secret,
+            self.oauth_google_home_client_secret_encrypted,
+            "OAUTH_GOOGLE_HOME_CLIENT_SECRET",
+        )

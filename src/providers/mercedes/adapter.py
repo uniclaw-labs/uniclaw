@@ -123,7 +123,33 @@ class MercedesProvider(VehicleProvider):
             "otp_destination": None,
             "login_error": self._login_error,
             "authorization_url": self._client.get_authorization_url(),
+            "oauth2_supported": True,
         }
+
+    # ── OAuth2 Consent Flow ─────────────────────────────────────────
+
+    @property
+    def supports_oauth2(self) -> bool:
+        return True
+
+    def get_authorization_url(self, state: str = "") -> str | None:
+        return self._client.get_authorization_url(state=state)
+
+    async def exchange_auth_code(self, code: str) -> bool:
+        """Exchange an OAuth2 authorization code for tokens and mark as authenticated."""
+        try:
+            success = await self._client.exchange_auth_code(code)
+            if success:
+                self._authenticated = True
+                self._login_error = None
+                await self.start_keepalive()
+                logger.info("Mercedes authenticated via OAuth2 code exchange")
+            return success
+        except Exception as e:
+            self._authenticated = False
+            self._login_error = str(e)
+            logger.error("Mercedes OAuth2 code exchange failed: %s", e)
+            return False
 
     # ── Vehicle Discovery ──────────────────────────────────────────
 

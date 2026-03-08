@@ -70,6 +70,26 @@ class VehicleProvider(ABC):
     @abstractmethod
     def get_auth_status(self) -> dict: ...
 
+    # ── OAuth2 Consent Flow (optional, override in providers that support it) ──
+
+    @property
+    def supports_oauth2(self) -> bool:
+        """True if this provider supports OAuth2 authorization code flow."""
+        return False
+
+    def get_authorization_url(self, state: str = "") -> str | None:
+        """Return the OAuth2 authorization URL for user consent (if supported)."""
+        return None
+
+    async def exchange_auth_code(self, code: str) -> bool:
+        """Exchange an OAuth2 authorization code for access/refresh tokens.
+
+        Returns True on success. Raises NotImplementedError if not supported.
+        """
+        raise NotImplementedError(
+            f"Provider '{self.provider_type}' does not support OAuth2 code exchange"
+        )
+
     # ── Vehicle Discovery ──────────────────────────────────────────
 
     @abstractmethod

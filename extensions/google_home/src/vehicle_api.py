@@ -3,6 +3,7 @@
 import logging
 import os
 import re
+import time
 
 import aiohttp
 
@@ -10,17 +11,73 @@ import aiohttp
 logger = logging.getLogger(__name__)
 
 VEHICLE_SERVICE_URL = os.environ.get("VEHICLE_SERVICE_URL", "http://vehicle-service:8100")
-VEHICLE_API_TOKEN = os.environ.get("VEHICLE_API_TOKEN", "")
 
-if not VEHICLE_API_TOKEN:
-    logger.warning("VEHICLE_API_TOKEN is not set — Vehicle API requests will be unauthenticated")
+# OAuth2 client credentials (preferred over static token)
+OAUTH_CLIENT_ID = os.environ.get("OAUTH_GOOGLE_HOME_CLIENT_ID", "")
+OAUTH_CLIENT_SECRET = os.environ.get("OAUTH_GOOGLE_HOME_CLIENT_SECRET", "")
+
+# Legacy static token (used if OAuth2 credentials are not configured)
+VEHICLE_API_TOKEN = os.environ.get("VEHICLE_API_TOKEN", "")
 
 # Validate VEHICLE_SERVICE_URL at startup
 if not VEHICLE_SERVICE_URL.startswith(("http://", "https://")):
-    raise RuntimeError(f"VEHICLE_SERVICE_URL must start with http:// or https://")
+    raise RuntimeError("VEHICLE_SERVICE_URL must start with http:// or https://")
 
 _TIMEOUT = aiohttp.ClientTimeout(total=30)
 _VALID_ID = re.compile(r"^[a-zA-Z0-9_\-]+$")
+
+
+class _OAuthTokenManager:
+    """Fetches and refreshes OAuth2 client credentials tokens asynchronously.
+
+    Falls back to the legacy VEHICLE_API_TOKEN if OAuth2 is not configured.
+    """
+
+    def __init__(self) -> None:
+        self._token: str = ""
+        self._expires_at: float = 0.0
+        self._use_oauth = bool(OAUTH_CLIENT_ID and OAUTH_CLIENT_SECRET)
+        if not self._use_oauth:
+            if VEHICLE_API_TOKEN:
+                self._token = VEHICLE_API_TOKEN
+                self._expires_at = float("inf")
+            else:
+                logger.warning(
+                    "Neither OAUTH_GOOGLE_HOME_CLIENT_ID/SECRET nor VEHICLE_API_TOKEN is set "
+                    "— Vehicle API requests will be unauthenticated"
+                )
+
+    async def get_token(self) -> str:
+        if not self._use_oauth:
+            return self._token
+        if time.time() < self._expires_at - 60:
+            return self._token
+        return await self._refresh()
+
+    async def _refresh(self) -> str:
+        try:
+            async with aiohttp.ClientSession(timeout=_TIMEOUT) as session:
+                async with session.post(
+                    f"{VEHICLE_SERVICE_URL}/oauth/token",
+                    data={
+                        "grant_type": "client_credentials",
+                        "client_id": OAUTH_CLIENT_ID,
+                        "client_secret": OAUTH_CLIENT_SECRET,
+                        "scope": "vehicles:read vehicles:write",
+                    },
+                ) as resp:
+                    resp.raise_for_status()
+                    data = await resp.json()
+            self._token = data["access_token"]
+            self._expires_at = time.time() + data.get("expires_in", 3600)
+            logger.info("OAuth2 token refreshed for Google Home extension")
+            return self._token
+        except Exception as e:
+            logger.error("OAuth2 token refresh failed: %s", e)
+            return self._token
+
+
+_token_manager = _OAuthTokenManager()
 
 
 class VehicleApiClient:
@@ -31,11 +88,13 @@ class VehicleApiClient:
 
     async def _ensure_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
-            self._session = aiohttp.ClientSession(
-                headers={"Authorization": f"Bearer {VEHICLE_API_TOKEN}"},
-                timeout=_TIMEOUT,
-            )
+            self._session = aiohttp.ClientSession(timeout=_TIMEOUT)
         return self._session
+
+    async def _get_headers(self) -> dict:
+        """Return fresh auth headers, refreshing the token if needed."""
+        token = await _token_manager.get_token()
+        return {"Authorization": f"Bearer {token}"} if token else {}
 
     async def close(self):
         if self._session and not self._session.closed:
@@ -43,13 +102,15 @@ class VehicleApiClient:
 
     async def _get(self, path: str) -> dict:
         session = await self._ensure_session()
-        async with session.get(f"{VEHICLE_SERVICE_URL}{path}") as resp:
+        headers = await self._get_headers()
+        async with session.get(f"{VEHICLE_SERVICE_URL}{path}", headers=headers) as resp:
             resp.raise_for_status()
             return await resp.json()
 
     async def _post(self, path: str, body: dict | None = None) -> dict:
         session = await self._ensure_session()
-        async with session.post(f"{VEHICLE_SERVICE_URL}{path}", json=body or {}) as resp:
+        headers = await self._get_headers()
+        async with session.post(f"{VEHICLE_SERVICE_URL}{path}", json=body or {}, headers=headers) as resp:
             resp.raise_for_status()
             return await resp.json()
 
@@ -61,7 +122,7 @@ class VehicleApiClient:
     def _validate_id(vehicle_id: str) -> str:
         """Validate vehicle_id contains only safe characters (alphanumeric, dash, underscore)."""
         if not vehicle_id or not _VALID_ID.match(vehicle_id):
-            raise ValueError(f"Invalid vehicle ID format")
+            raise ValueError("Invalid vehicle ID format")
         return vehicle_id
 
     async def get_status(self, vehicle_id: str) -> dict:
