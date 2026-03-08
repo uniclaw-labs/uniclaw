@@ -14,6 +14,8 @@ services:
       context: .
       target: vehicle-service
     container_name: vehicle-api
+    ports:
+      - "127.0.0.1:8100:8100"
     env_file:
       - .env
     volumes:
