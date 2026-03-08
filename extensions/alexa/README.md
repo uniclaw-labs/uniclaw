@@ -5,15 +5,18 @@ Amazon Alexa Skill for controlling your vehicle via voice commands like "Alexa, 
 ## Architecture
 
 ```
-Alexa Cloud --HTTPS--> Cloudflare Tunnel --HTTP--> Alexa Webhook (:8443) --HTTP--> Vehicle API (:8100) ---> Vehicle Provider
+Alexa Cloud ── HTTPS ──► Cloudflare Tunnel ── HTTP ──► Alexa Webhook (:8443) ── HTTP ──► Vehicle API (:8100) ──► Provider
 ```
 
 - FastAPI service implementing the Alexa Skills Kit webhook
 - Receives Alexa intents, maps them to Vehicle API calls
 - Returns speech responses via `ask-sdk-core`
+- Alexa SDK is synchronous — runs in a thread pool via `run_in_executor()`
 - Auto-discovers all vehicles regardless of provider
 - Alexa request signatures verified using your Skill ID (HMAC-SHA256)
 - Rate limited to 30 requests/minute
+
+For detailed architecture diagrams (request flow, component detail, security layers, multi-vehicle session handling), see [docs/architecture.md](docs/architecture.md).
 
 ## Supported Intents
 
@@ -176,6 +179,8 @@ extensions/alexa/
 ├── setup.sh               # Interactive setup script
 ├── skill.json             # Alexa interaction model (intents + sample utterances)
 ├── README.md
+├── docs/
+│   └── architecture.md    # Detailed architecture diagrams
 └── src/
     ├── main.py            # FastAPI app (webhook + thread-pool SDK dispatch)
     ├── intents.py         # Intent handlers (GetStatus, Lock, Unlock, etc.)
