@@ -1,0 +1,211 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 780" fill="none">
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    .title { font-size: 14px; font-weight: 600; }
+    .subtitle { font-size: 11px; }
+    .label { font-size: 10px; font-weight: 500; }
+    .label-sm { font-size: 9px; }
+    .security { font-size: 9px; font-weight: 500; }
+  </style>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#059669"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="720" height="780" fill="white"/>
+
+  <!-- ── Title ──────────────────────────────────────────────────── -->
+
+  <text x="360" y="28" text-anchor="middle" class="title" fill="#334155">Google Home Extension — Architecture</text>
+
+  <!-- ── User & Google Cloud ────────────────────────────────────── -->
+
+  <text x="50" y="60" class="label" fill="#94a3b8">Voice Input</text>
+
+  <rect x="50" y="70" width="130" height="50" rx="8"
+        fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.5"/>
+  <text x="115" y="92" text-anchor="middle" class="label" fill="#065f46">User Voice</text>
+  <text x="115" y="106" text-anchor="middle" class="label-sm" fill="#059669">Nest · Home · Hub · App</text>
+
+  <line x1="180" y1="95" x2="228" y2="95" stroke="#6ee7b7" stroke-width="1.3"
+        marker-end="url(#arrow)"/>
+  <text x="204" y="88" text-anchor="middle" class="label-sm" fill="#059669">voice</text>
+
+  <rect x="230" y="70" width="200" height="50" rx="8"
+        fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.5"/>
+  <text x="330" y="90" text-anchor="middle" class="title" fill="#065f46">Google Home Cloud</text>
+  <text x="330" y="106" text-anchor="middle" class="label-sm" fill="#059669">NLU · Smart Home API · OAuth2</text>
+
+  <!-- Arrow: Google Cloud -> Cloudflare Tunnel -->
+  <line x1="330" y1="120" x2="330" y2="150" stroke="#6ee7b7" stroke-width="1.3"
+        marker-end="url(#arrow)"/>
+  <text x="345" y="140" class="label-sm" fill="#059669">HTTPS</text>
+
+  <!-- ── Cloudflare Tunnel ──────────────────────────────────────── -->
+
+  <rect x="230" y="152" width="200" height="44" rx="8"
+        fill="#f0f9ff" stroke="#7dd3fc" stroke-width="1.5"/>
+  <text x="330" y="172" text-anchor="middle" class="label" fill="#0369a1">Cloudflare Tunnel</text>
+  <text x="330" y="186" text-anchor="middle" class="label-sm" fill="#0ea5e9">Outbound-only · No open ports</text>
+
+  <!-- Arrow: Tunnel -> Docker -->
+  <line x1="330" y1="196" x2="330" y2="226" stroke="#7dd3fc" stroke-width="1.3"
+        marker-end="url(#arrow)"/>
+  <text x="345" y="216" class="label-sm" fill="#0ea5e9">HTTP</text>
+
+  <!-- ── Docker Container Group ─────────────────────────────────── -->
+
+  <rect x="40" y="228" width="640" height="340" rx="10"
+        fill="#f0f9ff" fill-opacity="0.4"
+        stroke="#7dd3fc" stroke-width="1.5" stroke-dasharray="8 4"/>
+  <text x="660" y="245" class="label" fill="#0ea5e9">Docker</text>
+
+  <!-- ── Google Home Container ──────────────────────────────────── -->
+
+  <rect x="60" y="248" width="400" height="300" rx="8"
+        fill="#ecfdf5" fill-opacity="0.4"
+        stroke="#6ee7b7" stroke-width="1.5"/>
+  <text x="260" y="270" text-anchor="middle" class="title" fill="#065f46">Google Home Action Container</text>
+  <text x="260" y="286" text-anchor="middle" class="label-sm" fill="#059669">uniclaw-google-home · :8444 · non-root</text>
+
+  <!-- main.py -->
+  <rect x="80" y="296" width="360" height="42" rx="6"
+        fill="#d1fae5" stroke="#6ee7b7" stroke-width="1.2"/>
+  <text x="260" y="314" text-anchor="middle" class="label" fill="#065f46">main.py — FastAPI Fulfillment Webhook</text>
+  <text x="260" y="328" text-anchor="middle" class="label-sm" fill="#059669">POST /fulfillment · OAuth2 Bearer Verify · Intent Router</text>
+
+  <!-- Arrow: main.py -> traits.py -->
+  <line x1="260" y1="338" x2="260" y2="354" stroke="#6ee7b7" stroke-width="1.2"
+        marker-end="url(#arrow-green)"/>
+
+  <!-- traits.py -->
+  <rect x="80" y="356" width="360" height="68" rx="6"
+        fill="#d1fae5" stroke="#6ee7b7" stroke-width="1.2"/>
+  <text x="260" y="374" text-anchor="middle" class="label" fill="#065f46">traits.py — Smart Home Trait Handlers</text>
+
+  <text x="100" y="392" class="label-sm" fill="#059669">SYNC → device list</text>
+  <text x="230" y="392" class="label-sm" fill="#059669">QUERY → vehicle status</text>
+  <text x="100" y="408" class="label-sm" fill="#059669">EXECUTE → commands</text>
+  <text x="230" y="408" class="label-sm" fill="#059669">DISCONNECT → ack</text>
+
+  <!-- Arrow: traits.py -> vehicle_api.py -->
+  <line x1="260" y1="424" x2="260" y2="440" stroke="#6ee7b7" stroke-width="1.2"
+        marker-end="url(#arrow-green)"/>
+
+  <!-- vehicle_api.py -->
+  <rect x="80" y="442" width="220" height="42" rx="6"
+        fill="#d1fae5" stroke="#6ee7b7" stroke-width="1.2"/>
+  <text x="190" y="460" text-anchor="middle" class="label" fill="#065f46">vehicle_api.py</text>
+  <text x="190" y="474" text-anchor="middle" class="label-sm" fill="#059669">Async HTTP · aiohttp · 30s timeout</text>
+
+  <!-- responses.py -->
+  <rect x="320" y="442" width="120" height="42" rx="6"
+        fill="#d1fae5" stroke="#6ee7b7" stroke-width="1.2"/>
+  <text x="380" y="460" text-anchor="middle" class="label" fill="#065f46">responses.py</text>
+  <text x="380" y="474" text-anchor="middle" class="label-sm" fill="#059669">Response Builders</text>
+
+  <!-- Google Home security badges -->
+  <rect x="80" y="498" width="130" height="18" rx="4"
+        fill="#fef2f2" stroke="#fecaca" stroke-width="1"/>
+  <text x="145" y="510" text-anchor="middle" class="security" fill="#991b1b">hmac.compare_digest</text>
+
+  <rect x="218" y="498" width="100" height="18" rx="4"
+        fill="#fef2f2" stroke="#fecaca" stroke-width="1"/>
+  <text x="268" y="510" text-anchor="middle" class="security" fill="#991b1b">30 req/min</text>
+
+  <rect x="326" y="498" width="120" height="18" rx="4"
+        fill="#fef2f2" stroke="#fecaca" stroke-width="1"/>
+  <text x="386" y="510" text-anchor="middle" class="security" fill="#991b1b">ID regex validation</text>
+
+  <!-- ── Vehicle API Service (inside Docker) ────────────────────── -->
+
+  <rect x="490" y="350" width="170" height="60" rx="8"
+        fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.5"/>
+  <text x="575" y="374" text-anchor="middle" class="title" fill="#065f46">Vehicle API</text>
+  <text x="575" y="392" text-anchor="middle" class="subtitle" fill="#059669">:8100 · Bearer Auth</text>
+
+  <!-- Vehicle API security badges -->
+  <rect x="490" y="414" width="78" height="18" rx="4"
+        fill="#fef2f2" stroke="#fecaca" stroke-width="1"/>
+  <text x="529" y="426" text-anchor="middle" class="security" fill="#991b1b">rate limited</text>
+
+  <rect x="575" y="414" width="85" height="18" rx="4"
+        fill="#fef2f2" stroke="#fecaca" stroke-width="1"/>
+  <text x="617" y="426" text-anchor="middle" class="security" fill="#991b1b">log redaction</text>
+
+  <!-- Arrow: vehicle_api.py -> Vehicle API -->
+  <line x1="300" y1="463" x2="488" y2="380" stroke="#cbd5e1" stroke-width="1.3"
+        marker-end="url(#arrow)"/>
+  <text x="405" y="410" class="label-sm" fill="#94a3b8">HTTP Bearer</text>
+
+  <!-- Arrow: Vehicle API -> Providers -->
+  <line x1="575" y1="432" x2="575" y2="460" stroke="#cbd5e1" stroke-width="1.3"
+        marker-end="url(#arrow)"/>
+
+  <!-- Providers -->
+  <rect x="490" y="462" width="170" height="50" rx="8"
+        fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.5"/>
+  <text x="575" y="484" text-anchor="middle" class="label" fill="#5b21b6">Vehicle Providers</text>
+  <text x="575" y="498" text-anchor="middle" class="label-sm" fill="#a78bfa">Kia · Tesla · Ford · 24 more</text>
+
+  <!-- Arrow: Providers -> Car -->
+  <line x1="575" y1="512" x2="575" y2="538" stroke="#cbd5e1" stroke-width="1.3"
+        marker-end="url(#arrow)"/>
+  <text x="590" y="530" class="label-sm" fill="#94a3b8">HTTPS</text>
+
+  <!-- Your Car -->
+  <rect x="510" y="540" width="130" height="40" rx="8"
+        fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="575" y="564" text-anchor="middle" class="label" fill="#334155">Your Car</text>
+
+  <!-- ── Security Legend ────────────────────────────────────────── -->
+
+  <rect x="40" y="590" width="640" height="95" rx="8"
+        fill="#fef2f2" fill-opacity="0.3" stroke="#fecaca" stroke-width="1.2"/>
+  <text x="60" y="610" class="label" fill="#991b1b">Security Layers (6 deep)</text>
+
+  <circle cx="60" cy="628" r="3" fill="#991b1b"/>
+  <text x="72" y="632" class="label-sm" fill="#64748b">Layer 1 — Cloudflare Tunnel: outbound-only encrypted tunnel, no inbound ports on firewall</text>
+
+  <circle cx="60" cy="644" r="3" fill="#991b1b"/>
+  <text x="72" y="648" class="label-sm" fill="#64748b">Layer 2 — OAuth2 bearer token verification: hmac.compare_digest(token, GOOGLE_HOME_TOKEN)</text>
+
+  <circle cx="60" cy="660" r="3" fill="#991b1b"/>
+  <text x="72" y="664" class="label-sm" fill="#64748b">Layer 3 — Rate limiting: 30 req/min per IP via slowapi</text>
+
+  <circle cx="60" cy="676" r="3" fill="#991b1b"/>
+  <text x="72" y="680" class="label-sm" fill="#64748b">Layer 4 — Vehicle ID validation: ^[a-zA-Z0-9_-]+$ prevents path traversal</text>
+
+  <!-- ── Trait Map ──────────────────────────────────────────────── -->
+
+  <text x="50" y="714" class="label" fill="#94a3b8">Smart Home Traits</text>
+
+  <rect x="50" y="724" width="150" height="36" rx="6"
+        fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1"/>
+  <text x="125" y="740" text-anchor="middle" class="label-sm" fill="#065f46">LockUnlock</text>
+  <text x="125" y="752" text-anchor="middle" class="label-sm" fill="#059669">"Lock my car"</text>
+
+  <rect x="208" y="724" width="120" height="36" rx="6"
+        fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1"/>
+  <text x="268" y="740" text-anchor="middle" class="label-sm" fill="#065f46">OnOff</text>
+  <text x="268" y="752" text-anchor="middle" class="label-sm" fill="#059669">"Turn on the car"</text>
+
+  <rect x="336" y="724" width="145" height="36" rx="6"
+        fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1"/>
+  <text x="408" y="740" text-anchor="middle" class="label-sm" fill="#065f46">TemperatureSetting</text>
+  <text x="408" y="752" text-anchor="middle" class="label-sm" fill="#059669">"Set to 72 degrees"</text>
+
+  <rect x="489" y="724" width="150" height="36" rx="6"
+        fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1"/>
+  <text x="564" y="740" text-anchor="middle" class="label-sm" fill="#065f46">EnergyStorage</text>
+  <text x="564" y="752" text-anchor="middle" class="label-sm" fill="#059669">"Start charging"</text>
+
+</svg>

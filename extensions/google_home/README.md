@@ -4,9 +4,7 @@ Google Home Smart Home Action for controlling your vehicle via Google Assistant 
 
 ## Architecture
 
-```
-Google Home Cloud ── HTTPS ──► Cloudflare Tunnel ── HTTP ──► Fulfillment (:8444) ── HTTP ──► Vehicle API (:8100) ──► Provider
-```
+<img src="docs/architecture.svg" alt="Google Home Extension Architecture" width="700" />
 
 - FastAPI service implementing the Google Smart Home fulfillment webhook
 - Handles SYNC, QUERY, EXECUTE, and DISCONNECT intents
@@ -15,7 +13,7 @@ Google Home Cloud ── HTTPS ──► Cloudflare Tunnel ── HTTP ──►
 - OAuth2 bearer token verified via `hmac.compare_digest()`
 - Rate limited to 30 requests/minute
 
-For detailed architecture diagrams (request flows, component detail, security layers, intent mapping, temperature conversion), see [docs/architecture.md](docs/architecture.md).
+For detailed text-based diagrams (request flow sequences, temperature conversion, intent mapping), see [docs/architecture.md](docs/architecture.md).
 
 ## Smart Home Traits
 
@@ -93,7 +91,8 @@ extensions/google_home/
 ├── setup.sh               # Interactive setup script
 ├── action.json            # Action manifest
 ├── docs/
-│   └── architecture.md    # Detailed architecture diagrams
+│   ├── architecture.svg   # Visual architecture diagram
+│   └── architecture.md    # Detailed text-based flow diagrams
 └── src/
     ├── main.py            # FastAPI app (fulfillment webhook)
     ├── traits.py          # Smart Home device trait mapping
