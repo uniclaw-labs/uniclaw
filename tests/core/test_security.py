@@ -81,6 +81,50 @@ class TestAuthentication:
         )
 
 
+class TestZeroClawTokenDelivery:
+    """Verify the token is delivered to ZeroClaw via SOUL.md (envsubst)."""
+
+    def test_soul_md_contains_token_placeholder(self):
+        """SOUL.md.tmpl must contain ${VEHICLE_API_TOKEN} for envsubst."""
+        from pathlib import Path
+
+        tmpl = Path(__file__).resolve().parent.parent.parent / "zeroclaw" / "SOUL.md.tmpl"
+        text = tmpl.read_text()
+        assert "${VEHICLE_API_TOKEN}" in text, (
+            "SOUL.md.tmpl must contain ${VEHICLE_API_TOKEN} for envsubst substitution"
+        )
+
+    def test_soul_md_instructs_auth_header(self):
+        """SOUL.md.tmpl must tell the AI to include the Authorization header."""
+        from pathlib import Path
+
+        tmpl = Path(__file__).resolve().parent.parent.parent / "zeroclaw" / "SOUL.md.tmpl"
+        text = tmpl.read_text()
+        assert "Authorization: Bearer" in text, (
+            "SOUL.md.tmpl must instruct the AI to use Authorization: Bearer header"
+        )
+
+    def test_entrypoint_uses_envsubst_for_soul_md(self):
+        """entrypoint.sh must use envsubst (not cp) to render SOUL.md."""
+        from pathlib import Path
+
+        script = Path(__file__).resolve().parent.parent.parent / "zeroclaw" / "entrypoint.sh"
+        text = script.read_text()
+        assert "envsubst" in text and "SOUL.md" in text, (
+            "entrypoint.sh must use envsubst to render SOUL.md with token"
+        )
+
+    def test_config_base_no_default_headers(self):
+        """config.base.toml.tmpl must NOT use deprecated default_headers."""
+        from pathlib import Path
+
+        tmpl = Path(__file__).resolve().parent.parent.parent / "zeroclaw" / "config.base.toml.tmpl"
+        text = tmpl.read_text()
+        assert "default_headers" not in text, (
+            "default_headers is deprecated in ZeroClaw — remove from config.base.toml.tmpl"
+        )
+
+
 # ===========================================================================
 # 2. Encryption (crypto.py)
 # ===========================================================================

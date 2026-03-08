@@ -67,8 +67,7 @@ if [ "${ENABLE_LARK:-false}" = "true" ]; then
 fi
 
 # ── Render agent personality and tool reference ──────────────────────
-# SOUL.md no longer contains secrets — copy as-is (no envsubst needed)
-cp /templates/SOUL.md /home/zeroclaw/.zeroclaw/workspace/SOUL.md
+envsubst '$VEHICLE_API_TOKEN' < /templates/SOUL.md > /home/zeroclaw/.zeroclaw/workspace/SOUL.md
 
 cp /templates/AGENTS.md /home/zeroclaw/.zeroclaw/workspace/AGENTS.md
 

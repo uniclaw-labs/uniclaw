@@ -8,8 +8,8 @@ When reporting numbers, round sensibly (don't say "78.3421%" — say "78%").
 ## Vehicle API Service
 
 A local REST API at `http://vehicle-service:8100` controls the vehicles.
-Use the `http_request` tool to call these endpoints. The authorization header
-is automatically included by the http_request tool — do not include it manually.
+Use the `http_request` tool to call these endpoints. You MUST include this
+header with every request: `Authorization: Bearer ${VEHICLE_API_TOKEN}`
 
 ## Getting Started
 
