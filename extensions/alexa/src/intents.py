@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 api_client = VehicleApiClient()
 
 
-async def _get_active_vehicle(handler_input: HandlerInput) -> tuple[str, str]:
+def _get_active_vehicle(handler_input: HandlerInput) -> tuple[str, str]:
     """Get the active vehicle ID and name from session or auto-select."""
     attrs = handler_input.attributes_manager.session_attributes
     vehicle_id = attrs.get("vehicle_id")
@@ -26,7 +26,7 @@ async def _get_active_vehicle(handler_input: HandlerInput) -> tuple[str, str]:
     if vehicle_id:
         return vehicle_id, vehicle_name
 
-    vehicles = await api_client.list_vehicles()
+    vehicles = api_client.list_vehicles()
     if not vehicles:
         return "", ""
     if len(vehicles) == 1:
@@ -46,8 +46,8 @@ class LaunchRequestHandler(AbstractRequestHandler):
     def can_handle(self, handler_input: HandlerInput) -> bool:
         return is_request_type("LaunchRequest")(handler_input)
 
-    async def handle(self, handler_input: HandlerInput) -> Response:
-        vehicles = await api_client.list_vehicles()
+    def handle(self, handler_input: HandlerInput) -> Response:
+        vehicles = api_client.list_vehicles()
         if not vehicles:
             speech_text = speech.no_vehicles_response()
         elif len(vehicles) == 1:
@@ -70,12 +70,12 @@ class GetStatusIntentHandler(AbstractRequestHandler):
     def can_handle(self, handler_input: HandlerInput) -> bool:
         return is_intent_name("GetStatusIntent")(handler_input)
 
-    async def handle(self, handler_input: HandlerInput) -> Response:
-        vehicle_id, vehicle_name = await _get_active_vehicle(handler_input)
+    def handle(self, handler_input: HandlerInput) -> Response:
+        vehicle_id, vehicle_name = _get_active_vehicle(handler_input)
         if not vehicle_id:
             return handler_input.response_builder.speak(speech.no_vehicles_response()).response
         try:
-            status = await api_client.get_status(vehicle_id)
+            status = api_client.get_status(vehicle_id)
             speech_text = speech.status_response(status, vehicle_name)
         except Exception:
             logger.exception("Failed to get vehicle status")
@@ -92,12 +92,12 @@ class LockVehicleIntentHandler(AbstractRequestHandler):
     def can_handle(self, handler_input: HandlerInput) -> bool:
         return is_intent_name("LockVehicleIntent")(handler_input)
 
-    async def handle(self, handler_input: HandlerInput) -> Response:
-        vehicle_id, vehicle_name = await _get_active_vehicle(handler_input)
+    def handle(self, handler_input: HandlerInput) -> Response:
+        vehicle_id, vehicle_name = _get_active_vehicle(handler_input)
         if not vehicle_id:
             return handler_input.response_builder.speak(speech.no_vehicles_response()).response
         try:
-            await api_client.lock(vehicle_id)
+            api_client.lock(vehicle_id)
             speech_text = f"Done! I've locked {vehicle_name}."
         except Exception:
             logger.exception("Failed to lock vehicle")
@@ -109,12 +109,12 @@ class UnlockVehicleIntentHandler(AbstractRequestHandler):
     def can_handle(self, handler_input: HandlerInput) -> bool:
         return is_intent_name("UnlockVehicleIntent")(handler_input)
 
-    async def handle(self, handler_input: HandlerInput) -> Response:
-        vehicle_id, vehicle_name = await _get_active_vehicle(handler_input)
+    def handle(self, handler_input: HandlerInput) -> Response:
+        vehicle_id, vehicle_name = _get_active_vehicle(handler_input)
         if not vehicle_id:
             return handler_input.response_builder.speak(speech.no_vehicles_response()).response
         try:
-            await api_client.unlock(vehicle_id)
+            api_client.unlock(vehicle_id)
             speech_text = f"Done! I've unlocked {vehicle_name}."
         except Exception:
             logger.exception("Failed to unlock vehicle")
@@ -126,8 +126,8 @@ class StartClimateIntentHandler(AbstractRequestHandler):
     def can_handle(self, handler_input: HandlerInput) -> bool:
         return is_intent_name("StartClimateIntent")(handler_input)
 
-    async def handle(self, handler_input: HandlerInput) -> Response:
-        vehicle_id, vehicle_name = await _get_active_vehicle(handler_input)
+    def handle(self, handler_input: HandlerInput) -> Response:
+        vehicle_id, vehicle_name = _get_active_vehicle(handler_input)
         if not vehicle_id:
             return handler_input.response_builder.speak(speech.no_vehicles_response()).response
 
@@ -142,7 +142,7 @@ class StartClimateIntentHandler(AbstractRequestHandler):
         temp = max(62, min(82, temp))
 
         try:
-            await api_client.start_climate(vehicle_id, temp=temp)
+            api_client.start_climate(vehicle_id, temp=temp)
             speech_text = f"Climate started on {vehicle_name} at {temp} degrees."
         except Exception:
             logger.exception("Failed to start climate")
@@ -154,12 +154,12 @@ class StopClimateIntentHandler(AbstractRequestHandler):
     def can_handle(self, handler_input: HandlerInput) -> bool:
         return is_intent_name("StopClimateIntent")(handler_input)
 
-    async def handle(self, handler_input: HandlerInput) -> Response:
-        vehicle_id, vehicle_name = await _get_active_vehicle(handler_input)
+    def handle(self, handler_input: HandlerInput) -> Response:
+        vehicle_id, vehicle_name = _get_active_vehicle(handler_input)
         if not vehicle_id:
             return handler_input.response_builder.speak(speech.no_vehicles_response()).response
         try:
-            await api_client.stop_climate(vehicle_id)
+            api_client.stop_climate(vehicle_id)
             speech_text = f"Climate has been turned off on {vehicle_name}."
         except Exception:
             logger.exception("Failed to stop climate")
@@ -171,12 +171,12 @@ class StartChargeIntentHandler(AbstractRequestHandler):
     def can_handle(self, handler_input: HandlerInput) -> bool:
         return is_intent_name("StartChargeIntent")(handler_input)
 
-    async def handle(self, handler_input: HandlerInput) -> Response:
-        vehicle_id, vehicle_name = await _get_active_vehicle(handler_input)
+    def handle(self, handler_input: HandlerInput) -> Response:
+        vehicle_id, vehicle_name = _get_active_vehicle(handler_input)
         if not vehicle_id:
             return handler_input.response_builder.speak(speech.no_vehicles_response()).response
         try:
-            await api_client.start_charge(vehicle_id)
+            api_client.start_charge(vehicle_id)
             speech_text = f"Charging has been started on {vehicle_name}."
         except Exception:
             logger.exception("Failed to start charge")
@@ -188,12 +188,12 @@ class StopChargeIntentHandler(AbstractRequestHandler):
     def can_handle(self, handler_input: HandlerInput) -> bool:
         return is_intent_name("StopChargeIntent")(handler_input)
 
-    async def handle(self, handler_input: HandlerInput) -> Response:
-        vehicle_id, vehicle_name = await _get_active_vehicle(handler_input)
+    def handle(self, handler_input: HandlerInput) -> Response:
+        vehicle_id, vehicle_name = _get_active_vehicle(handler_input)
         if not vehicle_id:
             return handler_input.response_builder.speak(speech.no_vehicles_response()).response
         try:
-            await api_client.stop_charge(vehicle_id)
+            api_client.stop_charge(vehicle_id)
             speech_text = f"Charging has been stopped on {vehicle_name}."
         except Exception:
             logger.exception("Failed to stop charge")
@@ -205,12 +205,12 @@ class GetLocationIntentHandler(AbstractRequestHandler):
     def can_handle(self, handler_input: HandlerInput) -> bool:
         return is_intent_name("GetLocationIntent")(handler_input)
 
-    async def handle(self, handler_input: HandlerInput) -> Response:
-        vehicle_id, _ = await _get_active_vehicle(handler_input)
+    def handle(self, handler_input: HandlerInput) -> Response:
+        vehicle_id, _ = _get_active_vehicle(handler_input)
         if not vehicle_id:
             return handler_input.response_builder.speak(speech.no_vehicles_response()).response
         try:
-            location = await api_client.get_location(vehicle_id)
+            location = api_client.get_location(vehicle_id)
             speech_text = speech.location_response(location)
         except Exception:
             logger.exception("Failed to get location")
@@ -222,12 +222,12 @@ class SelectVehicleIntentHandler(AbstractRequestHandler):
     def can_handle(self, handler_input: HandlerInput) -> bool:
         return is_intent_name("SelectVehicleIntent")(handler_input)
 
-    async def handle(self, handler_input: HandlerInput) -> Response:
+    def handle(self, handler_input: HandlerInput) -> Response:
         slots = handler_input.request_envelope.request.intent.slots or {}
         vehicle_slot = slots.get("vehicle_name")
         query = vehicle_slot.value.lower() if vehicle_slot and vehicle_slot.value else ""
 
-        vehicles = await api_client.list_vehicles()
+        vehicles = api_client.list_vehicles()
         matched = None
         for v in vehicles:
             name = v.get("name", "").lower()
@@ -252,7 +252,7 @@ class HelpIntentHandler(AbstractRequestHandler):
     def can_handle(self, handler_input: HandlerInput) -> bool:
         return is_intent_name("AMAZON.HelpIntent")(handler_input)
 
-    async def handle(self, handler_input: HandlerInput) -> Response:
+    def handle(self, handler_input: HandlerInput) -> Response:
         speech_text = (
             "You can ask me to check your car's status, lock or unlock it, "
             "start or stop the climate, start or stop charging, "
@@ -265,7 +265,7 @@ class CancelStopIntentHandler(AbstractRequestHandler):
     def can_handle(self, handler_input: HandlerInput) -> bool:
         return is_intent_name("AMAZON.CancelIntent")(handler_input) or is_intent_name("AMAZON.StopIntent")(handler_input)
 
-    async def handle(self, handler_input: HandlerInput) -> Response:
+    def handle(self, handler_input: HandlerInput) -> Response:
         return handler_input.response_builder.speak("Goodbye!").response
 
 
@@ -273,5 +273,5 @@ class SessionEndedRequestHandler(AbstractRequestHandler):
     def can_handle(self, handler_input: HandlerInput) -> bool:
         return is_request_type("SessionEndedRequest")(handler_input)
 
-    async def handle(self, handler_input: HandlerInput) -> Response:
+    def handle(self, handler_input: HandlerInput) -> Response:
         return handler_input.response_builder.response

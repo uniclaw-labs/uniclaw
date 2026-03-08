@@ -76,11 +76,14 @@ services:
       - "127.0.0.1:8443:8443"
     env_file:
       - .env
+      - path: ./secrets/runtime.env
+        required: false
     environment:
-      - VEHICLE_API_TOKEN=${VEHICLE_API_TOKEN}
       - VEHICLE_SERVICE_URL=http://vehicle-service:8100
       - ALEXA_SKILL_ID=${ALEXA_SKILL_ID}
     depends_on:
+      encrypt-decrypt:
+        condition: service_completed_successfully
       vehicle-service:
         condition: service_started
     profiles:
@@ -95,12 +98,15 @@ services:
       - "127.0.0.1:8444:8444"
     env_file:
       - .env
+      - path: ./secrets/runtime.env
+        required: false
     environment:
-      - VEHICLE_API_TOKEN=${VEHICLE_API_TOKEN}
       - VEHICLE_SERVICE_URL=http://vehicle-service:8100
       - GOOGLE_PROJECT_ID=${GOOGLE_PROJECT_ID}
       - GOOGLE_HOME_TOKEN=${GOOGLE_HOME_TOKEN}
     depends_on:
+      encrypt-decrypt:
+        condition: service_completed_successfully
       vehicle-service:
         condition: service_started
     profiles:

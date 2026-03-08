@@ -1,9 +1,11 @@
 """UniClaw Alexa Skill — FastAPI webhook for Amazon Alexa."""
 
+import asyncio
 import json
 import logging
 import os
 from contextlib import asynccontextmanager
+from functools import partial
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -61,7 +63,7 @@ async def lifespan(app):
     if DEV_MODE:
         logger.warning("DEV_MODE is enabled — /alexa/dev endpoint is active (no signature verification)")
     yield
-    await api_client.close()
+    api_client.close()
 
 
 limiter = Limiter(key_func=get_remote_address)
@@ -78,11 +80,20 @@ async def health():
 @app.post("/alexa")
 @limiter.limit("30/minute")
 async def alexa_webhook(request: Request):
-    """Handle incoming Alexa skill requests (with signature verification)."""
+    """Handle incoming Alexa skill requests (with signature verification).
+
+    The Alexa SDK is synchronous, so we run it in a thread to avoid
+    blocking the event loop.
+    """
     body = await request.body()
-    response = handler.verify_request_and_dispatch(
-        http_request_headers=dict(request.headers),
-        http_request_body=body.decode("utf-8"),
+    loop = asyncio.get_event_loop()
+    response = await loop.run_in_executor(
+        None,
+        partial(
+            handler.verify_request_and_dispatch,
+            http_request_headers=dict(request.headers),
+            http_request_body=body.decode("utf-8"),
+        ),
     )
     return JSONResponse(content=response)
 
@@ -95,5 +106,8 @@ if DEV_MODE:
         Only registered when DEV_MODE=true. Never enable in production.
         """
         body = await request.json()
-        response = skill.invoke(json.dumps(body), None)
+        loop = asyncio.get_event_loop()
+        response = await loop.run_in_executor(
+            None, partial(skill.invoke, json.dumps(body), None)
+        )
         return JSONResponse(content=response)

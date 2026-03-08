@@ -27,7 +27,7 @@ class _AbstractRequestHandler:
     def can_handle(self, handler_input):
         return False
 
-    async def handle(self, handler_input):
+    def handle(self, handler_input):
         return None
 
 
@@ -187,17 +187,17 @@ def _make_handler_input(
 
 @pytest.fixture(autouse=True)
 def mock_api():
-    """Replace intents.api_client methods with AsyncMock for every test."""
+    """Replace intents.api_client methods with MagicMock for every test."""
     mock = MagicMock()
-    mock.list_vehicles = AsyncMock(return_value=_single_vehicle())
-    mock.get_status = AsyncMock(return_value=_intents_sample_status())
-    mock.lock = AsyncMock(return_value={"status": "ok"})
-    mock.unlock = AsyncMock(return_value={"status": "ok"})
-    mock.start_climate = AsyncMock(return_value={"status": "ok"})
-    mock.stop_climate = AsyncMock(return_value={"status": "ok"})
-    mock.start_charge = AsyncMock(return_value={"status": "ok"})
-    mock.stop_charge = AsyncMock(return_value={"status": "ok"})
-    mock.get_location = AsyncMock(return_value={"lat": 37.4988, "lon": -122.2536})
+    mock.list_vehicles = MagicMock(return_value=_single_vehicle())
+    mock.get_status = MagicMock(return_value=_intents_sample_status())
+    mock.lock = MagicMock(return_value={"status": "ok"})
+    mock.unlock = MagicMock(return_value={"status": "ok"})
+    mock.start_climate = MagicMock(return_value={"status": "ok"})
+    mock.stop_climate = MagicMock(return_value={"status": "ok"})
+    mock.start_charge = MagicMock(return_value={"status": "ok"})
+    mock.stop_charge = MagicMock(return_value={"status": "ok"})
+    mock.get_location = MagicMock(return_value={"lat": 37.4988, "lon": -122.2536})
 
     original = intents.api_client
     intents.api_client = mock
@@ -318,175 +318,159 @@ class TestSpeechBuilders:
 
 
 class TestVehicleApiClient:
-    """Test the Alexa VehicleApiClient with mocked aiohttp sessions."""
+    """Test the Alexa VehicleApiClient with mocked requests sessions."""
 
     @pytest.fixture
     def mock_session(self):
-        """Create a mock aiohttp.ClientSession with configurable responses."""
+        """Create a mock requests.Session with configurable responses."""
         session = MagicMock()
-        session.closed = False
         return session
 
-    def _make_response_ctx(self, json_data, status=200):
-        """Create a mock context manager that returns a response."""
-        resp = AsyncMock()
-        resp.status = status
-        resp.json = AsyncMock(return_value=json_data)
+    def _make_response(self, json_data, status=200):
+        """Create a mock requests.Response."""
+        resp = MagicMock()
+        resp.status_code = status
+        resp.json.return_value = json_data
         resp.raise_for_status = MagicMock()
+        return resp
 
-        ctx = MagicMock()
-        ctx.__aenter__ = AsyncMock(return_value=resp)
-        ctx.__aexit__ = AsyncMock(return_value=False)
-        return ctx
-
-    async def test_list_vehicles(self, mock_session):
+    def test_list_vehicles(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
         vehicles_data = {"vehicles": _sample_vehicles()}
-        mock_session.get = MagicMock(return_value=self._make_response_ctx(vehicles_data))
+        mock_session.get.return_value = self._make_response(vehicles_data)
 
         client = VehicleApiClient()
         client._session = mock_session
 
-        result = await client.list_vehicles()
+        result = client.list_vehicles()
         assert len(result) == 1
         assert result[0]["id"] == "v1"
         assert result[0]["name"] == "Test EV9"
         mock_session.get.assert_called_once()
 
-    async def test_get_status(self, mock_session):
+    def test_get_status(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
         status_data = _sample_status()
-        mock_session.get = MagicMock(return_value=self._make_response_ctx(status_data))
+        mock_session.get.return_value = self._make_response(status_data)
 
         client = VehicleApiClient()
         client._session = mock_session
 
-        result = await client.get_status("v1")
+        result = client.get_status("v1")
         assert result["battery_percent"] == 78
         assert result["doors_locked"] is True
         call_args = mock_session.get.call_args
         assert "/vehicles/v1/status" in call_args[0][0]
 
-    async def test_lock(self, mock_session):
+    def test_lock(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
-        mock_session.post = MagicMock(return_value=self._make_response_ctx({"status": "ok"}))
+        mock_session.post.return_value = self._make_response({"status": "ok"})
 
         client = VehicleApiClient()
         client._session = mock_session
 
-        result = await client.lock("v1")
+        result = client.lock("v1")
         assert result == {"status": "ok"}
         call_args = mock_session.post.call_args
         assert "/vehicles/v1/lock" in call_args[0][0]
 
-    async def test_unlock(self, mock_session):
+    def test_unlock(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
-        mock_session.post = MagicMock(return_value=self._make_response_ctx({"status": "ok"}))
+        mock_session.post.return_value = self._make_response({"status": "ok"})
 
         client = VehicleApiClient()
         client._session = mock_session
 
-        result = await client.unlock("v1")
+        result = client.unlock("v1")
         assert result == {"status": "ok"}
         call_args = mock_session.post.call_args
         assert "/vehicles/v1/unlock" in call_args[0][0]
 
-    async def test_start_climate(self, mock_session):
+    def test_start_climate(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
-        mock_session.post = MagicMock(return_value=self._make_response_ctx({"status": "ok"}))
+        mock_session.post.return_value = self._make_response({"status": "ok"})
 
         client = VehicleApiClient()
         client._session = mock_session
 
-        result = await client.start_climate("v1", temp=75)
+        result = client.start_climate("v1", temp=75)
         assert result == {"status": "ok"}
         call_args = mock_session.post.call_args
         assert "/vehicles/v1/climate/start" in call_args[0][0]
         # Verify the JSON body was sent with correct temp
         assert call_args[1]["json"]["temp"] == 75
 
-    async def test_stop_climate(self, mock_session):
+    def test_stop_climate(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
-        mock_session.post = MagicMock(return_value=self._make_response_ctx({"status": "ok"}))
+        mock_session.post.return_value = self._make_response({"status": "ok"})
 
         client = VehicleApiClient()
         client._session = mock_session
 
-        result = await client.stop_climate("v1")
+        result = client.stop_climate("v1")
         assert result == {"status": "ok"}
         call_args = mock_session.post.call_args
         assert "/vehicles/v1/climate/stop" in call_args[0][0]
 
-    async def test_start_charge(self, mock_session):
+    def test_start_charge(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
-        mock_session.post = MagicMock(return_value=self._make_response_ctx({"status": "ok"}))
+        mock_session.post.return_value = self._make_response({"status": "ok"})
 
         client = VehicleApiClient()
         client._session = mock_session
 
-        result = await client.start_charge("v1")
+        result = client.start_charge("v1")
         assert result == {"status": "ok"}
         call_args = mock_session.post.call_args
         assert "/vehicles/v1/charge/start" in call_args[0][0]
 
-    async def test_stop_charge(self, mock_session):
+    def test_stop_charge(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
-        mock_session.post = MagicMock(return_value=self._make_response_ctx({"status": "ok"}))
+        mock_session.post.return_value = self._make_response({"status": "ok"})
 
         client = VehicleApiClient()
         client._session = mock_session
 
-        result = await client.stop_charge("v1")
+        result = client.stop_charge("v1")
         assert result == {"status": "ok"}
         call_args = mock_session.post.call_args
         assert "/vehicles/v1/charge/stop" in call_args[0][0]
 
-    async def test_get_location(self, mock_session):
+    def test_get_location(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
         status_with_location = _sample_status()
-        mock_session.get = MagicMock(return_value=self._make_response_ctx(status_with_location))
+        mock_session.get.return_value = self._make_response(status_with_location)
 
         client = VehicleApiClient()
         client._session = mock_session
 
-        result = await client.get_location("v1")
+        result = client.get_location("v1")
         assert result["lat"] == 37.4988
         assert result["lon"] == -122.2536
 
-    async def test_ensure_session_creates_new(self):
+    def test_session_initialized_on_construction(self):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
         client = VehicleApiClient()
-        assert client._session is None
+        assert client._session is not None
 
-        with patch("extensions.alexa.src.vehicle_api.aiohttp.ClientSession") as mock_cls:
-            mock_instance = MagicMock()
-            mock_instance.closed = False
-            mock_cls.return_value = mock_instance
-
-            session = await client._ensure_session()
-            assert session is mock_instance
-            mock_cls.assert_called_once()
-
-    async def test_close_session(self):
+    def test_close_session(self):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
         client = VehicleApiClient()
         mock_session = MagicMock()
-        mock_session.closed = False
-        mock_session.close = AsyncMock()
         client._session = mock_session
 
-        await client.close()
+        client.close()
         mock_session.close.assert_called_once()
 
 
@@ -1015,56 +999,56 @@ class TestAlexaEndpoints:
 class TestGetActiveVehicle:
     """Tests for the _get_active_vehicle() helper."""
 
-    async def test_vehicle_already_in_session(self, mock_api):
+    def test_vehicle_already_in_session(self, mock_api):
         """When vehicle_id is already stored in session, return it immediately."""
         hi = _make_handler_input(session_attrs={"vehicle_id": "v99", "vehicle_name": "My Car"})
-        vid, vname = await intents._get_active_vehicle(hi)
+        vid, vname = intents._get_active_vehicle(hi)
         assert vid == "v99"
         assert vname == "My Car"
         # Should NOT call list_vehicles since ID was already in session
         mock_api.list_vehicles.assert_not_called()
 
-    async def test_no_vehicle_in_session_single_vehicle(self, mock_api):
+    def test_no_vehicle_in_session_single_vehicle(self, mock_api):
         """With no session vehicle and 1 vehicle available, auto-select it."""
         mock_api.list_vehicles.return_value = _single_vehicle()
         hi = _make_handler_input(session_attrs={})
-        vid, vname = await intents._get_active_vehicle(hi)
+        vid, vname = intents._get_active_vehicle(hi)
         assert vid == "v1"
         assert vname == "Test EV9"
         # Should also store in session
         assert hi.attributes_manager.session_attributes["vehicle_id"] == "v1"
         assert hi.attributes_manager.session_attributes["vehicle_name"] == "Test EV9"
 
-    async def test_no_vehicle_in_session_multiple_vehicles(self, mock_api):
+    def test_no_vehicle_in_session_multiple_vehicles(self, mock_api):
         """With no session vehicle and multiple vehicles, select the first one."""
         mock_api.list_vehicles.return_value = _multi_vehicles()
         hi = _make_handler_input(session_attrs={})
-        vid, vname = await intents._get_active_vehicle(hi)
+        vid, vname = intents._get_active_vehicle(hi)
         assert vid == "v1"
         assert vname == "Test EV9"
         assert hi.attributes_manager.session_attributes["vehicle_id"] == "v1"
 
-    async def test_no_vehicles_at_all(self, mock_api):
+    def test_no_vehicles_at_all(self, mock_api):
         """With no session vehicle and no vehicles from API, return empty strings."""
         mock_api.list_vehicles.return_value = []
         hi = _make_handler_input(session_attrs={})
-        vid, vname = await intents._get_active_vehicle(hi)
+        vid, vname = intents._get_active_vehicle(hi)
         assert vid == ""
         assert vname == ""
 
-    async def test_vehicle_name_falls_back_to_model(self, mock_api):
+    def test_vehicle_name_falls_back_to_model(self, mock_api):
         """When vehicle has no 'name' key, fall back to 'model'."""
         mock_api.list_vehicles.return_value = [{"id": "v5", "model": "Ioniq 5"}]
         hi = _make_handler_input(session_attrs={})
-        vid, vname = await intents._get_active_vehicle(hi)
+        vid, vname = intents._get_active_vehicle(hi)
         assert vid == "v5"
         assert vname == "Ioniq 5"
 
-    async def test_vehicle_name_falls_back_to_default(self, mock_api):
+    def test_vehicle_name_falls_back_to_default(self, mock_api):
         """When vehicle has neither 'name' nor 'model', use 'your car'."""
         mock_api.list_vehicles.return_value = [{"id": "v6"}]
         hi = _make_handler_input(session_attrs={})
-        vid, vname = await intents._get_active_vehicle(hi)
+        vid, vname = intents._get_active_vehicle(hi)
         assert vid == "v6"
         assert vname == "your car"
 
@@ -1087,18 +1071,18 @@ class TestLaunchRequestHandler:
         hi = _make_handler_input(request_type="IntentRequest", intent_name="GetStatusIntent")
         assert self.handler.can_handle(hi) is False
 
-    async def test_handle_no_vehicles(self, mock_api):
+    def test_handle_no_vehicles(self, mock_api):
         mock_api.list_vehicles.return_value = []
         hi = _make_handler_input(request_type="LaunchRequest")
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         hi.response_builder.speak.assert_called_once()
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "don't see any vehicles" in spoken
 
-    async def test_handle_single_vehicle(self, mock_api):
+    def test_handle_single_vehicle(self, mock_api):
         mock_api.list_vehicles.return_value = _single_vehicle()
         hi = _make_handler_input(request_type="LaunchRequest")
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "Welcome to UniClaw" in spoken
         assert "Test EV9" in spoken
@@ -1106,10 +1090,10 @@ class TestLaunchRequestHandler:
         assert hi.attributes_manager.session_attributes["vehicle_id"] == "v1"
         assert hi.attributes_manager.session_attributes["vehicle_name"] == "Test EV9"
 
-    async def test_handle_multiple_vehicles(self, mock_api):
+    def test_handle_multiple_vehicles(self, mock_api):
         mock_api.list_vehicles.return_value = _multi_vehicles()
         hi = _make_handler_input(request_type="LaunchRequest")
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "Welcome to UniClaw" in spoken
         assert "2 vehicles" in spoken
@@ -1135,25 +1119,25 @@ class TestGetStatusIntentHandler:
         hi = _make_handler_input(intent_name="LockVehicleIntent")
         assert self.handler.can_handle(hi) is False
 
-    async def test_handle_success(self, mock_api):
+    def test_handle_success(self, mock_api):
         hi = _make_handler_input(session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"})
-        await self.handler.handle(hi)
-        mock_api.get_status.assert_awaited_once_with("v1")
+        self.handler.handle(hi)
+        mock_api.get_status.assert_called_once_with("v1")
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "78% battery" in spoken
         assert "Test EV9" in spoken
 
-    async def test_handle_no_vehicle(self, mock_api):
+    def test_handle_no_vehicle(self, mock_api):
         mock_api.list_vehicles.return_value = []
         hi = _make_handler_input(session_attrs={})
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "don't see any vehicles" in spoken
 
-    async def test_handle_api_error(self, mock_api):
+    def test_handle_api_error(self, mock_api):
         mock_api.get_status.side_effect = Exception("API timeout")
         hi = _make_handler_input(session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"})
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "trouble communicating" in spoken
 
@@ -1176,25 +1160,25 @@ class TestLockVehicleIntentHandler:
         hi = _make_handler_input(intent_name="UnlockVehicleIntent")
         assert self.handler.can_handle(hi) is False
 
-    async def test_handle_success(self, mock_api):
+    def test_handle_success(self, mock_api):
         hi = _make_handler_input(session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"})
-        await self.handler.handle(hi)
-        mock_api.lock.assert_awaited_once_with("v1")
+        self.handler.handle(hi)
+        mock_api.lock.assert_called_once_with("v1")
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "locked" in spoken
         assert "Test EV9" in spoken
 
-    async def test_handle_no_vehicle(self, mock_api):
+    def test_handle_no_vehicle(self, mock_api):
         mock_api.list_vehicles.return_value = []
         hi = _make_handler_input(session_attrs={})
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "don't see any vehicles" in spoken
 
-    async def test_handle_api_error(self, mock_api):
+    def test_handle_api_error(self, mock_api):
         mock_api.lock.side_effect = Exception("Connection refused")
         hi = _make_handler_input(session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"})
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "trouble communicating" in spoken
 
@@ -1217,25 +1201,25 @@ class TestUnlockVehicleIntentHandler:
         hi = _make_handler_input(intent_name="LockVehicleIntent")
         assert self.handler.can_handle(hi) is False
 
-    async def test_handle_success(self, mock_api):
+    def test_handle_success(self, mock_api):
         hi = _make_handler_input(session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"})
-        await self.handler.handle(hi)
-        mock_api.unlock.assert_awaited_once_with("v1")
+        self.handler.handle(hi)
+        mock_api.unlock.assert_called_once_with("v1")
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "unlocked" in spoken
         assert "Test EV9" in spoken
 
-    async def test_handle_no_vehicle(self, mock_api):
+    def test_handle_no_vehicle(self, mock_api):
         mock_api.list_vehicles.return_value = []
         hi = _make_handler_input(session_attrs={})
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "don't see any vehicles" in spoken
 
-    async def test_handle_api_error(self, mock_api):
+    def test_handle_api_error(self, mock_api):
         mock_api.unlock.side_effect = Exception("API error")
         hi = _make_handler_input(session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"})
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "trouble communicating" in spoken
 
@@ -1258,7 +1242,7 @@ class TestStartClimateIntentHandler:
         hi = _make_handler_input(intent_name="StopClimateIntent")
         assert self.handler.can_handle(hi) is False
 
-    async def test_handle_with_temp_slot(self, mock_api):
+    def test_handle_with_temp_slot(self, mock_api):
         """When user specifies a temperature, it should be used."""
         temp_slot = MagicMock()
         temp_slot.value = "75"
@@ -1267,25 +1251,25 @@ class TestStartClimateIntentHandler:
             session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"},
             slots={"temperature": temp_slot},
         )
-        await self.handler.handle(hi)
-        mock_api.start_climate.assert_awaited_once_with("v1", temp=75)
+        self.handler.handle(hi)
+        mock_api.start_climate.assert_called_once_with("v1", temp=75)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "75 degrees" in spoken
         assert "Test EV9" in spoken
 
-    async def test_handle_without_temp_slot_defaults_to_72(self, mock_api):
+    def test_handle_without_temp_slot_defaults_to_72(self, mock_api):
         """When no temp slot is provided, default to 72 degrees."""
         hi = _make_handler_input(
             intent_name="StartClimateIntent",
             session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"},
             slots={},
         )
-        await self.handler.handle(hi)
-        mock_api.start_climate.assert_awaited_once_with("v1", temp=72)
+        self.handler.handle(hi)
+        mock_api.start_climate.assert_called_once_with("v1", temp=72)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "72 degrees" in spoken
 
-    async def test_handle_temp_slot_with_none_value(self, mock_api):
+    def test_handle_temp_slot_with_none_value(self, mock_api):
         """When temp slot exists but value is None, default to 72."""
         temp_slot = MagicMock()
         temp_slot.value = None
@@ -1294,10 +1278,10 @@ class TestStartClimateIntentHandler:
             session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"},
             slots={"temperature": temp_slot},
         )
-        await self.handler.handle(hi)
-        mock_api.start_climate.assert_awaited_once_with("v1", temp=72)
+        self.handler.handle(hi)
+        mock_api.start_climate.assert_called_once_with("v1", temp=72)
 
-    async def test_handle_invalid_temp_value_defaults_to_72(self, mock_api):
+    def test_handle_invalid_temp_value_defaults_to_72(self, mock_api):
         """When temp slot has a non-numeric value, default to 72."""
         temp_slot = MagicMock()
         temp_slot.value = "warm"
@@ -1306,10 +1290,10 @@ class TestStartClimateIntentHandler:
             session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"},
             slots={"temperature": temp_slot},
         )
-        await self.handler.handle(hi)
-        mock_api.start_climate.assert_awaited_once_with("v1", temp=72)
+        self.handler.handle(hi)
+        mock_api.start_climate.assert_called_once_with("v1", temp=72)
 
-    async def test_handle_temp_clamped_to_max_82(self, mock_api):
+    def test_handle_temp_clamped_to_max_82(self, mock_api):
         """Temperatures above 82 should be clamped to 82."""
         temp_slot = MagicMock()
         temp_slot.value = "90"
@@ -1318,12 +1302,12 @@ class TestStartClimateIntentHandler:
             session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"},
             slots={"temperature": temp_slot},
         )
-        await self.handler.handle(hi)
-        mock_api.start_climate.assert_awaited_once_with("v1", temp=82)
+        self.handler.handle(hi)
+        mock_api.start_climate.assert_called_once_with("v1", temp=82)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "82 degrees" in spoken
 
-    async def test_handle_temp_clamped_to_min_62(self, mock_api):
+    def test_handle_temp_clamped_to_min_62(self, mock_api):
         """Temperatures below 62 should be clamped to 62."""
         temp_slot = MagicMock()
         temp_slot.value = "50"
@@ -1332,26 +1316,26 @@ class TestStartClimateIntentHandler:
             session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"},
             slots={"temperature": temp_slot},
         )
-        await self.handler.handle(hi)
-        mock_api.start_climate.assert_awaited_once_with("v1", temp=62)
+        self.handler.handle(hi)
+        mock_api.start_climate.assert_called_once_with("v1", temp=62)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "62 degrees" in spoken
 
-    async def test_handle_no_vehicle(self, mock_api):
+    def test_handle_no_vehicle(self, mock_api):
         mock_api.list_vehicles.return_value = []
         hi = _make_handler_input(session_attrs={})
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "don't see any vehicles" in spoken
 
-    async def test_handle_api_error(self, mock_api):
+    def test_handle_api_error(self, mock_api):
         mock_api.start_climate.side_effect = Exception("Climate failed")
         hi = _make_handler_input(
             intent_name="StartClimateIntent",
             session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"},
             slots={},
         )
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "trouble communicating" in spoken
 
@@ -1374,25 +1358,25 @@ class TestStopClimateIntentHandler:
         hi = _make_handler_input(intent_name="StartClimateIntent")
         assert self.handler.can_handle(hi) is False
 
-    async def test_handle_success(self, mock_api):
+    def test_handle_success(self, mock_api):
         hi = _make_handler_input(session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"})
-        await self.handler.handle(hi)
-        mock_api.stop_climate.assert_awaited_once_with("v1")
+        self.handler.handle(hi)
+        mock_api.stop_climate.assert_called_once_with("v1")
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "turned off" in spoken
         assert "Test EV9" in spoken
 
-    async def test_handle_no_vehicle(self, mock_api):
+    def test_handle_no_vehicle(self, mock_api):
         mock_api.list_vehicles.return_value = []
         hi = _make_handler_input(session_attrs={})
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "don't see any vehicles" in spoken
 
-    async def test_handle_api_error(self, mock_api):
+    def test_handle_api_error(self, mock_api):
         mock_api.stop_climate.side_effect = Exception("Climate error")
         hi = _make_handler_input(session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"})
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "trouble communicating" in spoken
 
@@ -1415,25 +1399,25 @@ class TestStartChargeIntentHandler:
         hi = _make_handler_input(intent_name="StopChargeIntent")
         assert self.handler.can_handle(hi) is False
 
-    async def test_handle_success(self, mock_api):
+    def test_handle_success(self, mock_api):
         hi = _make_handler_input(session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"})
-        await self.handler.handle(hi)
-        mock_api.start_charge.assert_awaited_once_with("v1")
+        self.handler.handle(hi)
+        mock_api.start_charge.assert_called_once_with("v1")
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "started" in spoken
         assert "Test EV9" in spoken
 
-    async def test_handle_no_vehicle(self, mock_api):
+    def test_handle_no_vehicle(self, mock_api):
         mock_api.list_vehicles.return_value = []
         hi = _make_handler_input(session_attrs={})
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "don't see any vehicles" in spoken
 
-    async def test_handle_api_error(self, mock_api):
+    def test_handle_api_error(self, mock_api):
         mock_api.start_charge.side_effect = Exception("Charge error")
         hi = _make_handler_input(session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"})
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "trouble communicating" in spoken
 
@@ -1456,25 +1440,25 @@ class TestStopChargeIntentHandler:
         hi = _make_handler_input(intent_name="StartChargeIntent")
         assert self.handler.can_handle(hi) is False
 
-    async def test_handle_success(self, mock_api):
+    def test_handle_success(self, mock_api):
         hi = _make_handler_input(session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"})
-        await self.handler.handle(hi)
-        mock_api.stop_charge.assert_awaited_once_with("v1")
+        self.handler.handle(hi)
+        mock_api.stop_charge.assert_called_once_with("v1")
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "stopped" in spoken
         assert "Test EV9" in spoken
 
-    async def test_handle_no_vehicle(self, mock_api):
+    def test_handle_no_vehicle(self, mock_api):
         mock_api.list_vehicles.return_value = []
         hi = _make_handler_input(session_attrs={})
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "don't see any vehicles" in spoken
 
-    async def test_handle_api_error(self, mock_api):
+    def test_handle_api_error(self, mock_api):
         mock_api.stop_charge.side_effect = Exception("Charge stop error")
         hi = _make_handler_input(session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"})
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "trouble communicating" in spoken
 
@@ -1497,26 +1481,26 @@ class TestGetLocationIntentHandler:
         hi = _make_handler_input(intent_name="GetStatusIntent")
         assert self.handler.can_handle(hi) is False
 
-    async def test_handle_success(self, mock_api):
+    def test_handle_success(self, mock_api):
         mock_api.get_location.return_value = {"lat": 37.4988, "lon": -122.2536}
         hi = _make_handler_input(session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"})
-        await self.handler.handle(hi)
-        mock_api.get_location.assert_awaited_once_with("v1")
+        self.handler.handle(hi)
+        mock_api.get_location.assert_called_once_with("v1")
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "latitude 37.4988" in spoken
         assert "longitude -122.2536" in spoken
 
-    async def test_handle_no_vehicle(self, mock_api):
+    def test_handle_no_vehicle(self, mock_api):
         mock_api.list_vehicles.return_value = []
         hi = _make_handler_input(session_attrs={})
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "don't see any vehicles" in spoken
 
-    async def test_handle_api_error(self, mock_api):
+    def test_handle_api_error(self, mock_api):
         mock_api.get_location.side_effect = Exception("Location error")
         hi = _make_handler_input(session_attrs={"vehicle_id": "v1", "vehicle_name": "Test EV9"})
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "trouble communicating" in spoken
 
@@ -1539,7 +1523,7 @@ class TestSelectVehicleIntentHandler:
         hi = _make_handler_input(intent_name="GetStatusIntent")
         assert self.handler.can_handle(hi) is False
 
-    async def test_handle_match_by_name(self, mock_api):
+    def test_handle_match_by_name(self, mock_api):
         """Selecting a vehicle by name should match and store it in session."""
         mock_api.list_vehicles.return_value = _multi_vehicles()
         vehicle_slot = MagicMock()
@@ -1549,13 +1533,13 @@ class TestSelectVehicleIntentHandler:
             session_attrs={},
             slots={"vehicle_name": vehicle_slot},
         )
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "Model 3" in spoken
         assert hi.attributes_manager.session_attributes["vehicle_id"] == "v2"
         assert hi.attributes_manager.session_attributes["vehicle_name"] == "Model 3"
 
-    async def test_handle_match_by_model(self, mock_api):
+    def test_handle_match_by_model(self, mock_api):
         """Selecting a vehicle by model string should match."""
         mock_api.list_vehicles.return_value = _multi_vehicles()
         vehicle_slot = MagicMock()
@@ -1565,12 +1549,12 @@ class TestSelectVehicleIntentHandler:
             session_attrs={},
             slots={"vehicle_name": vehicle_slot},
         )
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "Test EV9" in spoken
         assert hi.attributes_manager.session_attributes["vehicle_id"] == "v1"
 
-    async def test_handle_match_by_provider(self, mock_api):
+    def test_handle_match_by_provider(self, mock_api):
         """Selecting a vehicle by provider name should match."""
         mock_api.list_vehicles.return_value = _multi_vehicles()
         vehicle_slot = MagicMock()
@@ -1580,12 +1564,12 @@ class TestSelectVehicleIntentHandler:
             session_attrs={},
             slots={"vehicle_name": vehicle_slot},
         )
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "Model 3" in spoken
         assert hi.attributes_manager.session_attributes["vehicle_id"] == "v2"
 
-    async def test_handle_no_match(self, mock_api):
+    def test_handle_no_match(self, mock_api):
         """When no vehicle matches the query, prompt with available vehicles."""
         mock_api.list_vehicles.return_value = _multi_vehicles()
         vehicle_slot = MagicMock()
@@ -1595,14 +1579,14 @@ class TestSelectVehicleIntentHandler:
             session_attrs={},
             slots={"vehicle_name": vehicle_slot},
         )
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "couldn't find" in spoken
         assert "cybertruck" in spoken.lower()
         # Should list available vehicles
         assert "2 vehicles" in spoken
 
-    async def test_handle_empty_slot_value(self, mock_api):
+    def test_handle_empty_slot_value(self, mock_api):
         """When slot value is empty/None, no match occurs."""
         mock_api.list_vehicles.return_value = _multi_vehicles()
         vehicle_slot = MagicMock()
@@ -1615,7 +1599,7 @@ class TestSelectVehicleIntentHandler:
         # None.lower() would raise if the handler doesn't guard -- but the handler does
         # vehicle_slot.value is None, so query becomes "" which matches everything.
         # The first vehicle will match because "" is in any string.
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         # Empty string is "in" every string, so first vehicle matches
         assert "Test EV9" in spoken
@@ -1639,9 +1623,9 @@ class TestHelpIntentHandler:
         hi = _make_handler_input(intent_name="AMAZON.CancelIntent")
         assert self.handler.can_handle(hi) is False
 
-    async def test_handle_returns_help_text(self, mock_api):
+    def test_handle_returns_help_text(self, mock_api):
         hi = _make_handler_input(intent_name="AMAZON.HelpIntent")
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "status" in spoken
         assert "lock" in spoken
@@ -1674,9 +1658,9 @@ class TestCancelStopIntentHandler:
         hi = _make_handler_input(intent_name="AMAZON.HelpIntent")
         assert self.handler.can_handle(hi) is False
 
-    async def test_handle_returns_goodbye(self, mock_api):
+    def test_handle_returns_goodbye(self, mock_api):
         hi = _make_handler_input(intent_name="AMAZON.CancelIntent")
-        await self.handler.handle(hi)
+        self.handler.handle(hi)
         spoken = hi.response_builder.speak.call_args[0][0]
         assert "Goodbye" in spoken
 
@@ -1703,10 +1687,10 @@ class TestSessionEndedRequestHandler:
         hi = _make_handler_input(request_type="IntentRequest", intent_name="GetStatusIntent")
         assert self.handler.can_handle(hi) is False
 
-    async def test_handle_returns_empty_response(self, mock_api):
+    def test_handle_returns_empty_response(self, mock_api):
         """SessionEnded should return the response builder response without speaking."""
         hi = _make_handler_input(request_type="SessionEndedRequest")
-        result = await self.handler.handle(hi)
+        result = self.handler.handle(hi)
         # Should return .response directly without calling .speak()
         hi.response_builder.speak.assert_not_called()
         assert result == hi.response_builder.response
@@ -2037,7 +2021,7 @@ class TestAlexaExtensionGaps:
                 os.environ["DEV_MODE"] = saved_dev
             _cleanup_modules("extensions.alexa.src.main")
 
-    async def test_alexa_vehicle_api_validate_id_invalid(self):
+    def test_alexa_vehicle_api_validate_id_invalid(self):
         """Line 64 -- _validate_id raises ValueError for invalid ID."""
         from extensions.alexa.src.vehicle_api import VehicleApiClient
         with pytest.raises(ValueError, match="Invalid vehicle ID"):
@@ -2045,7 +2029,7 @@ class TestAlexaExtensionGaps:
         with pytest.raises(ValueError, match="Invalid vehicle ID"):
             VehicleApiClient._validate_id("../hack")
 
-    async def test_alexa_vehicle_api_validate_id_valid(self):
+    def test_alexa_vehicle_api_validate_id_valid(self):
         """Line 64 -- _validate_id returns ID for valid input."""
         from extensions.alexa.src.vehicle_api import VehicleApiClient
         assert VehicleApiClient._validate_id("abc-123_XYZ") == "abc-123_XYZ"

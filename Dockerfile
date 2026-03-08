@@ -34,7 +34,7 @@ FROM vehicle-service AS test
 
 USER root
 RUN pip install --no-cache-dir pytest httpx pytest-asyncio pytest-cov \
-    ask-sdk-core>=1.19.0 ask-sdk-webservice-support>=1.4.0 slowapi>=0.1.9
+    ask-sdk-core>=1.19.0 ask-sdk-webservice-support>=1.3.0 slowapi>=0.1.9
 COPY pyproject.toml ./
 COPY --chown=vehicle:vehicle tests/ tests/
 COPY --chown=vehicle:vehicle extensions/ extensions/

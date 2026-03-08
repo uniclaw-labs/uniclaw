@@ -47,12 +47,7 @@
           "slots": [
             {
               "name": "temperature",
-              "type": "AMAZON.NUMBER",
-              "samples": [
-                "set it to {temperature}",
-                "at {temperature} degrees",
-                "{temperature} degrees"
-              ]
+              "type": "AMAZON.NUMBER"
             }
           ],
           "samples": [
@@ -65,7 +60,10 @@
             "preheat my car",
             "start climate at {temperature} degrees",
             "warm up the car to {temperature}",
-            "set climate to {temperature}"
+            "set climate to {temperature}",
+            "set it to {temperature}",
+            "at {temperature} degrees",
+            "{temperature} degrees"
           ]
         },
         {
@@ -115,20 +113,17 @@
           "slots": [
             {
               "name": "vehicle_name",
-              "type": "AMAZON.SearchQuery",
-              "samples": [
-                "use my {vehicle_name}",
-                "switch to {vehicle_name}",
-                "select {vehicle_name}",
-                "the {vehicle_name}"
-              ]
+              "type": "AMAZON.SearchQuery"
             }
           ],
           "samples": [
             "use my {vehicle_name}",
             "switch to the {vehicle_name}",
             "select the {vehicle_name}",
-            "I want to control the {vehicle_name}"
+            "I want to control the {vehicle_name}",
+            "switch to {vehicle_name}",
+            "select {vehicle_name}",
+            "the {vehicle_name}"
           ]
         },
         {
