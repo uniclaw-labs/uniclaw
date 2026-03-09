@@ -1,12 +1,13 @@
 """Nissan Connect provider — wraps NissanClient into VehicleProvider."""
 
-import asyncio
 
-from providers._utils import safe_float as _safe_float, safe_int as _safe_int
-from .client import NissanClient
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
+from providers._utils import safe_float as _safe_float
+from providers._utils import safe_int as _safe_int
+
+from .client import NissanClient
 
 logger = get_logger(__name__)
 
@@ -294,7 +295,7 @@ class NissanProvider(VehicleProvider):
             charge_remaining = hours * 60 + minutes if hours or minutes else None
 
         # Range
-        cruising_range_ac_on = battery_data.get("CruisingRangeAcOn", "")
+        battery_data.get("CruisingRangeAcOn", "")
         cruising_range_ac_off = battery_data.get("CruisingRangeAcOff", "")
         ev_range_meters = _safe_float(cruising_range_ac_off)
         ev_range_miles = (

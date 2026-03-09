@@ -7,29 +7,28 @@ import os
 from contextlib import asynccontextmanager
 from functools import partial
 
+from ask_sdk_core.skill_builder import SkillBuilder
+from ask_sdk_webservice_support.webservice_handler import WebserviceSkillHandler
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
-from ask_sdk_core.skill_builder import SkillBuilder
-from ask_sdk_webservice_support.webservice_handler import WebserviceSkillHandler
-
 from .intents import (
-    LaunchRequestHandler,
-    GetStatusIntentHandler,
-    LockVehicleIntentHandler,
-    UnlockVehicleIntentHandler,
-    StartClimateIntentHandler,
-    StopClimateIntentHandler,
-    StartChargeIntentHandler,
-    StopChargeIntentHandler,
-    GetLocationIntentHandler,
-    SelectVehicleIntentHandler,
-    HelpIntentHandler,
     CancelStopIntentHandler,
+    GetLocationIntentHandler,
+    GetStatusIntentHandler,
+    HelpIntentHandler,
+    LaunchRequestHandler,
+    LockVehicleIntentHandler,
+    SelectVehicleIntentHandler,
     SessionEndedRequestHandler,
+    StartChargeIntentHandler,
+    StartClimateIntentHandler,
+    StopChargeIntentHandler,
+    StopClimateIntentHandler,
+    UnlockVehicleIntentHandler,
     api_client,
 )
 

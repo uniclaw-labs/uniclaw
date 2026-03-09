@@ -1,12 +1,14 @@
 """CUPRA / SEAT Connect provider — wraps CupraClient into VehicleProvider."""
 
-import asyncio
 
-from providers._utils import safe_float as _safe_float, safe_int as _safe_int, km_to_miles as _km_to_miles
-from .client import CupraClient
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
+from providers._utils import km_to_miles as _km_to_miles
+from providers._utils import safe_float as _safe_float
+from providers._utils import safe_int as _safe_int
+
+from .client import CupraClient
 
 logger = get_logger(__name__)
 
@@ -431,7 +433,7 @@ class CupraProvider(VehicleProvider):
         tire_data = vs.get("tirePressure", vs.get("tyreStatus", {}))
         tire_warning = False
         if isinstance(tire_data, dict):
-            for key, val in tire_data.items():
+            for _key, val in tire_data.items():
                 if isinstance(val, dict) and val.get("warning"):
                     tire_warning = True
                     break

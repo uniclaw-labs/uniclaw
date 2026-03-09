@@ -1,6 +1,5 @@
 """BMW Connected Drive provider — wraps bimmer_connected into VehicleProvider."""
 
-import asyncio
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
@@ -252,7 +251,7 @@ class BmwProvider(VehicleProvider):
         # Access sub-objects safely
         fuel_battery = getattr(vehicle, "fuel_and_battery", None)
         doors_windows = getattr(vehicle, "doors_and_windows", None)
-        condition = getattr(vehicle, "condition_based_services", None)
+        getattr(vehicle, "condition_based_services", None)
         location_obj = getattr(vehicle, "vehicle_location", None)
 
         # Battery / charge info
@@ -318,7 +317,7 @@ class BmwProvider(VehicleProvider):
                     "LOCKED", "SECURED",
                 )
             # Map individual door states (open=1, closed=0)
-            for attr, key in [
+            for _attr, _key in [
                 ("lids", None),
             ]:
                 pass

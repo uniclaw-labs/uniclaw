@@ -1,6 +1,5 @@
 """Subaru STARLINK provider — wraps subarulink into VehicleProvider."""
 
-import asyncio
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger

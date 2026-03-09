@@ -127,7 +127,7 @@ class SeatClient:
         text = await resp.text()
 
         if resp.status == 401:
-            raise AuthError(f"SEAT API authentication failed (HTTP 401)")
+            raise AuthError("SEAT API authentication failed (HTTP 401)")
         if resp.status == 429:
             raise RateError("SEAT API rate limit exceeded (HTTP 429)")
         if resp.status == 204:
@@ -184,7 +184,7 @@ class SeatClient:
             "nonce": str(uuid.uuid4()),
             "state": str(uuid.uuid4()),
         }
-        auth_url_full = f"{auth_url}?{urlencode(params)}"
+        f"{auth_url}?{urlencode(params)}"
 
         # Step 2: Follow redirects to get login page, then POST credentials
         login_url = "https://identity.vwgroup.io/signin-service/v1/signin"

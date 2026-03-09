@@ -6,12 +6,9 @@ Covers:
   placeholder skipping, comment handling, and runtime env generation.
 """
 
-import sys
-from pathlib import Path
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
-
 
 # ---------------------------------------------------------------------------
 # 1. _is_sensitive() — keyword detection

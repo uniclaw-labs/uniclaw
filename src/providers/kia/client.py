@@ -8,7 +8,7 @@ Kia Connect cloud API to control Kia vehicles registered in the United States.
 import json
 import ssl
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.utils import formatdate
 from enum import IntEnum
 from pathlib import Path
@@ -21,7 +21,6 @@ from uniclaw.errors import (
     ActionAlreadyInProgressError,
     AuthError,
     VehicleApiError,
-    RateError,
 )
 from uniclaw.logging import get_logger
 
@@ -105,7 +104,7 @@ class KiaClient:
 
     def _headers(self, vehicle_key: str | None = None) -> dict[str, str]:
         utc_offset = round(
-            datetime.now(timezone.utc).astimezone().utcoffset().total_seconds() / 3600
+            datetime.now(UTC).astimezone().utcoffset().total_seconds() / 3600
         )
         client_uuid = str(uuid.uuid5(uuid.NAMESPACE_DNS, self.device_id))
         headers = {

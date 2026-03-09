@@ -7,7 +7,7 @@ All blocking calls are offloaded via ``asyncio.to_thread``.
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
@@ -441,7 +441,7 @@ class JlrProvider(VehicleProvider):
             "battery_12v_percent": battery_12v,
             "tire_pressure_warning": tire_warn,
             "low_fuel_light": _get_bool("FUEL_LEVEL_PERC"),
-            "last_synced": datetime.now(timezone.utc).strftime(
+            "last_synced": datetime.now(UTC).strftime(
                 "%Y-%m-%dT%H:%M:%SZ"
             ),
         }

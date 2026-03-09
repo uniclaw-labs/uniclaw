@@ -56,7 +56,6 @@ class TestRotateKeyMain:
                 patch.dict("sys.modules", {}),
                 patch("uniclaw.rotate_key.Path", side_effect=path_factory),
             ):
-                from uniclaw.crypto import rotate_key as _orig
 
                 with (
                     patch("uniclaw.crypto.rotate_key", mock_rotate),

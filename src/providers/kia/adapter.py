@@ -1,11 +1,11 @@
 """Kia Connect provider — wraps AuthManager + KiaClient into VehicleProvider."""
 
-import asyncio
+
+from uniclaw.logging import get_logger
+from uniclaw.provider import VehicleInfo, VehicleProvider
 
 from .auth import AuthManager
 from .client import SeatSetting
-from uniclaw.logging import get_logger
-from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
 

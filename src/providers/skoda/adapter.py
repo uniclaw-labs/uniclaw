@@ -1,6 +1,5 @@
 """Skoda Connect provider — wraps skodaconnect into VehicleProvider."""
 
-import asyncio
 
 import aiohttp
 

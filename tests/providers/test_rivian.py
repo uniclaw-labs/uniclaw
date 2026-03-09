@@ -9,15 +9,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from uniclaw.errors import AuthError, OtpTimeout, RateError, VehicleApiError
-from uniclaw.provider import VehicleInfo
 from tests.helpers.aiohttp_mocks import (
-    MockResponse, make_mock_session, make_multi_response_session,
+    MockResponse,
+    make_mock_session,
 )
 from tests.providers.conftest import (
-    make_custom_adapter, assert_normalized_status,
-    EXPECTED_STATUS_KEYS, EXPECTED_DOOR_KEYS,
+    EXPECTED_DOOR_KEYS,
+    EXPECTED_STATUS_KEYS,
 )
-
 
 # -- Shared helpers --------------------------------------------------------
 
@@ -45,11 +44,11 @@ def _assert_normalized(result: dict):
 def _assert_normalized_status(status: dict) -> None:
     """Verify all expected keys are present in the normalized status dict."""
     assert isinstance(status, dict)
-    assert EXPECTED_STATUS_KEYS <= set(status.keys()), (
+    assert set(status.keys()) >= EXPECTED_STATUS_KEYS, (
         f"Missing keys: {EXPECTED_STATUS_KEYS - set(status.keys())}"
     )
     assert isinstance(status["doors"], dict)
-    assert EXPECTED_DOOR_KEYS <= set(status["doors"].keys()), (
+    assert set(status["doors"].keys()) >= EXPECTED_DOOR_KEYS, (
         f"Missing door keys: {EXPECTED_DOOR_KEYS - set(status['doors'].keys())}"
     )
     assert isinstance(status["location"], dict)
@@ -72,7 +71,7 @@ def _make_custom_provider(cls, *, authenticated=True):
 
 import ssl
 import time
-import json
+
 
 def _make_client(cls, **extra):
     """Instantiate a client using __new__ to skip __init__ side-effects."""
@@ -146,7 +145,7 @@ class TestRivianClient:
             },
         )
         client._session = session
-        result = await client.login()
+        await client.login()
         assert client._access_token == "riv-tok"
         assert client.otp_needed is False
 
@@ -162,7 +161,7 @@ class TestRivianClient:
             },
         )
         client._session = session
-        result = await client.login()
+        await client.login()
         assert client.otp_needed is True
         assert client.otp_token == "otp-intermediate"
         assert client.otp_destination == "***1234"
@@ -189,7 +188,7 @@ class TestRivianClient:
             },
         )
         client._session = session
-        result = await client.verify_otp("123456")
+        await client.verify_otp("123456")
         assert client._access_token == "riv-tok"
         assert client.otp_needed is False
         assert client.otp_token is None
@@ -1025,8 +1024,6 @@ class TestRivianAuthGuardsAndPassthrough:
         provider._client.otp_needed = False
 
         # Simulate: first check fails, enters lock, second check passes
-        call_count = 0
-        orig = provider._authenticated
 
         async def mock_do_login():
             return True

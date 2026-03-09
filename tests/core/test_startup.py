@@ -5,7 +5,7 @@ and skipped when they are missing.
 """
 
 import os
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 import pytest
 

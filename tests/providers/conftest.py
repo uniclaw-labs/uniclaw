@@ -9,7 +9,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-
 # ── Expected normalized status keys ─────────────────────────────────
 
 EXPECTED_STATUS_KEYS = {
@@ -46,11 +45,11 @@ EXPECTED_DOOR_KEYS = {
 def assert_normalized_status(status: dict) -> None:
     """Verify all expected keys are present in a normalized status dict."""
     assert isinstance(status, dict)
-    assert EXPECTED_STATUS_KEYS <= set(status.keys()), (
+    assert set(status.keys()) >= EXPECTED_STATUS_KEYS, (
         f"Missing keys: {EXPECTED_STATUS_KEYS - set(status.keys())}"
     )
     assert isinstance(status["doors"], dict)
-    assert EXPECTED_DOOR_KEYS <= set(status["doors"].keys()), (
+    assert set(status["doors"].keys()) >= EXPECTED_DOOR_KEYS, (
         f"Missing door keys: {EXPECTED_DOOR_KEYS - set(status['doors'].keys())}"
     )
     assert isinstance(status["location"], dict)

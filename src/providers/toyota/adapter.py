@@ -1,12 +1,12 @@
 """Toyota provider -- wraps ToyotaClient into VehicleProvider."""
 
-import asyncio
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
+from providers._utils import safe_float as _safe_float
+from providers._utils import safe_int as _safe_int
 
-from providers._utils import safe_float as _safe_float, safe_int as _safe_int
 from .client import ToyotaClient
 
 logger = get_logger(__name__)
@@ -239,7 +239,7 @@ class ToyotaProvider(VehicleProvider):
         """Parse Toyota multi-endpoint status into a normalized dict."""
         status_data = raw.get("status", {})
         location_data = raw.get("location", {})
-        health_data = raw.get("health", {})
+        raw.get("health", {})
 
         # The status payload may be nested
         vs = status_data.get("vehicleStatus", status_data.get("payload", status_data))
@@ -336,7 +336,7 @@ class ToyotaProvider(VehicleProvider):
         tires = vs.get("tirePressure", vs.get("tireStatus", {}))
         tire_warning = False
         if isinstance(tires, dict):
-            for key, val in tires.items():
+            for _key, val in tires.items():
                 if isinstance(val, dict) and val.get("warning"):
                     tire_warning = True
                     break

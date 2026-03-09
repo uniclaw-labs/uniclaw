@@ -12,7 +12,7 @@ Supports all three brands via the ``brand`` parameter:
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
@@ -459,7 +459,7 @@ class HyundaiKiaProvider(VehicleProvider):
             else:
                 last_synced = str(last_synced)
         else:
-            last_synced = datetime.now(timezone.utc).strftime(
+            last_synced = datetime.now(UTC).strftime(
                 "%Y-%m-%dT%H:%M:%SZ"
             )
 

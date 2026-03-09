@@ -5,6 +5,9 @@
 # Run from the repo root:
 #   ./extensions/google_home/setup.sh
 #
+# ShellCheck: ANSI color variables in printf format strings are intentional and safe
+# (they contain only escape sequences, never user input).
+# shellcheck disable=SC2059
 set -euo pipefail
 
 # ── Colors ──────────────────────────────────────────────────────────
@@ -214,7 +217,7 @@ step 4 "Verifying deployment"
 
 info "Waiting for Google Home extension to start..."
 HEALTHY=""
-for i in $(seq 1 15); do
+for _i in $(seq 1 15); do
   if curl -sf http://localhost:8444/health >/dev/null 2>&1; then
     HEALTHY=1
     break

@@ -4,14 +4,12 @@ Validates syntax, structure, and required patterns in setup.sh
 and extension setup scripts without executing them.
 """
 
-import os
 import re
 import stat
 import subprocess
 from pathlib import Path
 
 import pytest
-
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 

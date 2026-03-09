@@ -1,6 +1,7 @@
 """Mazda Connected Services provider — wraps pymazda into VehicleProvider."""
 
-import asyncio
+
+import contextlib
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
@@ -86,10 +87,8 @@ class MazdaProvider(VehicleProvider):
         try:
             # Close existing client before reconnecting
             if self._client is not None:
-                try:
+                with contextlib.suppress(Exception):
                     await self._client.close()
-                except Exception:
-                    pass
             return await self.authenticate()
         except Exception as e:
             logger.error("Mazda session refresh failed: %s", e)
@@ -118,7 +117,7 @@ class MazdaProvider(VehicleProvider):
         vehicles = []
         for v in self._vehicles:
             vehicle_id = str(v.get("id", ""))
-            vin = v.get("vin", "")
+            v.get("vin", "")
             nickname = v.get("nickname", "")
             car_line = v.get("carlineName", "")
             model_year = v.get("modelYear", "")
@@ -300,7 +299,7 @@ class MazdaProvider(VehicleProvider):
         alert_info = _deep_get(status, "alertInfo", {})
         remote_info = _deep_get(status, "remoteInfo", {})
         position = _deep_get(remote_info, "PositionInfo.Position", {})
-        door_info = _deep_get(remote_info, "ResidualFuel", {})
+        _deep_get(remote_info, "ResidualFuel", {})
 
         # Battery / EV data (only if ev_status present)
         battery_percent = None
@@ -333,7 +332,7 @@ class MazdaProvider(VehicleProvider):
             ) is not None
 
         # Fuel range
-        fuel_remaining = _deep_get(remote_info, "ResidualFuel.RemainFuelLit")
+        _deep_get(remote_info, "ResidualFuel.RemainFuelLit")
         fuel_range_km = _deep_get(remote_info, "ResidualFuel.RemainFuelRange")
         fuel_range_miles = (
             round(fuel_range_km * 0.621371, 1)

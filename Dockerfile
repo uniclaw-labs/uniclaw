@@ -33,8 +33,8 @@ CMD ["uvicorn", "uniclaw.main:app", "--host", "0.0.0.0", "--port", "8100", "--lo
 FROM vehicle-service AS test
 
 USER root
-RUN pip install --no-cache-dir pytest httpx pytest-asyncio pytest-cov \
-    ask-sdk-core>=1.19.0 ask-sdk-webservice-support>=1.3.0 slowapi>=0.1.9
+RUN pip install --no-cache-dir pytest httpx pytest-asyncio pytest-cov "ruff>=0.8.0" \
+    "ask-sdk-core>=1.19.0" "ask-sdk-webservice-support>=1.3.0" "slowapi>=0.1.9"
 COPY pyproject.toml ./
 COPY --chown=vehicle:vehicle tests/ tests/
 COPY --chown=vehicle:vehicle extensions/ extensions/

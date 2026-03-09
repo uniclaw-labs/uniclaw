@@ -10,13 +10,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from uniclaw.errors import AuthError, VehicleApiError
-from uniclaw.provider import VehicleInfo, VehicleProvider
 from tests.providers.conftest import (
-    install_mock_module,
-    cleanup_modules,
-    assert_normalized_status,
     EXPECTED_STATUS_KEYS,
-    EXPECTED_DOOR_KEYS,
+    assert_normalized_status,
+    cleanup_modules,
+    install_mock_module,
 )
 
 VID = "TEST_VIN_123"
@@ -112,9 +110,8 @@ class TestPorscheAdapterLifecycle:
             "pyporscheconnectapi": MagicMock(),
             "pyporscheconnectapi.connection": MagicMock(Connection=mock_conn_cls),
             "pyporscheconnectapi.client": MagicMock(Client=mock_client_cls),
-        }):
-            with pytest.raises(AuthError, match="Porsche authentication failed"):
-                await p._do_authenticate()
+        }), pytest.raises(AuthError, match="Porsche authentication failed"):
+            await p._do_authenticate()
 
     @pytest.mark.asyncio
     async def test_refresh_session_close_error(self):
@@ -422,7 +419,7 @@ class TestPorscheAdapterStatusParsing:
             "lastUpdated": "2024-01-15T10:00:00Z",
         }
         status = PorscheProvider._parse_status(overview)
-        assert EXPECTED_STATUS_KEYS <= set(status.keys())
+        assert set(status.keys()) >= EXPECTED_STATUS_KEYS
         assert status["battery_percent"] == 80
         assert status["is_charging"] is True
 
@@ -430,7 +427,7 @@ class TestPorscheAdapterStatusParsing:
         from providers.porsche.adapter import PorscheProvider
 
         status = PorscheProvider._parse_status({})
-        assert EXPECTED_STATUS_KEYS <= set(status.keys())
+        assert set(status.keys()) >= EXPECTED_STATUS_KEYS
 
     def test_parse_status_ev_only_range(self):
         from providers.porsche.adapter import PorscheProvider
@@ -548,9 +545,8 @@ class TestPorscheAdapterGapFill:
 
         with patch.dict(sys.modules, {
             "pyporscheconnectapi.connection": None,
-        }):
-            with pytest.raises(VehicleApiError, match="not installed"):
-                await p.authenticate()
+        }), pytest.raises(VehicleApiError, match="not installed"):
+            await p.authenticate()
 
     @pytest.mark.asyncio
     async def test_refresh_vehicle_data_not_authenticated(self):

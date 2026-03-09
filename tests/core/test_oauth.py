@@ -287,7 +287,7 @@ class TestOAuthModule:
             verify_access_token(token, "wrong-secret")
 
     def test_bcrypt_verify_correct(self):
-        from uniclaw.oauth import OAuthClient, ClientRegistry, hash_secret
+        from uniclaw.oauth import ClientRegistry, OAuthClient, hash_secret
 
         registry = ClientRegistry()
         client = OAuthClient(
@@ -300,15 +300,16 @@ class TestOAuthModule:
         assert registry.verify_secret(client, "wrong-secret") is False
 
     def test_has_scope_helper(self):
-        from uniclaw.oauth import has_scope, TokenPayload
+        from uniclaw.oauth import TokenPayload, has_scope
 
         payload = TokenPayload(client_id="c", scopes=["vehicles:read"], exp=9999999999)
         assert has_scope(payload, "vehicles:read") is True
         assert has_scope(payload, "vehicles:write") is False
 
     def test_build_client_registry_skips_empty(self):
-        from uniclaw.oauth import build_client_registry
         from unittest.mock import MagicMock
+
+        from uniclaw.oauth import build_client_registry
 
         settings = MagicMock()
         settings.get_oauth_zeroclaw_client_id.return_value = ""

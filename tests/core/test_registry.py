@@ -1,15 +1,16 @@
 """Tests for VehicleRegistry — core functionality and edge cases."""
 
-import pytest
 from unittest.mock import AsyncMock, MagicMock
 
-from providers import DemoProvider
+import pytest
+
 from uniclaw.provider import VehicleInfo, VehicleProvider
 from uniclaw.registry import (
     ProviderNotFoundError,
     VehicleNotFoundError,
     VehicleRegistry,
 )
+from providers import DemoProvider
 
 pytestmark = pytest.mark.asyncio
 

@@ -1,4 +1,7 @@
 #!/bin/sh
+# ShellCheck: envsubst requires single-quoted variable lists to prevent
+# premature shell expansion — the literal $VAR names are intentional.
+# shellcheck disable=SC2016
 set -e
 
 # ── Fetch OAuth2 access token (if client credentials are configured) ─

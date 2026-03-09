@@ -1,8 +1,8 @@
 """Demo vehicle provider — fake vehicles for testing and development."""
 
-from uniclaw.logging import get_logger
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
+from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
@@ -145,7 +145,7 @@ class DemoProvider(VehicleProvider):
 
     async def get_vehicle_status(self, vehicle_id: str) -> dict:
         status = _DEMO_STATUS.get(vehicle_id, _DEMO_STATUS["demo-ev-001"]).copy()
-        status["last_synced"] = datetime.now(timezone.utc).strftime(
+        status["last_synced"] = datetime.now(UTC).strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         )
         return status

@@ -4,28 +4,19 @@ Source: providers/kia/adapter.py, providers/kia/client.py, providers/kia/auth.py
 """
 
 import asyncio
-import json
 import os
 import ssl
 import tempfile
 import time
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from uniclaw.errors import AuthError, OtpTimeout, VehicleApiError
-from uniclaw.provider import VehicleInfo
 from tests.helpers.aiohttp_mocks import (
     MockResponse,
     make_mock_session,
-    make_multi_response_session,
 )
-from tests.providers.conftest import (
-    make_custom_adapter, assert_normalized_status,
-    EXPECTED_STATUS_KEYS, EXPECTED_DOOR_KEYS,
-)
-
 
 # ── Shared helpers ────────────────────────────────────────────────
 
@@ -70,7 +61,6 @@ def _error_response(error_code: int, message: str = "fail") -> MockResponse:
 
 
 # Source: tests/test_kia_client.py
-import time
 
 def _make_client(cls, **extra):
     """Instantiate a client using __new__ to skip __init__ side-effects."""
@@ -86,7 +76,6 @@ def _make_client(cls, **extra):
     return c
 
 
-import aiohttp
 
 # Patch SSL globally so no real SSL context is created
 _mock_ssl = MagicMock(spec=ssl.SSLContext)
@@ -206,7 +195,6 @@ class TestKiaHandleResponse:
                 await client._handle_response(resp)
 
     async def test_unknown_error_raises_vehicle_api_error(self, client):
-        from uniclaw.errors import VehicleApiError
 
         resp = MockResponse(
             200,
@@ -248,7 +236,7 @@ class TestAuthentication:
             headers={"xid": "xid-val", "sid": "tmp-sid"},
         )
         client._session = session
-        payload = await client.login_with_password()
+        await client.login_with_password()
         assert client.otp_key == "otp123"
         assert client.otp_xid == "xid-val"
         # session_id should NOT be set from a partial OTP login
@@ -383,7 +371,6 @@ class TestVehicleDiscovery:
         assert client.find_vehicle_key("VIN1") == "vk1"
 
     def test_find_vehicle_key_not_found(self, client):
-        from uniclaw.errors import VehicleApiError
 
         client.vehicles = []
         with pytest.raises(VehicleApiError, match="not found"):
@@ -411,7 +398,6 @@ class TestVehicleStatus:
         assert result["lastVehicleInfo"]["odo"] == 5000
 
     async def test_get_cached_vehicle_status_empty_raises(self, client):
-        from uniclaw.errors import VehicleApiError
 
         session = make_mock_session(
             200,
@@ -461,7 +447,6 @@ class TestDoorLockUnlock:
         assert client.last_action == result
 
     async def test_lock_unknown_vehicle(self, client):
-        from uniclaw.errors import VehicleApiError
 
         with pytest.raises(VehicleApiError, match="not found"):
             await client.lock("NOPE")
@@ -910,7 +895,6 @@ class TestKiaAuthManager:
 
         # Monkey-patch _do_login to simulate the flow
         # We need session_id to be set after login_with_password call
-        original_login = am.client.login_with_password
 
         async def login_side_effect():
             am.client.session_id = "new-sid"

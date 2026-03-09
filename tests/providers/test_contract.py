@@ -20,6 +20,7 @@ Source: tests/test_custom_clients.py, tests/test_adapter_deep_final.py
 """
 
 import asyncio
+import contextlib
 import importlib
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -27,11 +28,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from uniclaw.errors import AuthError, RateError, VehicleApiError
-from uniclaw.provider import VehicleInfo
 from tests.helpers.aiohttp_mocks import (
     MockResponse,
     make_mock_session,
-    make_multi_response_session,
 )
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -608,10 +607,8 @@ class TestCustomAdapterCommandErrors:
         for attr in ["request_refresh", "refresh", "request_diagnostics",
                       "get_vehicle_status", "wake_vehicle"]:
             setattr(p._client, attr, AsyncMock(side_effect=RuntimeError("x")))
-        try:
+        with contextlib.suppress(VehicleApiError, RuntimeError, AttributeError, TypeError):
             await p.refresh_vehicle_data(VID)
-        except (VehicleApiError, RuntimeError, AttributeError, TypeError):
-            pass
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("method", ["lock", "unlock", "stop_climate",
@@ -629,14 +626,10 @@ class TestCustomAdapterCommandErrors:
         # Make ALL client methods fail
         for attr_name in dir(p._client):
             if not attr_name.startswith("_"):
-                try:
+                with contextlib.suppress(AttributeError, TypeError):
                     setattr(p._client, attr_name, AsyncMock(side_effect=RuntimeError("x")))
-                except (AttributeError, TypeError):
-                    pass
-        try:
+        with contextlib.suppress(VehicleApiError, RuntimeError, AttributeError, TypeError):
             await getattr(p, method)(VID)
-        except (VehicleApiError, RuntimeError, AttributeError, TypeError):
-            pass
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("module_path,cls_name,provider_type,_", _CUSTOM_ADAPTERS)
@@ -651,14 +644,10 @@ class TestCustomAdapterCommandErrors:
             p._otp_destination = None
         for attr_name in dir(p._client):
             if not attr_name.startswith("_"):
-                try:
+                with contextlib.suppress(AttributeError, TypeError):
                     setattr(p._client, attr_name, AsyncMock(side_effect=RuntimeError("x")))
-                except (AttributeError, TypeError):
-                    pass
-        try:
+        with contextlib.suppress(VehicleApiError, RuntimeError, AttributeError, TypeError):
             await p.start_climate(VID, temp=72)
-        except (VehicleApiError, RuntimeError, AttributeError, TypeError):
-            pass
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("module_path,cls_name,provider_type,_", _CUSTOM_ADAPTERS)
@@ -673,11 +662,7 @@ class TestCustomAdapterCommandErrors:
             p._otp_destination = None
         for attr_name in dir(p._client):
             if not attr_name.startswith("_"):
-                try:
+                with contextlib.suppress(AttributeError, TypeError):
                     setattr(p._client, attr_name, AsyncMock(side_effect=RuntimeError("x")))
-                except (AttributeError, TypeError):
-                    pass
-        try:
+        with contextlib.suppress(VehicleApiError, RuntimeError, AttributeError, TypeError):
             await p.set_charge_limits(VID, ac=80, dc=90)
-        except (VehicleApiError, RuntimeError, AttributeError, TypeError):
-            pass

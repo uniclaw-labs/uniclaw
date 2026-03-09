@@ -3,21 +3,19 @@
 Source: providers.toyota.adapter, providers.toyota.client
 """
 
-import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from uniclaw.errors import AuthError, VehicleApiError
-from uniclaw.provider import VehicleInfo
 from tests.helpers.aiohttp_mocks import (
-    MockResponse, make_mock_session, make_multi_response_session,
+    MockResponse,
+    make_mock_session,
 )
 from tests.providers.conftest import (
-    make_custom_adapter, assert_normalized_status,
-    EXPECTED_STATUS_KEYS, EXPECTED_DOOR_KEYS,
+    EXPECTED_DOOR_KEYS,
+    EXPECTED_STATUS_KEYS,
 )
-
 
 # -- Shared helpers --------------------------------------------------------
 
@@ -45,11 +43,11 @@ def _assert_normalized(result: dict):
 def _assert_normalized_status(status: dict) -> None:
     """Verify all expected keys are present in the normalized status dict."""
     assert isinstance(status, dict)
-    assert EXPECTED_STATUS_KEYS <= set(status.keys()), (
+    assert set(status.keys()) >= EXPECTED_STATUS_KEYS, (
         f"Missing keys: {EXPECTED_STATUS_KEYS - set(status.keys())}"
     )
     assert isinstance(status["doors"], dict)
-    assert EXPECTED_DOOR_KEYS <= set(status["doors"].keys()), (
+    assert set(status["doors"].keys()) >= EXPECTED_DOOR_KEYS, (
         f"Missing door keys: {EXPECTED_DOOR_KEYS - set(status['doors'].keys())}"
     )
     assert isinstance(status["location"], dict)
@@ -72,7 +70,7 @@ def _make_custom_provider(cls, *, authenticated=True):
 
 import ssl
 import time
-import json
+
 
 def _make_client(cls, **extra):
     """Instantiate a client using __new__ to skip __init__ side-effects."""
@@ -351,7 +349,6 @@ class TestToyotaClient_ClientDeep1:
     # -- Line 170: authenticate network error
     @pytest.mark.asyncio
     async def test_authenticate_network_error(self):
-        import aiohttp
         c = self._make()
         c._access_token = None
         session = MagicMock()
@@ -367,7 +364,6 @@ class TestToyotaClient_ClientDeep1:
     # -- Lines 215-217: refresh_auth connection error returns False
     @pytest.mark.asyncio
     async def test_refresh_auth_connection_error(self):
-        import aiohttp
         c = self._make()
         session = MagicMock()
         for m in ("get", "post", "put", "request"):
@@ -476,7 +472,7 @@ class TestToyotaClient_ClientDeep1:
     async def test_start_engine(self):
         c = self._make()
         c._post = AsyncMock(return_value={"commandId": "CMD1"})
-        result = await c.start_engine("VIN1")
+        await c.start_engine("VIN1")
         assert c.last_command_id == "CMD1"
 
     # -- Lines 362-365: stop_engine
@@ -484,7 +480,7 @@ class TestToyotaClient_ClientDeep1:
     async def test_stop_engine(self):
         c = self._make()
         c._post = AsyncMock(return_value={"commandId": "CMD2"})
-        result = await c.stop_engine("VIN1")
+        await c.stop_engine("VIN1")
         assert c.last_command_id == "CMD2"
 
     # -- Lines 445-446: check_command_status error returns True
@@ -1117,7 +1113,7 @@ class TestToyotaAdapterCommands:
 # Source: tests/test_adapter_deep_final.py
 class TestToyotaParseStatusDeep:
     def test_full(self):
-        from providers.toyota.adapter import ToyotaProvider, _safe_float, _safe_int, _door_val
+        from providers.toyota.adapter import ToyotaProvider, _door_val, _safe_float, _safe_int
         raw = {
             "status": {
                 "vehicleStatus": {

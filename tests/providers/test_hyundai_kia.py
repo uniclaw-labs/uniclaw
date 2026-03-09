@@ -5,19 +5,17 @@ Source: providers/hyundai_kia/adapter.py
 
 import asyncio
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from uniclaw.errors import AuthError, VehicleApiError
-from uniclaw.provider import VehicleInfo, VehicleProvider
+from uniclaw.provider import VehicleProvider
 from tests.providers.conftest import (
-    install_mock_module,
-    cleanup_modules,
     assert_normalized_status,
-    EXPECTED_STATUS_KEYS,
-    EXPECTED_DOOR_KEYS,
+    cleanup_modules,
+    install_mock_module,
 )
 
 VID = "TEST_VIN_123"
@@ -380,7 +378,7 @@ class TestHyundaiKiaAdapterStatusParsing:
         vehicle.tire_pressure_all_warning = True
         vehicle.tire_pressure_rear_left_warning = None
         vehicle.low_fuel_light = True
-        vehicle.last_updated_at = datetime(2024, 1, 15, tzinfo=timezone.utc)
+        vehicle.last_updated_at = datetime(2024, 1, 15, tzinfo=UTC)
         vehicle.ev_battery_preconditioning = True
 
         status = HyundaiKiaProvider._parse_status(vehicle)
@@ -498,7 +496,7 @@ class TestHyundaiKiaAdapterStatusParsing:
         v.tire_pressure_all_warning = True
         v.tire_pressure_rear_left_warning = None
         v.low_fuel_light = True
-        v.last_updated_at = datetime(2025, 1, 1, tzinfo=timezone.utc)
+        v.last_updated_at = datetime(2025, 1, 1, tzinfo=UTC)
         v.ev_battery_preconditioning = True
 
         result = HyundaiKiaProvider._parse_status(v)

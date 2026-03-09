@@ -17,7 +17,7 @@ import ssl
 import time
 import uuid
 from typing import Any
-from urllib.parse import urlencode, urlparse, parse_qs
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import aiohttp
 import certifi
@@ -235,7 +235,7 @@ class CupraClient:
                 # VW Group identity might redirect to a login form
                 # or return a form with CSRF token
                 text = await resp.text()
-                login_url = str(resp.url)
+                str(resp.url)
 
                 # Extract CSRF token and relay state from response
                 csrf_token = ""

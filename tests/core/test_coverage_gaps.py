@@ -367,6 +367,7 @@ class TestAlexaTokenManager:
             env.pop("OAUTH_ALEXA_CLIENT_SECRET", None)
             with patch.dict(os.environ, env, clear=True):
                 import importlib
+
                 from extensions.alexa.src import vehicle_api as alexa_api
                 importlib.reload(alexa_api)
                 mgr = alexa_api._token_manager
@@ -393,6 +394,7 @@ class TestAlexaTokenManager:
             "OAUTH_ALEXA_CLIENT_SECRET": "secret",
         }, clear=False):
             import importlib
+
             from extensions.alexa.src import vehicle_api as alexa_api
             importlib.reload(alexa_api)
             mgr = alexa_api._token_manager
@@ -420,6 +422,7 @@ class TestAlexaTokenManager:
             "OAUTH_ALEXA_CLIENT_SECRET": "secret",
         }, clear=False):
             import importlib
+
             from extensions.alexa.src import vehicle_api as alexa_api
             importlib.reload(alexa_api)
             mgr = alexa_api._token_manager
@@ -442,6 +445,7 @@ class TestAlexaTokenManager:
             "OAUTH_ALEXA_CLIENT_SECRET": "secret",
         }, clear=False):
             import importlib
+
             from extensions.alexa.src import vehicle_api as alexa_api
             importlib.reload(alexa_api)
             mgr = alexa_api._token_manager
@@ -454,6 +458,7 @@ class TestGoogleHomeTokenManager:
     def _reload_gh_api(self):
         """Reload google home vehicle_api with test env."""
         import importlib
+
         from extensions.google_home.src import vehicle_api as gh_api
         importlib.reload(gh_api)
         return gh_api
@@ -468,6 +473,7 @@ class TestGoogleHomeTokenManager:
             env.pop("OAUTH_GOOGLE_HOME_CLIENT_SECRET", None)
             with patch.dict(os.environ, env, clear=True):
                 import importlib
+
                 from extensions.google_home.src import vehicle_api as gh_api
                 importlib.reload(gh_api)
                 mgr = gh_api._token_manager
@@ -499,6 +505,7 @@ class TestGoogleHomeTokenManager:
             "OAUTH_GOOGLE_HOME_CLIENT_SECRET": "secret",
         }, clear=False):
             import importlib
+
             from extensions.google_home.src import vehicle_api as gh_api
             importlib.reload(gh_api)
             mgr = gh_api._token_manager

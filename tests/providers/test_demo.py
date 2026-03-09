@@ -6,7 +6,6 @@ Source: providers/demo/adapter.py
 import pytest
 
 from providers import DemoProvider
-from uniclaw.provider import VehicleInfo
 
 pytestmark = pytest.mark.asyncio
 

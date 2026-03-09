@@ -5,18 +5,16 @@ Source: providers/tesla/adapter.py
 
 import asyncio
 import sys
-from unittest.mock import AsyncMock, MagicMock, patch, PropertyMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from uniclaw.errors import AuthError, VehicleApiError
-from uniclaw.provider import VehicleInfo, VehicleProvider
+from uniclaw.provider import VehicleProvider
 from tests.providers.conftest import (
-    install_mock_module,
-    cleanup_modules,
-    assert_normalized_status,
     EXPECTED_STATUS_KEYS,
-    EXPECTED_DOOR_KEYS,
+    assert_normalized_status,
+    install_mock_module,
 )
 
 VID = "TEST_VIN_123"
@@ -129,7 +127,7 @@ class TestTeslaAdapterLifecycle:
         p = TeslaProvider.__new__(TeslaProvider)
         p._access_token = "tok"
         p._api = None
-        api = p._ensure_api()
+        p._ensure_api()
         assert p._api is not None
 
     @pytest.mark.asyncio
@@ -443,7 +441,7 @@ class TestTeslaAdapterStatusParsing:
             },
         }
         status = TeslaProvider._parse_status(data)
-        assert EXPECTED_STATUS_KEYS <= set(status.keys())
+        assert set(status.keys()) >= EXPECTED_STATUS_KEYS
         assert status["battery_percent"] == 78
         assert status["is_charging"] is True
         assert status["is_plugged_in"] is True
@@ -460,7 +458,7 @@ class TestTeslaAdapterStatusParsing:
         from providers.tesla.adapter import TeslaProvider
 
         status = TeslaProvider._parse_status({})
-        assert EXPECTED_STATUS_KEYS <= set(status.keys())
+        assert set(status.keys()) >= EXPECTED_STATUS_KEYS
         assert status["battery_percent"] is None
         assert status["is_charging"] is False
 

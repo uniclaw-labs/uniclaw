@@ -11,7 +11,6 @@ Covers:
 
 import os
 import time
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -48,9 +47,10 @@ def _set_channel_oauth_env(tmp_path):
 async def channel_client(mock_registry, tmp_path):
     """Async test client with channel OAuth2 registry initialized."""
     from httpx import ASGITransport, AsyncClient
-    from uniclaw.main import app
+
     import uniclaw.main as main_mod
     from uniclaw.channel_oauth import build_channel_oauth_registry
+    from uniclaw.main import app
     from uniclaw.oauth import build_client_registry
 
     main_mod.registry = mock_registry
@@ -261,7 +261,6 @@ class TestChannelOAuthCallback:
 
     @patch("uniclaw.channel_oauth.aiohttp.ClientSession")
     async def test_lark_callback_validates_credentials(self, mock_session_cls, channel_client):
-        import uniclaw.main as main_mod
 
         # Mock Lark tenant token response
         mock_resp = AsyncMock()
@@ -377,7 +376,7 @@ class TestChannelOAuthModule:
 
     def test_write_and_read_channel_tokens(self, tmp_path):
         """Test the token persistence helpers."""
-        from uniclaw.routes.channels import _write_channel_tokens, _read_channel_tokens
+        from uniclaw.routes.channels import _read_channel_tokens, _write_channel_tokens
 
         token_path = tmp_path / "test_tokens.env"
 

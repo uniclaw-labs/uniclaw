@@ -1,12 +1,12 @@
 """Volvo provider -- wraps VolvoClient into VehicleProvider."""
 
-import asyncio
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
+from providers._utils import safe_float as _safe_float
+from providers._utils import safe_int as _safe_int
 
-from providers._utils import safe_float as _safe_float, safe_int as _safe_int
 from .client import VolvoClient
 
 logger = get_logger(__name__)

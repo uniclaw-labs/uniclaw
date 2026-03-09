@@ -12,8 +12,6 @@ import asyncio
 import json
 import ssl
 import time
-import uuid
-from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlencode
 
@@ -176,7 +174,7 @@ class HondaClient:
             self._token_expiry = 0
             raise AuthError("Honda authentication expired")
         if resp.status == 403:
-            raise AuthError(f"Honda access denied (HTTP 403)")
+            raise AuthError("Honda access denied (HTTP 403)")
         if resp.status >= 400:
             raise VehicleApiError(
                 f"Honda API error (HTTP {resp.status}): {text[:500]}"

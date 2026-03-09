@@ -11,8 +11,8 @@ import logging
 import os
 import sys
 
-from .formatters import JSONFormatter, ConsoleFormatter
 from .filters import RedactSecretsFilter
+from .formatters import ConsoleFormatter, JSONFormatter
 
 
 def configure_logging(

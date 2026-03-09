@@ -1,12 +1,11 @@
 """Tests for the AuthManager."""
 
-import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
 
-from providers.kia.auth import AuthManager
 from uniclaw.errors import AuthError
+from providers.kia.auth import AuthManager
 
 
 @pytest.fixture

@@ -3,21 +3,19 @@
 Source: providers.honda.adapter, providers.honda.client
 """
 
-import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from uniclaw.errors import AuthError, VehicleApiError
-from uniclaw.provider import VehicleInfo
 from tests.helpers.aiohttp_mocks import (
-    MockResponse, make_mock_session, make_multi_response_session,
+    MockResponse,
+    make_mock_session,
 )
 from tests.providers.conftest import (
-    make_custom_adapter, assert_normalized_status,
-    EXPECTED_STATUS_KEYS, EXPECTED_DOOR_KEYS,
+    EXPECTED_DOOR_KEYS,
+    EXPECTED_STATUS_KEYS,
 )
-
 
 # -- Shared helpers --------------------------------------------------------
 
@@ -45,11 +43,11 @@ def _assert_normalized(result: dict):
 def _assert_normalized_status(status: dict) -> None:
     """Verify all expected keys are present in the normalized status dict."""
     assert isinstance(status, dict)
-    assert EXPECTED_STATUS_KEYS <= set(status.keys()), (
+    assert set(status.keys()) >= EXPECTED_STATUS_KEYS, (
         f"Missing keys: {EXPECTED_STATUS_KEYS - set(status.keys())}"
     )
     assert isinstance(status["doors"], dict)
-    assert EXPECTED_DOOR_KEYS <= set(status["doors"].keys()), (
+    assert set(status["doors"].keys()) >= EXPECTED_DOOR_KEYS, (
         f"Missing door keys: {EXPECTED_DOOR_KEYS - set(status['doors'].keys())}"
     )
     assert isinstance(status["location"], dict)
@@ -70,9 +68,10 @@ def _make_custom_provider(cls, *, authenticated=True):
 
 
 
+import json
 import ssl
 import time
-import json
+
 
 def _make_client(cls, **extra):
     """Instantiate a client using __new__ to skip __init__ side-effects."""
@@ -149,7 +148,7 @@ class TestHondaClient:
             "access_token": "hon-tok", "refresh_token": "hon-ref", "expires_in": 3600
         })
         client._session = session
-        result = await client.login()
+        await client.login()
         assert client._access_token == "hon-tok"
 
     @pytest.mark.asyncio
@@ -363,7 +362,6 @@ class TestHondaClient_ClientDeep1:
     # -- Lines 156-157: _request network error
     @pytest.mark.asyncio
     async def test_request_network_error(self):
-        import aiohttp
         c = self._make()
         c._ensure_token = AsyncMock()
         c._throttle = AsyncMock()
@@ -436,7 +434,6 @@ class TestHondaClient_ClientDeep1:
     # -- Line 245: login network error
     @pytest.mark.asyncio
     async def test_login_network_error(self):
-        import aiohttp
         c = self._make()
         c._access_token = None
         c._token_expiry = 0
@@ -454,7 +451,6 @@ class TestHondaClient_ClientDeep1:
     # -- Line 295: _refresh_access_token network error
     @pytest.mark.asyncio
     async def test_refresh_network_error(self):
-        import aiohttp
         c = self._make()
         session = MagicMock()
         for m in ("get", "post", "put", "request"):
@@ -511,30 +507,30 @@ class TestHondaClient_ClientDeep1:
     async def test_get_vehicle_status_eu(self):
         c = self._make(region="EU")
         c._get = AsyncMock(return_value={"battery": 80})
-        result = await c.get_vehicle_status("VIN1")
-        c._get.assert_awaited_with(f"/vehicles/VIN1/status")
+        await c.get_vehicle_status("VIN1")
+        c._get.assert_awaited_with("/vehicles/VIN1/status")
 
     @pytest.mark.asyncio
     async def test_get_vehicle_status_na(self):
         c = self._make(region="NA")
         c._get = AsyncMock(return_value={"battery": 90})
-        result = await c.get_vehicle_status("VIN1")
-        c._get.assert_awaited_with(f"/v2/vehicles/VIN1/status")
+        await c.get_vehicle_status("VIN1")
+        c._get.assert_awaited_with("/v2/vehicles/VIN1/status")
 
     # -- Lines 347-352: request_vehicle_data_sync EU/NA
     @pytest.mark.asyncio
     async def test_request_vehicle_data_sync_eu(self):
         c = self._make(region="EU")
         c._post = AsyncMock(return_value={"requestId": "R1"})
-        result = await c.request_vehicle_data_sync("VIN1")
+        await c.request_vehicle_data_sync("VIN1")
         assert c.last_request_id == "R1"
-        c._post.assert_awaited_with(f"/vehicles/VIN1/refresh")
+        c._post.assert_awaited_with("/vehicles/VIN1/refresh")
 
     @pytest.mark.asyncio
     async def test_request_vehicle_data_sync_na(self):
         c = self._make(region="NA")
         c._post = AsyncMock(return_value={"commandToken": "T1"})
-        result = await c.request_vehicle_data_sync("VIN1")
+        await c.request_vehicle_data_sync("VIN1")
         assert c.last_request_id == "T1"
 
     # -- Line 359: lock EU
@@ -543,7 +539,7 @@ class TestHondaClient_ClientDeep1:
         c = self._make(region="EU")
         c._post = AsyncMock(return_value={"requestId": "L1"})
         await c.lock("VIN1")
-        c._post.assert_awaited_with(f"/vehicles/VIN1/lock")
+        c._post.assert_awaited_with("/vehicles/VIN1/lock")
 
     # -- Line 368: unlock EU
     @pytest.mark.asyncio
@@ -551,7 +547,7 @@ class TestHondaClient_ClientDeep1:
         c = self._make(region="EU")
         c._post = AsyncMock(return_value={"requestId": "U1"})
         await c.unlock("VIN1")
-        c._post.assert_awaited_with(f"/vehicles/VIN1/unlock")
+        c._post.assert_awaited_with("/vehicles/VIN1/unlock")
 
     # -- Lines 393, 396: start_climate EU with defrost
     @pytest.mark.asyncio
@@ -560,7 +556,7 @@ class TestHondaClient_ClientDeep1:
         c._post = AsyncMock(return_value={"requestId": "C1"})
         await c.start_climate("VIN1", temp=72, defrost=True)
         call_args = c._post.call_args
-        assert call_args[0][0] == f"/vehicles/VIN1/climate/start"
+        assert call_args[0][0] == "/vehicles/VIN1/climate/start"
         assert call_args[0][1]["defrost"] is True
 
     @pytest.mark.asyncio
@@ -578,7 +574,7 @@ class TestHondaClient_ClientDeep1:
         c = self._make(region="EU")
         c._post = AsyncMock(return_value={"requestId": "S1"})
         await c.stop_climate("VIN1")
-        c._post.assert_awaited_with(f"/vehicles/VIN1/climate/stop")
+        c._post.assert_awaited_with("/vehicles/VIN1/climate/stop")
 
     # -- Line 416: start_charge EU
     @pytest.mark.asyncio
@@ -586,7 +582,7 @@ class TestHondaClient_ClientDeep1:
         c = self._make(region="EU")
         c._post = AsyncMock(return_value={"requestId": "CH1"})
         await c.start_charge("VIN1")
-        c._post.assert_awaited_with(f"/vehicles/VIN1/charge/start")
+        c._post.assert_awaited_with("/vehicles/VIN1/charge/start")
 
     # -- Line 425: stop_charge EU
     @pytest.mark.asyncio
@@ -594,7 +590,7 @@ class TestHondaClient_ClientDeep1:
         c = self._make(region="EU")
         c._post = AsyncMock(return_value={"requestId": "CH2"})
         await c.stop_charge("VIN1")
-        c._post.assert_awaited_with(f"/vehicles/VIN1/charge/stop")
+        c._post.assert_awaited_with("/vehicles/VIN1/charge/stop")
 
     # -- Lines 435-442: set_charge_limits EU/NA
     @pytest.mark.asyncio
@@ -602,14 +598,14 @@ class TestHondaClient_ClientDeep1:
         c = self._make(region="EU")
         c._put = AsyncMock(return_value={})
         await c.set_charge_limits("VIN1", ac_limit=80, dc_limit=85)
-        c._put.assert_awaited_with(f"/vehicles/VIN1/charge/settings", {"targetSoc": 80})
+        c._put.assert_awaited_with("/vehicles/VIN1/charge/settings", {"targetSoc": 80})
 
     @pytest.mark.asyncio
     async def test_set_charge_limits_na(self):
         c = self._make(region="NA")
         c._put = AsyncMock(return_value={})
         await c.set_charge_limits("VIN1", ac_limit=90, dc_limit=95)
-        c._put.assert_awaited_with(f"/v2/vehicles/VIN1/charge/settings", {"targetSoc": 90})
+        c._put.assert_awaited_with("/v2/vehicles/VIN1/charge/settings", {"targetSoc": 90})
 
     # -- Lines 454-467: check_action_status EU/NA/error
     @pytest.mark.asyncio
@@ -647,7 +643,7 @@ class TestHondaClient_ClientDeep1:
         session = make_mock_session(200, text=json.dumps(token_data))
         c._session = session
         c._ensure_session = AsyncMock(return_value=session)
-        result = await c.login()
+        await c.login()
         assert c._access_token == "at"
 
     @pytest.mark.asyncio
@@ -1341,7 +1337,7 @@ class TestHondaAdapterCommands:
 class TestHondaParseStatusDeep:
     def test_parse_and_helpers(self):
         from providers.honda.adapter import HondaProvider
-        p = _make_custom(HondaProvider)
+        _make_custom(HondaProvider)
         assert hasattr(HondaProvider, '_parse_status')
 
 

@@ -1,6 +1,7 @@
 """Porsche Connect provider — wraps pyporscheconnectapi into VehicleProvider."""
 
-import asyncio
+
+import contextlib
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
@@ -47,8 +48,8 @@ class PorscheProvider(VehicleProvider):
     async def _do_authenticate(self) -> bool:
         """Authenticate with Porsche Connect and discover vehicles."""
         try:
-            from pyporscheconnectapi.connection import Connection
             from pyporscheconnectapi.client import Client
+            from pyporscheconnectapi.connection import Connection
 
             self._connection = Connection(
                 self._username,
@@ -84,10 +85,8 @@ class PorscheProvider(VehicleProvider):
         try:
             if self._connection is not None:
                 # Close existing connection before reconnecting
-                try:
+                with contextlib.suppress(Exception):
                     await self._connection.close()
-                except Exception:
-                    pass
             return await self.authenticate()
         except Exception as e:
             logger.error("Porsche session refresh failed: %s", e)
@@ -293,7 +292,7 @@ class PorscheProvider(VehicleProvider):
         location = _deep_get(overview, "parkingPosition", {})
         doors_data = _deep_get(overview, "doors", {})
         climate_data = _deep_get(overview, "climatiserOn", None)
-        overall = _deep_get(overview, "overallStatus", {})
+        _deep_get(overview, "overallStatus", {})
 
         # Battery SOC
         battery_percent = _deep_get(battery, "value") or _deep_get(

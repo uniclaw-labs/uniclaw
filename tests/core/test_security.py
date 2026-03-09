@@ -23,7 +23,7 @@ pytestmark = pytest.mark.asyncio
 # Optional dependency: cryptography (Fernet)
 # ---------------------------------------------------------------------------
 try:
-    from cryptography.fernet import Fernet, InvalidToken
+    from cryptography.fernet import Fernet
 
     HAS_CRYPTOGRAPHY = True
 except ImportError:
@@ -501,18 +501,19 @@ class TestRateLimiting:
         We verify by checking that the limiter has registered limits
         for known endpoint paths.
         """
-        from uniclaw.main import limiter
-
         # limiter._default_limits or limiter._route_limits should exist
         # At minimum, check that the limiter object is a Limiter instance
         from slowapi import Limiter
+
+        from uniclaw.main import limiter
 
         assert isinstance(limiter, Limiter)
 
     def test_rate_limit_handler_registered(self):
         """The RateLimitExceeded exception handler must be registered."""
-        from uniclaw.main import app
         from slowapi.errors import RateLimitExceeded
+
+        from uniclaw.main import app
 
         assert RateLimitExceeded in app.exception_handlers, (
             "RateLimitExceeded handler must be registered on the app"
@@ -545,11 +546,6 @@ class TestApiSurfaceHardening:
 
         route_paths = {r.path for r in app.routes if hasattr(r, "path")}
 
-        allowed_prefixes = {
-            "/health",
-            "/vehicles",
-            "/providers",
-        }
         forbidden_prefixes = {"/debug", "/admin", "/test", "/internal", "/_"}
 
         for path in route_paths:
@@ -614,13 +610,12 @@ class TestProviderCredentialIsolation:
                     and isinstance(func.value, ast.Attribute)
                     and isinstance(func.value.value, ast.Name)
                     and func.value.value.id == "logger"
+                ) and not (
+                    isinstance(func, ast.Attribute)
+                    and isinstance(func.value, ast.Name)
+                    and func.value.id == "logger"
                 ):
-                    if not (
-                        isinstance(func, ast.Attribute)
-                        and isinstance(func.value, ast.Name)
-                        and func.value.id == "logger"
-                    ):
-                        continue
+                    continue
 
                 # Inspect string arguments for dangerous content
                 for arg in node.args:

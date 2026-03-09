@@ -3,8 +3,6 @@
 import json
 import logging
 
-import pytest
-
 from uniclaw.logging.formatters import ConsoleFormatter, JSONFormatter
 
 

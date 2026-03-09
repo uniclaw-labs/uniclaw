@@ -1,6 +1,7 @@
 """Tesla Fleet API provider — wraps tesla_fleet_api into VehicleProvider."""
 
-import asyncio
+
+from datetime import UTC
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
@@ -323,7 +324,7 @@ class TeslaProvider(VehicleProvider):
         odometer = vehicle_state.get("odometer")
 
         # Tire pressure (Tesla reports individual pressures; flag if any is low)
-        tpms = vehicle_state.get("tpms_pressure_fl")
+        vehicle_state.get("tpms_pressure_fl")
         tire_warning = False
         for key in (
             "tpms_soft_warning_fl",
@@ -339,12 +340,12 @@ class TeslaProvider(VehicleProvider):
         timestamp = drive_state.get("timestamp")
         last_synced = None
         if timestamp is not None:
-            from datetime import datetime, timezone
+            from datetime import datetime
 
             try:
                 # Tesla timestamps are Unix milliseconds
                 last_synced = datetime.fromtimestamp(
-                    timestamp / 1000, tz=timezone.utc
+                    timestamp / 1000, tz=UTC
                 ).strftime("%Y-%m-%dT%H:%M:%SZ")
             except (TypeError, ValueError, OSError):
                 last_synced = str(timestamp)

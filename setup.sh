@@ -8,6 +8,9 @@
 # Or run locally:
 #   ./setup.sh
 #
+# ShellCheck: ANSI color variables in printf format strings are intentional and safe
+# (they contain only escape sequences, never user input).
+# shellcheck disable=SC2059
 set -euo pipefail
 
 REPO_URL="https://github.com/uniclaw-labs/uniclaw.git"
@@ -814,11 +817,15 @@ main() {
   # ── Clean up any existing containers ─────────────────────────
   RUNNING=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -E 'vehicle-api|zeroclaw-uniclaw' || true)
   if [[ -n "$RUNNING" ]]; then
-    warn "Found running UniClaw containers: $(echo $RUNNING | tr '\n' ' ')"
+    warn "Found running UniClaw containers: $(echo "$RUNNING" | tr '\n' ' ')"
     ask "Stop and remove them?" "Y"
     if [[ "$REPLY" == [yY]* ]]; then
       for c in $RUNNING; do
-        docker stop "$c" >/dev/null 2>&1 && docker rm "$c" >/dev/null 2>&1 && success "Removed $c" || warn "Could not remove $c"
+        if docker stop "$c" >/dev/null 2>&1 && docker rm "$c" >/dev/null 2>&1; then
+          success "Removed $c"
+        else
+          warn "Could not remove $c"
+        fi
       done
     else
       die "Cannot proceed with existing containers running — stop them manually first"
@@ -1162,7 +1169,7 @@ main() {
 
     # Wait for the vehicle service to become healthy
     info "Waiting for vehicle service to start..."
-    for i in $(seq 1 30); do
+    for _i in $(seq 1 30); do
       if curl -sf "$API_BASE/health" >/dev/null 2>&1; then
         break
       fi
@@ -1177,7 +1184,7 @@ main() {
       # Poll auth status — the background login may need a moment
       info "Checking authentication status for $PROVIDER_NAME..."
       OTP_DONE=""
-      for i in $(seq 1 15); do
+      for _i in $(seq 1 15); do
         STATUS_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/providers/$AUTH_SLUG/auth/status" 2>/dev/null || echo "{}")
         IS_AUTH=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('authenticated', False))" 2>/dev/null || echo "False")
         IS_OTP=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('otp_pending', False))" 2>/dev/null || echo "False")
@@ -1211,11 +1218,11 @@ main() {
               continue
             fi
 
-            # Submit the OTP code
-            OTP_RESPONSE=$(curl -sf -X POST "$API_BASE/providers/$AUTH_SLUG/auth/otp" \
+            # Submit the OTP code (response not needed — we poll status below)
+            curl -sf -X POST "$API_BASE/providers/$AUTH_SLUG/auth/otp" \
               -H "$AUTH_HEADER" \
               -H "Content-Type: application/json" \
-              -d "{\"code\": \"$OTP_CODE\"}" 2>/dev/null || echo "{}")
+              -d "{\"code\": \"$OTP_CODE\"}" >/dev/null 2>&1 || true
 
             # Wait a moment for the auth flow to complete
             sleep 3

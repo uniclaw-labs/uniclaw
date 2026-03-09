@@ -1,10 +1,12 @@
 """SEAT Connect provider — wraps SeatClient into VehicleProvider."""
 
-import asyncio
+
+import contextlib
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
+
 from .client import SeatClient
 
 logger = get_logger(__name__)
@@ -368,10 +370,8 @@ class SeatProvider(VehicleProvider):
         odometer_km = fields.get("0x0101010002")
         odometer = None
         if odometer_km is not None:
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 odometer = round(int(odometer_km) * 0.621371)
-            except (TypeError, ValueError):
-                pass
 
         return {
             "battery_percent": int(battery_pct) if battery_pct is not None else None,

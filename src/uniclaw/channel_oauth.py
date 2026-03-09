@@ -76,17 +76,16 @@ class SlackOAuth(ChannelOAuthClient):
         return f"https://slack.com/oauth/v2/authorize?{params}"
 
     async def exchange_code(self, code: str, redirect_uri: str) -> dict[str, str]:
-        async with aiohttp.ClientSession(timeout=_TIMEOUT) as session:
-            async with session.post(
-                "https://slack.com/api/oauth.v2.access",
-                data={
-                    "code": code,
-                    "redirect_uri": redirect_uri,
-                },
-                auth=aiohttp.BasicAuth(self.client_id, self.client_secret),
-            ) as resp:
-                resp.raise_for_status()
-                data: dict[str, Any] = await resp.json()
+        async with aiohttp.ClientSession(timeout=_TIMEOUT) as session, session.post(
+            "https://slack.com/api/oauth.v2.access",
+            data={
+                "code": code,
+                "redirect_uri": redirect_uri,
+            },
+            auth=aiohttp.BasicAuth(self.client_id, self.client_secret),
+        ) as resp:
+            resp.raise_for_status()
+            data: dict[str, Any] = await resp.json()
 
         if not data.get("ok"):
             error = data.get("error", "unknown_error")
@@ -159,18 +158,17 @@ class WhatsAppBusinessOAuth(ChannelOAuthClient):
         return f"https://www.facebook.com/v18.0/dialog/oauth?{params}"
 
     async def exchange_code(self, code: str, redirect_uri: str) -> dict[str, str]:
-        async with aiohttp.ClientSession(timeout=_TIMEOUT) as session:
-            async with session.get(
-                "https://graph.facebook.com/v18.0/oauth/access_token",
-                params={
-                    "client_id": self.app_id,
-                    "client_secret": self.app_secret,
-                    "redirect_uri": redirect_uri,
-                    "code": code,
-                },
-            ) as resp:
-                resp.raise_for_status()
-                data: dict[str, Any] = await resp.json()
+        async with aiohttp.ClientSession(timeout=_TIMEOUT) as session, session.get(
+            "https://graph.facebook.com/v18.0/oauth/access_token",
+            params={
+                "client_id": self.app_id,
+                "client_secret": self.app_secret,
+                "redirect_uri": redirect_uri,
+                "code": code,
+            },
+        ) as resp:
+            resp.raise_for_status()
+            data: dict[str, Any] = await resp.json()
 
         access_token = data.get("access_token", "")
         if not access_token:
@@ -204,13 +202,12 @@ class LarkOAuth(ChannelOAuthClient):
 
     async def exchange_code(self, code: str, redirect_uri: str) -> dict[str, str]:
         """Validate Lark App ID + App Secret by fetching a tenant access token."""
-        async with aiohttp.ClientSession(timeout=_TIMEOUT) as session:
-            async with session.post(
-                "https://open.larksuite.com/open-apis/auth/v3/tenant_access_token/internal",
-                json={"app_id": self.app_id, "app_secret": self.app_secret},
-            ) as resp:
-                resp.raise_for_status()
-                data: dict[str, Any] = await resp.json()
+        async with aiohttp.ClientSession(timeout=_TIMEOUT) as session, session.post(
+            "https://open.larksuite.com/open-apis/auth/v3/tenant_access_token/internal",
+            json={"app_id": self.app_id, "app_secret": self.app_secret},
+        ) as resp:
+            resp.raise_for_status()
+            data: dict[str, Any] = await resp.json()
 
         if data.get("code", -1) != 0:
             msg = data.get("msg", "unknown error")

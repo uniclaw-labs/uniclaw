@@ -1,12 +1,14 @@
 """Stellantis Connected Vehicle provider — wraps StellantisClient into VehicleProvider."""
 
-import asyncio
 
-from providers._utils import safe_float as _safe_float, safe_int as _safe_int, km_to_miles as _km_to_miles
-from .client import StellantisClient
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
+from providers._utils import km_to_miles as _km_to_miles
+from providers._utils import safe_float as _safe_float
+from providers._utils import safe_int as _safe_int
+
+from .client import StellantisClient
 
 logger = get_logger(__name__)
 

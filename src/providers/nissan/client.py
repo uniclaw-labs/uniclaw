@@ -12,8 +12,6 @@ import hashlib
 import json
 import ssl
 import time
-import uuid
-from datetime import datetime, timezone
 from typing import Any
 
 import aiohttp
@@ -121,7 +119,6 @@ class NissanClient:
         params: dict[str, Any] | None = None,
     ) -> dict:
         """Make a POST request to the Nissan API."""
-        import asyncio
 
         await self._throttle()
         session = await self._ensure_session()

@@ -5,6 +5,9 @@
 # Run from the repo root:
 #   ./extensions/alexa/setup.sh
 #
+# ShellCheck: ANSI color variables in printf format strings are intentional and safe
+# (they contain only escape sequences, never user input).
+# shellcheck disable=SC2059
 set -euo pipefail
 
 # ── Colors ──────────────────────────────────────────────────────────
@@ -156,7 +159,7 @@ step 4 "Verifying deployment"
 
 info "Waiting for Alexa extension to start..."
 HEALTHY=""
-for i in $(seq 1 15); do
+for _i in $(seq 1 15); do
   if curl -sf http://localhost:8443/health >/dev/null 2>&1; then
     HEALTHY=1
     break
@@ -171,9 +174,7 @@ else
 fi
 
 # Verify vehicle service is accessible
-VS_HEALTHY=""
 if curl -sf http://localhost:8100/health >/dev/null 2>&1; then
-  VS_HEALTHY=1
   success "Vehicle service is accessible"
 else
   warn "Vehicle service not responding on port 8100"

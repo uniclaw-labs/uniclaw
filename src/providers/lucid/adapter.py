@@ -1,10 +1,10 @@
 """Lucid Motors provider — wraps LucidClient into VehicleProvider."""
 
-import asyncio
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
+
 from .client import LucidClient
 
 logger = get_logger(__name__)

@@ -4,9 +4,9 @@ import importlib
 import json
 import os
 import sys
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from httpx import ASGITransport, AsyncClient
 
 pytestmark = pytest.mark.asyncio
@@ -72,7 +72,6 @@ with patch.dict("sys.modules", {
     "ask_sdk_core.skill_builder": mock_ask_sdk_core.skill_builder,
 }):
     from extensions.alexa.src import intents
-    from extensions.alexa.src import speech
 
 
 # =========================================================================

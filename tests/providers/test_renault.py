@@ -10,13 +10,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from uniclaw.errors import AuthError, VehicleApiError
-from uniclaw.provider import VehicleInfo, VehicleProvider
+from uniclaw.provider import VehicleProvider
 from tests.providers.conftest import (
-    install_mock_module,
-    cleanup_modules,
     assert_normalized_status,
-    EXPECTED_STATUS_KEYS,
-    EXPECTED_DOOR_KEYS,
+    cleanup_modules,
+    install_mock_module,
 )
 
 VID = "TEST_VIN_123"
@@ -722,7 +720,6 @@ class TestRenaultAdapterGapFill:
 
     async def test_lock_success(self):
         """Cover line 339: lock success log."""
-        from providers.renault.adapter import RenaultProvider
 
         obj = self._make_provider()
         vehicle_api = AsyncMock()
@@ -732,7 +729,6 @@ class TestRenaultAdapterGapFill:
 
     async def test_unlock_success(self):
         """Cover line 347: unlock success log."""
-        from providers.renault.adapter import RenaultProvider
 
         obj = self._make_provider()
         vehicle_api = AsyncMock()
@@ -742,7 +738,6 @@ class TestRenaultAdapterGapFill:
 
     async def test_start_climate_success(self):
         """Cover line 369: start_climate success log."""
-        from providers.renault.adapter import RenaultProvider
 
         obj = self._make_provider()
         vehicle_api = AsyncMock()
@@ -752,7 +747,6 @@ class TestRenaultAdapterGapFill:
 
     async def test_stop_climate_success(self):
         """Cover line 381: stop_climate success log."""
-        from providers.renault.adapter import RenaultProvider
 
         obj = self._make_provider()
         vehicle_api = AsyncMock()
@@ -762,7 +756,6 @@ class TestRenaultAdapterGapFill:
 
     async def test_start_charge_success(self):
         """Cover line 389: start_charge success log."""
-        from providers.renault.adapter import RenaultProvider
 
         obj = self._make_provider()
         vehicle_api = AsyncMock()
@@ -772,7 +765,6 @@ class TestRenaultAdapterGapFill:
 
     async def test_stop_charge_success(self):
         """Cover line 397: stop_charge success log."""
-        from providers.renault.adapter import RenaultProvider
 
         obj = self._make_provider()
         vehicle_api = AsyncMock()
@@ -782,7 +774,6 @@ class TestRenaultAdapterGapFill:
 
     async def test_set_charge_limits_success(self):
         """Cover lines 406-407: set_charge_limits success log."""
-        from providers.renault.adapter import RenaultProvider
 
         obj = self._make_provider()
         vehicle_api = AsyncMock()

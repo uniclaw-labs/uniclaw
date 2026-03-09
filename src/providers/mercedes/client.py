@@ -219,12 +219,11 @@ class MercedesClient:
 
     async def _ensure_auth(self) -> None:
         """Ensure we have a valid token, refreshing if needed."""
-        if not self.is_token_valid:
-            if not await self.refresh_auth():
-                raise AuthError(
-                    "Mercedes session expired and refresh failed. "
-                    "Re-authorization required."
-                )
+        if not self.is_token_valid and not await self.refresh_auth():
+            raise AuthError(
+                "Mercedes session expired and refresh failed. "
+                "Re-authorization required."
+            )
 
     # ── API Requests ────────────────────────────────────────────────
 

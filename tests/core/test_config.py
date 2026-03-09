@@ -9,7 +9,6 @@ import pytest
 
 from uniclaw.config import Settings
 
-
 # =========================================================================
 # Helpers
 # =========================================================================
@@ -88,7 +87,6 @@ class TestConfigGettersEncrypted:
     ])
     def test_getter_decrypts_encrypted_value(self, getter, plain_field, encrypted_field):
         try:
-            from cryptography.fernet import Fernet
             from uniclaw.crypto import encrypt_value, generate_key
         except ImportError:
             pytest.skip("cryptography package not installed")

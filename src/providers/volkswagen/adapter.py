@@ -7,7 +7,8 @@ All blocking calls are offloaded via ``asyncio.to_thread``.
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+import contextlib
+from datetime import UTC, datetime
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
@@ -299,10 +300,8 @@ class VolkswagenProvider(VehicleProvider):
         """Clean up resources."""
         await super().close()
         if self._wc is not None:
-            try:
+            with contextlib.suppress(Exception):
                 await asyncio.to_thread(self._wc.disconnect)
-            except Exception:
-                pass
             self._wc = None
         self._authenticated = False
 
@@ -451,7 +450,7 @@ class VolkswagenProvider(VehicleProvider):
             "battery_12v_percent": None,
             "tire_pressure_warning": None,
             "low_fuel_light": None,
-            "last_synced": datetime.now(timezone.utc).strftime(
+            "last_synced": datetime.now(UTC).strftime(
                 "%Y-%m-%dT%H:%M:%SZ"
             ),
         }

@@ -1,6 +1,5 @@
 """Shared fixtures for uniclaw tests."""
 
-import asyncio
 import os
 import ssl
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -72,8 +71,8 @@ def mock_kia_client():
 @pytest.fixture
 def mock_kia_provider(mock_kia_client):
     """A KiaProvider with a mocked KiaClient underneath."""
-    from providers.kia.auth import AuthManager
     from providers import KiaProvider
+    from providers.kia.auth import AuthManager
 
     provider = KiaProvider.__new__(KiaProvider)
     mgr = AuthManager(
@@ -124,11 +123,10 @@ def _disable_rate_limit():
 @pytest.fixture
 async def app_client(mock_registry):
     """An async HTTP test client with a mocked registry and OAuth2 server."""
-    from uniclaw.main import app
-
     import uniclaw.main as main_mod
-    from uniclaw.oauth import build_client_registry
     from uniclaw.channel_oauth import build_channel_oauth_registry
+    from uniclaw.main import app
+    from uniclaw.oauth import build_client_registry
 
     main_mod.registry = mock_registry
     # Initialise OAuth2 client registry for tests

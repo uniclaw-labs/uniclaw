@@ -8,8 +8,8 @@ from ask_sdk_core.utils import is_intent_name, is_request_type
 from ask_sdk_model import Response
 from ask_sdk_model.ui import SimpleCard
 
-from .vehicle_api import VehicleApiClient
 from . import speech
+from .vehicle_api import VehicleApiClient
 
 logger = logging.getLogger(__name__)
 

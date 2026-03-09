@@ -8,10 +8,11 @@ Handles the vehicle provider OTP flow asynchronously so that:
 """
 
 import asyncio
-from uniclaw.logging import get_logger
-from pathlib import Path
+import contextlib
 
 from uniclaw.errors import AuthError, OtpTimeout
+from uniclaw.logging import get_logger
+
 from .client import KiaClient
 
 logger = get_logger(__name__)
@@ -138,7 +139,7 @@ class AuthManager:
         logger.info("Waiting for OTP code (5 minute timeout)...")
         try:
             await asyncio.wait_for(self._otp_event.wait(), timeout=300)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             self._otp_pending = False
             raise OtpTimeout("No OTP code provided within 5 minutes")
 
@@ -196,10 +197,8 @@ class AuthManager:
             if refreshed:
                 self._authenticated = True
                 self._persist()
-                try:
+                with contextlib.suppress(Exception):
                     await self._discover_vehicle()
-                except Exception:
-                    pass
                 logger.info("Session refreshed successfully")
                 return True
             logger.warning("Session refresh failed — OTP will be needed on next request")

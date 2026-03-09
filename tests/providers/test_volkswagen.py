@@ -10,13 +10,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from uniclaw.errors import AuthError, VehicleApiError
-from uniclaw.provider import VehicleInfo, VehicleProvider
+from uniclaw.provider import VehicleProvider
 from tests.providers.conftest import (
-    install_mock_module,
-    cleanup_modules,
     assert_normalized_status,
-    EXPECTED_STATUS_KEYS,
-    EXPECTED_DOOR_KEYS,
+    cleanup_modules,
+    install_mock_module,
 )
 
 VID = "TEST_VIN_123"
@@ -292,7 +290,7 @@ class TestVolkswagenAdapterCommands:
         await obj.start_climate(VID, temp=72)
 
     async def test_start_climate_attribute_error(self):
-        obj, mock_v = self._make_provider()
+        obj, _mock_v = self._make_provider()
         with patch("asyncio.to_thread", side_effect=AttributeError("no")):
             with pytest.raises(VehicleApiError):
                 await obj.start_climate(VID, temp=72)
@@ -303,7 +301,7 @@ class TestVolkswagenAdapterCommands:
         await obj.stop_climate(VID)
 
     async def test_stop_climate_generic_error(self):
-        obj, mock_v = self._make_provider()
+        obj, _mock_v = self._make_provider()
         with patch("asyncio.to_thread", side_effect=RuntimeError("x")):
             with pytest.raises(VehicleApiError, match="Failed to stop climate"):
                 await obj.stop_climate(VID)
@@ -314,7 +312,7 @@ class TestVolkswagenAdapterCommands:
         await obj.start_charge(VID)
 
     async def test_start_charge_attribute_error(self):
-        obj, mock_v = self._make_provider()
+        obj, _mock_v = self._make_provider()
         with patch("asyncio.to_thread", side_effect=AttributeError("no")):
             with pytest.raises(VehicleApiError):
                 await obj.start_charge(VID)
@@ -325,7 +323,7 @@ class TestVolkswagenAdapterCommands:
         await obj.stop_charge(VID)
 
     async def test_stop_charge_generic_error(self):
-        obj, mock_v = self._make_provider()
+        obj, _mock_v = self._make_provider()
         with patch("asyncio.to_thread", side_effect=RuntimeError("x")):
             with pytest.raises(VehicleApiError):
                 await obj.stop_charge(VID)
@@ -342,7 +340,7 @@ class TestVolkswagenAdapterCommands:
             await obj.set_charge_limits(VID, ac=80, dc=90)
 
     async def test_set_charge_limits_attribute_error(self):
-        obj, mock_v = self._make_provider()
+        obj, _mock_v = self._make_provider()
         with patch("asyncio.to_thread", side_effect=AttributeError("no")):
             with pytest.raises(VehicleApiError):
                 await obj.set_charge_limits(VID, ac=80, dc=90)

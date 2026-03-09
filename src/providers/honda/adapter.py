@@ -1,12 +1,13 @@
 """Honda Connect provider — wraps HondaClient into VehicleProvider."""
 
-import asyncio
 
-from providers._utils import safe_float as _safe_float, safe_int as _safe_int, km_to_miles as _km_to_miles
-from .client import HondaClient
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
+from providers._utils import km_to_miles as _km_to_miles
+from providers._utils import safe_int as _safe_int
+
+from .client import HondaClient
 
 logger = get_logger(__name__)
 

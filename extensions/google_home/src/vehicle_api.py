@@ -7,7 +7,6 @@ import time
 
 import aiohttp
 
-
 logger = logging.getLogger(__name__)
 
 VEHICLE_SERVICE_URL = os.environ.get("VEHICLE_SERVICE_URL", "http://vehicle-service:8100")

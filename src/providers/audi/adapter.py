@@ -1,6 +1,7 @@
 """Audi Connect provider — wraps audiconnectpy into VehicleProvider."""
 
 import asyncio
+import contextlib
 from functools import partial
 
 from uniclaw.errors import AuthError, VehicleApiError
@@ -362,18 +363,14 @@ class AudiProvider(VehicleProvider):
         ev_range_km = _safe_attr(vehicle, "electric_range", None)
         ev_range_miles = None
         if ev_range_km is not None:
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 ev_range_miles = round(float(ev_range_km) * 0.621371, 1)
-            except (TypeError, ValueError):
-                pass
 
         fuel_range_km = _safe_attr(vehicle, "fuel_range", None)
         fuel_range_miles = None
         if fuel_range_km is not None:
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 fuel_range_miles = round(float(fuel_range_km) * 0.621371, 1)
-            except (TypeError, ValueError):
-                pass
 
         total_range_miles = None
         if ev_range_miles is not None and fuel_range_miles is not None:
@@ -419,10 +416,8 @@ class AudiProvider(VehicleProvider):
         odometer_km = _safe_attr(vehicle, "odometer", None)
         odometer = None
         if odometer_km is not None:
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 odometer = round(float(odometer_km) * 0.621371, 1)
-            except (TypeError, ValueError):
-                pass
 
         # Climate
         climate_state = _safe_attr(vehicle, "climatisation_state", None)
@@ -433,10 +428,8 @@ class AudiProvider(VehicleProvider):
         climate_temp_c = _safe_attr(vehicle, "climatisation_target_temperature", None)
         climate_temp = None
         if climate_temp_c is not None:
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 climate_temp = str(round(float(climate_temp_c) * 9 / 5 + 32))
-            except (TypeError, ValueError):
-                pass
 
         # Engine
         engine_on = False

@@ -1,12 +1,11 @@
 """OnStar provider -- wraps OnStarClient into VehicleProvider."""
 
-import asyncio
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
-
 from providers._utils import safe_float as _safe_float
+
 from .client import OnStarClient
 
 logger = get_logger(__name__)
@@ -284,7 +283,7 @@ class OnStarProvider(VehicleProvider):
             total_range = fuel_range
 
         # Charge remaining
-        charge_end = _diag_str(diag, "EV ESTIMATED CHARGE END")
+        _diag_str(diag, "EV ESTIMATED CHARGE END")
         charge_minutes = None  # Would need to parse datetime
 
         # Doors
@@ -315,7 +314,7 @@ class OnStarProvider(VehicleProvider):
         low_fuel = fuel_level is not None and fuel_level < 10
 
         # Oil life -> 12v proxy (GM doesn't directly expose 12v via diagnostics)
-        oil_life = _diag_float(diag, "OIL LIFE")
+        _diag_float(diag, "OIL LIFE")
 
         # Last synced
         last_synced = vehicle_status.get("lastUpdatedDate", raw.get("lastModifiedDate"))

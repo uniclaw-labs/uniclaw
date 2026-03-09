@@ -5,11 +5,9 @@ validation, provider auth login/OTP endpoints, _background_auth(), and
 shutdown lifecycle.
 """
 
-import asyncio
 from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
-from httpx import ASGITransport, AsyncClient
 
 from tests.conftest import AUTH_HEADER
 
@@ -311,7 +309,6 @@ async def test_error_handler_action_in_progress(app_client, mock_registry):
 
 async def test_error_handler_vehicle_not_found(app_client, mock_registry):
     """VehicleNotFoundError raised by registry returns 404."""
-    from uniclaw.registry import VehicleNotFoundError
 
     # Access a vehicle_id not in the registry
     resp = await app_client.get("/vehicles/NONEXISTENT/status", headers=AUTH_HEADER)

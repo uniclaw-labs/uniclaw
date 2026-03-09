@@ -8,11 +8,13 @@ Supports the Rivian OTP flow similar to the Kia provider:
 
 import asyncio
 
-from providers._utils import safe_float as _safe_float, safe_int as _safe_int
-from .client import RivianClient
 from uniclaw.errors import AuthError, OtpTimeout, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
+from providers._utils import safe_float as _safe_float
+from providers._utils import safe_int as _safe_int
+
+from .client import RivianClient
 
 logger = get_logger(__name__)
 
@@ -97,7 +99,7 @@ class RivianProvider(VehicleProvider):
             )
             try:
                 await asyncio.wait_for(self._otp_event.wait(), timeout=300)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 self._otp_pending = False
                 raise OtpTimeout("No OTP code provided within 5 minutes")
 
@@ -163,7 +165,7 @@ class RivianProvider(VehicleProvider):
         vehicles = []
         for v in raw:
             vid = v.get("id") or v.get("vin", "")
-            vin = v.get("vin", "")
+            v.get("vin", "")
             name = v.get("name", "")
             model = v.get("model", "")
             year = v.get("modelYear", "")

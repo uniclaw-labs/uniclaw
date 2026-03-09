@@ -3,21 +3,19 @@
 Source: providers.stellantis.adapter, providers.stellantis.client
 """
 
-import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from uniclaw.errors import AuthError, VehicleApiError
-from uniclaw.provider import VehicleInfo
 from tests.helpers.aiohttp_mocks import (
-    MockResponse, make_mock_session, make_multi_response_session,
+    MockResponse,
+    make_mock_session,
 )
 from tests.providers.conftest import (
-    make_custom_adapter, assert_normalized_status,
-    EXPECTED_STATUS_KEYS, EXPECTED_DOOR_KEYS,
+    EXPECTED_DOOR_KEYS,
+    EXPECTED_STATUS_KEYS,
 )
-
 
 # -- Shared helpers --------------------------------------------------------
 
@@ -45,11 +43,11 @@ def _assert_normalized(result: dict):
 def _assert_normalized_status(status: dict) -> None:
     """Verify all expected keys are present in the normalized status dict."""
     assert isinstance(status, dict)
-    assert EXPECTED_STATUS_KEYS <= set(status.keys()), (
+    assert set(status.keys()) >= EXPECTED_STATUS_KEYS, (
         f"Missing keys: {EXPECTED_STATUS_KEYS - set(status.keys())}"
     )
     assert isinstance(status["doors"], dict)
-    assert EXPECTED_DOOR_KEYS <= set(status["doors"].keys()), (
+    assert set(status["doors"].keys()) >= EXPECTED_DOOR_KEYS, (
         f"Missing door keys: {EXPECTED_DOOR_KEYS - set(status['doors'].keys())}"
     )
     assert isinstance(status["location"], dict)
@@ -70,9 +68,10 @@ def _make_custom_provider(cls, *, authenticated=True):
 
 
 
+import json
 import ssl
 import time
-import json
+
 
 def _make_client(cls, **extra):
     """Instantiate a client using __new__ to skip __init__ side-effects."""
@@ -149,7 +148,7 @@ class TestStellantisClient:
             "access_token": "stel-tok", "refresh_token": "stel-ref", "expires_in": 3600
         })
         client._session = session
-        result = await client.login()
+        await client.login()
         assert client._access_token == "stel-tok"
 
     @pytest.mark.asyncio
@@ -348,7 +347,6 @@ class TestStellantisClient_ClientDeep1:
     # -- Lines 216-217: _request network error
     @pytest.mark.asyncio
     async def test_request_network_error(self):
-        import aiohttp
         c = self._make()
         c._ensure_token = AsyncMock()
         c._throttle = AsyncMock()
@@ -412,7 +410,6 @@ class TestStellantisClient_ClientDeep1:
     # -- Line 306: login network error
     @pytest.mark.asyncio
     async def test_login_network_error(self):
-        import aiohttp
         c = self._make()
         c._access_token = None
         c._token_expiry = 0
@@ -440,7 +437,6 @@ class TestStellantisClient_ClientDeep1:
     # -- Lines 356-357: refresh network error
     @pytest.mark.asyncio
     async def test_refresh_network_error(self):
-        import aiohttp
         c = self._make()
         session = MagicMock()
         for m in ("get", "post", "put", "request"):
@@ -569,7 +565,7 @@ class TestStellantisClient_ClientDeep1:
         session = make_mock_session(200, text=json.dumps(token_data))
         c._session = session
         c._ensure_session = AsyncMock(return_value=session)
-        result = await c.login()
+        await c.login()
         assert c._access_token == "at"
 
     # -- Login no access_token
@@ -1373,7 +1369,7 @@ class TestStellantisAdapterCommands:
 class TestStellantisParseStatusDeep:
     def test_parse_and_helpers(self):
         from providers.stellantis.adapter import StellantisProvider
-        p = _make_custom(StellantisProvider)
+        _make_custom(StellantisProvider)
         assert hasattr(StellantisProvider, '_parse_status')
 
 

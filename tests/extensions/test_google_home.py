@@ -3,9 +3,9 @@
 import importlib
 import os
 import sys
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from httpx import ASGITransport, AsyncClient
 
 pytestmark = pytest.mark.asyncio

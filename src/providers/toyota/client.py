@@ -233,9 +233,8 @@ class ToyotaClient:
 
     async def _ensure_auth(self) -> None:
         """Ensure we have a valid token, refreshing if needed."""
-        if not self.is_token_valid:
-            if not await self.refresh_auth():
-                await self.authenticate()
+        if not self.is_token_valid and not await self.refresh_auth():
+            await self.authenticate()
 
     # ── API Requests ────────────────────────────────────────────────
 

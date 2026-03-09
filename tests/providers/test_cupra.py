@@ -3,21 +3,20 @@
 Source: providers.cupra.adapter, providers.cupra.client
 """
 
-import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from uniclaw.errors import AuthError, VehicleApiError
-from uniclaw.provider import VehicleInfo
 from tests.helpers.aiohttp_mocks import (
-    MockResponse, make_mock_session, make_multi_response_session,
+    MockResponse,
+    make_mock_session,
+    make_multi_response_session,
 )
 from tests.providers.conftest import (
-    make_custom_adapter, assert_normalized_status,
-    EXPECTED_STATUS_KEYS, EXPECTED_DOOR_KEYS,
+    EXPECTED_DOOR_KEYS,
+    EXPECTED_STATUS_KEYS,
 )
-
 
 # -- Shared helpers --------------------------------------------------------
 
@@ -45,11 +44,11 @@ def _assert_normalized(result: dict):
 def _assert_normalized_status(status: dict) -> None:
     """Verify all expected keys are present in the normalized status dict."""
     assert isinstance(status, dict)
-    assert EXPECTED_STATUS_KEYS <= set(status.keys()), (
+    assert set(status.keys()) >= EXPECTED_STATUS_KEYS, (
         f"Missing keys: {EXPECTED_STATUS_KEYS - set(status.keys())}"
     )
     assert isinstance(status["doors"], dict)
-    assert EXPECTED_DOOR_KEYS <= set(status["doors"].keys()), (
+    assert set(status["doors"].keys()) >= EXPECTED_DOOR_KEYS, (
         f"Missing door keys: {EXPECTED_DOOR_KEYS - set(status['doors'].keys())}"
     )
     assert isinstance(status["location"], dict)
@@ -70,9 +69,10 @@ def _make_custom_provider(cls, *, authenticated=True):
 
 
 
+import json
 import ssl
 import time
-import json
+
 
 def _make_client(cls, **extra):
     """Instantiate a client using __new__ to skip __init__ side-effects."""
@@ -146,7 +146,7 @@ class TestCupraClient:
         redirect_resp = MockResponse(302, text="", headers={"Location": ""})
         session = make_multi_response_session([init_resp, login_resp, redirect_resp])
         client._session = session
-        result = await client.login()
+        await client.login()
         assert client._access_token == "imp-tok"
 
     @pytest.mark.asyncio
@@ -375,7 +375,6 @@ class TestCupraClient_ClientDeep1:
     # -- Lines 152-153: _request wraps ClientError as VehicleApiError
     @pytest.mark.asyncio
     async def test_request_network_error(self):
-        import aiohttp
         c = self._make()
         c._ensure_token = AsyncMock()
         c._throttle = AsyncMock()
@@ -435,14 +434,13 @@ class TestCupraClient_ClientDeep1:
         c._session = session
         c._ensure_session = AsyncMock(return_value=session)
 
-        result = await c.login()
+        await c.login()
         # The implicit flow path — access token from fragment
         assert c._access_token == "AT"
 
     # -- Line 297: login step 2 network error
     @pytest.mark.asyncio
     async def test_login_step2_network_error(self):
-        import aiohttp
         c = self._make()
         c._access_token = None
         c._token_expiry = 0
@@ -542,14 +540,13 @@ class TestCupraClient_ClientDeep1:
         c._session = session
         c._ensure_session = AsyncMock(return_value=session)
 
-        result = await c.login()
+        await c.login()
         assert c._access_token == "FINAL_AT"
         assert c._refresh_token == "FINAL_RT"
 
     # -- Lines 333-341: redirect loop ClientError breaks out
     @pytest.mark.asyncio
     async def test_login_redirect_client_error_breaks(self):
-        import aiohttp
         c = self._make()
         c._access_token = None
         c._token_expiry = 0
@@ -675,7 +672,6 @@ class TestCupraClient_ClientDeep1:
     # -- Token exchange: network error
     @pytest.mark.asyncio
     async def test_login_token_exchange_network_error(self):
-        import aiohttp
         c = self._make()
         c._access_token = None
         c._token_expiry = 0
@@ -731,7 +727,6 @@ class TestCupraClient_ClientDeep1:
     # -- Line 428: _refresh_access_token network error
     @pytest.mark.asyncio
     async def test_refresh_access_token_network_error(self):
-        import aiohttp
         c = self._make()
         session = MagicMock()
         for m in ("get", "post", "put", "request"):
@@ -811,7 +806,7 @@ class TestCupraClient_ClientDeep1:
     async def test_request_vehicle_data_sync(self):
         c = self._make()
         c._post = AsyncMock(return_value={"requestId": "REQ1"})
-        result = await c.request_vehicle_data_sync("VIN1")
+        await c.request_vehicle_data_sync("VIN1")
         assert c.last_request_id == "REQ1"
 
     # -- Line 545: start_climate with defrost=True
@@ -819,7 +814,7 @@ class TestCupraClient_ClientDeep1:
     async def test_start_climate_with_defrost(self):
         c = self._make()
         c._post = AsyncMock(return_value={"requestId": "C1"})
-        result = await c.start_climate("VIN1", temp=72, defrost=True)
+        await c.start_climate("VIN1", temp=72, defrost=True)
         call_body = c._post.call_args[0][1]
         assert call_body["defrost"] is True
         assert c.last_request_id == "C1"
@@ -888,7 +883,6 @@ class TestCupraClient_ClientDeep1:
     # -- Login step 1 network error (line 260-261)
     @pytest.mark.asyncio
     async def test_login_step1_network_error(self):
-        import aiohttp
         c = self._make()
         c._access_token = None
         c._token_expiry = 0
@@ -1482,7 +1476,7 @@ class TestCupraAdapterCommands:
 class TestCupraParseStatusDeep:
     def test_parse_and_helpers(self):
         from providers.cupra.adapter import CupraProvider
-        p = _make_custom(CupraProvider)
+        _make_custom(CupraProvider)
         assert hasattr(CupraProvider, '_parse_status')
 
 

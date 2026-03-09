@@ -7,6 +7,28 @@ on:
     branches: [main]
 
 jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ShellCheck
+        run: sudo apt-get install -y shellcheck
+
+      - name: ShellCheck
+        run: |
+          shellcheck setup.sh
+          shellcheck extensions/alexa/setup.sh
+          shellcheck extensions/google_home/setup.sh
+          shellcheck -s sh zeroclaw/entrypoint.sh
+
+      - name: Build test image
+        run: docker compose build test
+
+      - name: Ruff lint
+        run: docker compose run --rm test ruff check uniclaw/ providers/ extensions/ tests/
+
   test:
     name: Tests
     runs-on: ubuntu-latest
@@ -16,28 +38,24 @@ jobs:
       - name: Build test image
         run: docker compose build test
 
-      - name: Run pytest
-        run: docker compose run --rm test
-
-  shellcheck:
-    name: Shell Linting
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install ShellCheck
-        run: sudo apt-get install -y shellcheck
-
-      - name: Lint setup.sh
-        run: shellcheck setup.sh
-
-      - name: Lint extension setup scripts
+      - name: Run tests with coverage
         run: |
-          shellcheck extensions/alexa/setup.sh
-          shellcheck extensions/google_home/setup.sh
+          mkdir -p coverage-html && chmod 777 coverage-html
+          docker compose run --rm \
+            -v ${{ github.workspace }}/coverage-html:/tmp/coverage-html \
+            test pytest -v \
+              --cov=uniclaw --cov=providers --cov=extensions \
+              --cov-report=term-missing \
+              --cov-report=html:/tmp/coverage-html \
+              tests/
 
-      - name: Lint entrypoint scripts
-        run: shellcheck -s sh zeroclaw/entrypoint.sh
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: coverage-html/
+          retention-days: 30
 
   docker-build:
     name: Docker Build

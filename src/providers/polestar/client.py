@@ -158,7 +158,7 @@ class PolestarClient:
             return {}
 
         # GraphQL errors
-        if "errors" in data and data["errors"]:
+        if data.get("errors"):
             errors = data["errors"]
             error_msg = errors[0].get("message", str(errors)) if errors else "Unknown GraphQL error"
             extensions = errors[0].get("extensions", {}) if errors else {}
@@ -364,9 +364,8 @@ class PolestarClient:
 
     async def _ensure_auth(self) -> None:
         """Ensure we have a valid token, refreshing if needed."""
-        if not self.is_token_valid:
-            if not await self.refresh_auth():
-                await self.authenticate()
+        if not self.is_token_valid and not await self.refresh_auth():
+            await self.authenticate()
 
     # ── GraphQL Requests ────────────────────────────────────────────
 

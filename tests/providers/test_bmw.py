@@ -4,20 +4,19 @@ Source: providers/bmw/adapter.py
 """
 
 import asyncio
-import sys
-from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, MagicMock, patch, PropertyMock
+import contextlib
+from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.provider import VehicleInfo, VehicleProvider
 from tests.providers.conftest import (
-    install_mock_module,
-    cleanup_modules,
-    assert_normalized_status,
     EXPECTED_STATUS_KEYS,
-    EXPECTED_DOOR_KEYS,
+    assert_normalized_status,
+    cleanup_modules,
+    install_mock_module,
 )
 
 VID = "TEST_VIN_123"
@@ -202,10 +201,8 @@ class TestBmwAdapterLifecycle:
 
         with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
             mock_sleep.side_effect = [None, None, None, asyncio.CancelledError()]
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await p._keepalive_loop()
-            except asyncio.CancelledError:
-                pass
 
         assert call_count == 3
 
@@ -668,7 +665,7 @@ class TestBmwAdapterStatusParsing:
         vehicle.mileage = None
         vehicle.climate = None
         vehicle.is_vehicle_active = False
-        vehicle.timestamp = datetime(2025, 1, 1, tzinfo=timezone.utc)
+        vehicle.timestamp = datetime(2025, 1, 1, tzinfo=UTC)
         result = BmwProvider._parse_status(vehicle)
         assert "2025" in result["last_synced"]
 

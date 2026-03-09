@@ -48,8 +48,18 @@ line-length = 100
 select = ["E", "W", "F", "I", "UP", "B", "SIM", "RUF"]
 ignore = [
     "E501",    # line too long (handled by formatter)
+    "E402",    # module-level import not at top (tests import after sys.modules patching)
+    "E701",    # multiple statements on one line (compact one-liner helpers)
+    "E702",    # multiple statements on one line (semicolon)
+    "E741",    # ambiguous variable name (e.g. l, O) — acceptable in short scopes
     "B008",    # function calls in argument defaults (FastAPI Depends pattern)
+    "B017",    # pytest.raises without match — acceptable in focused unit tests
+    "B904",    # raise without from in except (43 provider adapters — gradual cleanup)
+    "RUF012",  # mutable class attribute — ClassVar annotation not needed for constants
+    "SIM102",  # nested if — sometimes clearer than combined conditions
+    "SIM105",  # contextlib.suppress — try/except/pass is clearer in context
     "SIM108",  # use ternary (sometimes less readable)
+    "SIM117",  # nested with statements — separate context managers read better in tests
 ]
 
 [tool.ruff.lint.isort]

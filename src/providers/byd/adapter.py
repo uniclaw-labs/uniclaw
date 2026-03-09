@@ -1,11 +1,13 @@
 """BYD vehicle provider — wraps BydClient into VehicleProvider."""
 
-import asyncio
+
+import contextlib
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 from providers._utils import safe_int as _safe_int
+
 from .client import BydClient
 
 logger = get_logger(__name__)
@@ -348,10 +350,8 @@ class BydProvider(VehicleProvider):
             climate_on = climate.get("active", climate.get("isOn", False))
             temp_c = climate.get("targetTemp", climate.get("setTemperature"))
             if temp_c is not None:
-                try:
+                with contextlib.suppress(TypeError, ValueError):
                     climate_temp = str(round(float(temp_c) * 9 / 5 + 32))
-                except (TypeError, ValueError):
-                    pass
             defrost_on = climate.get("defrost", False)
 
         # Engine / power state
@@ -361,10 +361,8 @@ class BydProvider(VehicleProvider):
         odometer_km = status.get("odometer", status.get("mileage"))
         odometer = None
         if odometer_km is not None:
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 odometer = round(float(odometer_km) * 0.621371)
-            except (TypeError, ValueError):
-                pass
 
         return {
             "battery_percent": _safe_int(battery_pct),

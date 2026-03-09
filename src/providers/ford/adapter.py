@@ -1,12 +1,11 @@
 """Ford provider -- wraps FordPassClient into VehicleProvider."""
 
-import asyncio
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
-
 from providers._utils import safe_float as _safe_float
+
 from .client import FordPassClient
 
 logger = get_logger(__name__)
@@ -310,7 +309,7 @@ class FordProvider(VehicleProvider):
 
         # Low fuel
         fuel = vs.get("fuel", {})
-        low_fuel = _safe_get(fuel, "fuelLevel") is not None and _safe_float(_safe_get(fuel, "fuelLevel")) is not None
+        _safe_get(fuel, "fuelLevel") is not None and _safe_float(_safe_get(fuel, "fuelLevel")) is not None
         fuel_level = _safe_float(_safe_get(fuel, "fuelLevel"))
         low_fuel_light = fuel_level is not None and fuel_level < 10
 
