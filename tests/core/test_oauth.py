@@ -63,7 +63,7 @@ class TestOAuthTokenEndpoint:
         # Decode using the settings object (same secret the server used)
         from uniclaw.main import settings as app_settings
         actual_secret = app_settings.get_oauth_jwt_secret()
-        payload = jwt.decode(token, actual_secret, algorithms=["HS256"])
+        payload = jwt.decode(token, actual_secret, algorithms=["HS256"], audience="uniclaw-api", issuer="uniclaw")
         assert payload["sub"] == _CLIENT_ID
         assert "scopes" in payload
         assert payload["exp"] > time.time()

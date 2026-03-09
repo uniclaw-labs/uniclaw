@@ -220,10 +220,10 @@ class TestChannelOAuthCallback:
         assert data["channel_id"] == "slack"
         assert "SLACK_BOT_TOKEN" in data["stored_vars"]
 
-        # Verify token was persisted
+        # Verify token was persisted (values are single-quoted for shell safety)
         content = main_mod.app.state.channel_tokens_path.read_text()
-        assert "SLACK_BOT_TOKEN=xoxb-test-bot-token-12345" in content
-        assert "ENABLE_SLACK=true" in content
+        assert "SLACK_BOT_TOKEN='xoxb-test-bot-token-12345'" in content
+        assert "ENABLE_SLACK='true'" in content
 
     @patch("uniclaw.channel_oauth.aiohttp.ClientSession")
     async def test_meta_callback_stores_tokens(self, mock_session_cls, channel_client):
@@ -257,7 +257,7 @@ class TestChannelOAuthCallback:
         assert "WHATSAPP_BUSINESS_TOKEN" in data["stored_vars"]
 
         content = main_mod.app.state.channel_tokens_path.read_text()
-        assert "WHATSAPP_BUSINESS_TOKEN=EAAtest-meta-token-67890" in content
+        assert "WHATSAPP_BUSINESS_TOKEN='EAAtest-meta-token-67890'" in content
 
     @patch("uniclaw.channel_oauth.aiohttp.ClientSession")
     async def test_lark_callback_validates_credentials(self, mock_session_cls, channel_client):

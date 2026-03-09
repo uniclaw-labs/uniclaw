@@ -6,7 +6,7 @@ import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from ..deps import _providers_read_dep, _providers_write_dep, limiter
+from ..deps import _VALID_PROVIDER_ID, _providers_read_dep, _providers_write_dep, limiter
 from ..logging import get_logger
 from ..models import OtpSubmit
 from ..registry import VehicleRegistry
@@ -14,6 +14,11 @@ from ..registry import VehicleRegistry
 logger = get_logger(__name__)
 
 router = APIRouter(tags=["providers"])
+
+
+def _validate_provider_id(provider_id: str) -> None:
+    if not _VALID_PROVIDER_ID.match(provider_id):
+        raise HTTPException(status_code=400, detail="Invalid provider ID format")
 
 
 @router.get("/providers")
@@ -29,6 +34,7 @@ async def providers_list(
 async def provider_auth_status(
     request: Request, provider_id: str, reg: VehicleRegistry = Depends(_providers_read_dep())
 ):
+    _validate_provider_id(provider_id)
     provider = reg.get_provider(provider_id)
     return provider.get_auth_status()
 
@@ -38,6 +44,7 @@ async def provider_auth_status(
 async def provider_auth_login(
     request: Request, provider_id: str, reg: VehicleRegistry = Depends(_providers_write_dep())
 ):
+    _validate_provider_id(provider_id)
     provider = reg.get_provider(provider_id)
     success = await provider.authenticate()
     if success:
@@ -66,6 +73,7 @@ async def provider_auth_otp(
     body: OtpSubmit,
     reg: VehicleRegistry = Depends(_providers_write_dep()),
 ):
+    _validate_provider_id(provider_id)
     provider = reg.get_provider(provider_id)
     if not provider.otp_pending:
         raise HTTPException(status_code=400, detail="No OTP is pending")
@@ -93,6 +101,7 @@ async def provider_oauth_authorize(
     reg: VehicleRegistry = Depends(_providers_read_dep()),
 ):
     """Return OAuth2 authorization URL for providers that support the consent flow (e.g. Mercedes)."""
+    _validate_provider_id(provider_id)
     provider = reg.get_provider(provider_id)
     if not provider.supports_oauth2:
         raise HTTPException(
@@ -103,10 +112,15 @@ async def provider_oauth_authorize(
     oauth_states = request.app.state.oauth_states
     state = secrets.token_urlsafe(32)
     oauth_states[state] = (provider_id, time.time() + 600)
-    # Purge expired states
-    expired = [s for s, (_, exp) in oauth_states.items() if time.time() > exp]
+    # Purge expired states and enforce hard cap to prevent memory exhaustion
+    now = time.time()
+    expired = [s for s, (_, exp) in oauth_states.items() if now > exp]
     for s in expired:
         del oauth_states[s]
+    if len(oauth_states) > 100:
+        oldest = sorted(oauth_states, key=lambda s: oauth_states[s][1])
+        for s in oldest[: len(oauth_states) - 100]:
+            del oauth_states[s]
 
     auth_url = provider.get_authorization_url(state=state)
     return {
@@ -131,21 +145,23 @@ async def provider_oauth_callback(
 
     Body: {"code": "<auth_code>", "state": "<state>"}
     """
+    _validate_provider_id(provider_id)
     body = await request.json()
     code = body.get("code", "").strip()
     state = body.get("state", "").strip()
 
     if not code:
         raise HTTPException(status_code=400, detail="Missing 'code' in request body")
+    if not state:
+        raise HTTPException(status_code=400, detail="Missing 'state' in request body (CSRF protection)")
 
     # Validate state token (CSRF protection)
-    if state:
-        oauth_states = request.app.state.oauth_states
-        stored = oauth_states.pop(state, None)
-        if stored is None or time.time() > stored[1]:
-            raise HTTPException(status_code=400, detail="Invalid or expired state token")
-        if stored[0] != provider_id:
-            raise HTTPException(status_code=400, detail="State token does not match provider")
+    oauth_states = request.app.state.oauth_states
+    stored = oauth_states.pop(state, None)
+    if stored is None or time.time() > stored[1]:
+        raise HTTPException(status_code=400, detail="Invalid or expired state token")
+    if stored[0] != provider_id:
+        raise HTTPException(status_code=400, detail="State token does not match provider")
 
     provider = reg.get_provider(provider_id)
     if not provider.supports_oauth2:
@@ -156,8 +172,10 @@ async def provider_oauth_callback(
 
     try:
         success = await provider.exchange_auth_code(code)
-    except NotImplementedError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from None
+    except NotImplementedError:
+        raise HTTPException(
+            status_code=400, detail="This provider does not support OAuth2 code exchange"
+        ) from None
     except Exception as e:
         logger.error("OAuth2 code exchange failed for '%s': %s", provider_id, e)
         raise HTTPException(status_code=502, detail="OAuth2 code exchange failed — see server logs") from e

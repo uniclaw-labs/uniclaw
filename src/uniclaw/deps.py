@@ -18,6 +18,7 @@ logger = get_logger(__name__)
 limiter = Limiter(key_func=get_remote_address)
 
 _VALID_VEHICLE_ID = re.compile(r"^[a-zA-Z0-9_\-]+$")
+_VALID_PROVIDER_ID = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 _VALID_CHANNEL_ID = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 
 

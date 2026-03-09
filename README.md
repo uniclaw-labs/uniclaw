@@ -1,6 +1,6 @@
 # UniClaw
 
-[![License: Apache 2.0 or MIT](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-blue.svg)](LICENSE.md)
+[![License: Apache 2.0 or MIT](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-blue.svg)](#license)
 
 Control your vehicle via messaging, voice, or API. Send natural language messages like "What's my battery level?" or "Lock the car" and get instant responses through WhatsApp, Telegram, Discord, Slack, Alexa, Google Home, and more.
 
@@ -363,7 +363,7 @@ See the [Development Guide](docs/development.md) for local setup, running tests,
 docker compose run --rm test
 ```
 
-Runs 3,600+ tests (99% coverage) covering models, auth logic, all 27 provider adapters, extensions, OAuth2 flows, channel OAuth2, security hardening, and all API endpoints. See [tests/README.md](tests/README.md) for test structure and guidelines.
+Runs 3,630+ tests (99% coverage) covering models, auth logic, all 27 provider adapters, extensions, OAuth2 flows, channel OAuth2, security hardening, and all API endpoints. See [tests/README.md](tests/README.md) for test structure and guidelines.
 
 ## Project Structure
 
@@ -371,7 +371,14 @@ Runs 3,600+ tests (99% coverage) covering models, auth logic, all 27 provider ad
 uniclaw/
   src/
     uniclaw/                    # Core package (FastAPI vehicle API)
-      main.py                     # API routes and startup lifecycle
+      main.py                     # App creation, startup/shutdown lifecycle
+      deps.py                     # Auth dependencies, rate limiter, input validation
+      routes/                     # API route modules (FastAPI APIRouters)
+        health.py                 # GET /health
+        vehicles.py               # Vehicle CRUD and command endpoints
+        providers.py              # Provider auth + OAuth2 consent flow
+        oauth.py                  # POST /oauth/token (client credentials grant)
+        channels.py               # Channel OAuth2 connect (Slack, Discord, etc.)
       provider.py                 # VehicleProvider ABC + VehicleInfo dataclass
       registry.py                 # VehicleRegistry: maps vehicle IDs to providers
       config.py                   # Settings from environment (pydantic-settings)
@@ -379,9 +386,10 @@ uniclaw/
       errors.py                   # Exception classes
       crypto.py                   # Fernet encryption helpers
       oauth.py                    # OAuth2 authorization server (JWT + scoped tokens)
-      channel_oauth.py            # Channel OAuth2 browser-connect (Slack, Discord, etc.)
+      channel_oauth.py            # Channel OAuth2 client implementations
       logging/                    # Structured logging (JSON + console formatters)
     providers/                    # Vehicle provider implementations (peer package)
+      _utils.py                   # Shared helpers (safe_float, safe_int, km_to_miles)
       kia/                        # Kia Connect USA (custom client + OTP auth)
       bmw/                        # BMW / Mini (bimmer-connected)
       tesla/                      # Tesla (Fleet API)
@@ -567,3 +575,12 @@ The vehicle session is automatically maintained:
 This project builds on the work of many open-source projects and contributors. See [REFERENCES.md](REFERENCES.md) for the full list, including all 11 vehicle API libraries, 17 Home Assistant integrations we ported from, and every contributor credited by name.
 
 Special thanks to the Home Assistant community and all the individual developers who reverse-engineered vehicle APIs and built open-source integrations.
+
+## License
+
+UniClaw is dual-licensed under your choice of either:
+
+- [Apache License, Version 2.0](LICENSE-APACHE)
+- [MIT License](LICENSE-MIT)
+
+Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this project shall be dual-licensed as above, without any additional terms or conditions.

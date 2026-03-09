@@ -14,16 +14,26 @@ This guide covers setting up a local development environment, running tests, and
 uniclaw/
   src/
     uniclaw/              # Core package
-      main.py               # API routes and startup lifecycle
+      main.py               # App creation, startup/shutdown lifecycle
+      deps.py               # Auth dependencies, rate limiter, input validation
+      routes/               # API route modules (FastAPI APIRouters)
+        health.py           # GET /health
+        vehicles.py         # Vehicle CRUD and command endpoints
+        providers.py        # Provider auth + OAuth2 consent flow
+        oauth.py            # POST /oauth/token (client credentials grant)
+        channels.py         # Channel OAuth2 connect (Slack, Discord, etc.)
       provider.py           # VehicleProvider ABC + VehicleInfo dataclass
       registry.py           # VehicleRegistry: maps vehicle IDs to providers
       config.py             # Settings via pydantic-settings (env + .env)
       models.py             # Pydantic request/response models
       errors.py             # Exception classes (AuthError, RateError, etc.)
       crypto.py             # Fernet encryption helpers
+      oauth.py              # OAuth2 authorization server (JWT + scoped tokens)
+      channel_oauth.py      # Channel OAuth2 client implementations
       encrypt.py            # CLI tool to encrypt secrets in .env
       logging/              # Structured logging (JSON + console formatters)
     providers/              # Vehicle provider implementations (peer package)
+      _utils.py             # Shared helpers (safe_float, safe_int, km_to_miles)
       kia/                  # Kia Connect USA provider
         adapter.py          # KiaProvider: wraps KiaClient into VehicleProvider
         client.py           # Low-level Kia Connect API client
@@ -57,7 +67,7 @@ uniclaw/
       xpeng/                # XPeng (custom client)
       demo/                 # Demo provider for testing
         provider.py         # DemoProvider: fake vehicles, no auth needed
-  tests/                    # pytest suite (3,300+ tests, 99%+ coverage)
+  tests/                    # pytest suite (3,630+ tests, 99%+ coverage)
     conftest.py             # Root fixtures (mock providers, registry, test client)
     helpers/
       aiohttp_mocks.py      # MockResponse, make_mock_session helpers
@@ -149,7 +159,7 @@ To test with a real vehicle provider, add the provider's credentials as environm
 docker compose run --rm test
 ```
 
-This builds the `test` target from the Dockerfile and runs the full pytest suite (3,300+ tests at 99%+ source coverage, covering models, auth, all 27 provider adapters, extensions, security hardening, and all API endpoints).
+This builds the `test` target from the Dockerfile and runs the full pytest suite (3,630+ tests at 99%+ source coverage, covering models, auth, all 27 provider adapters, extensions, security hardening, and all API endpoints).
 
 ### Locally with pytest
 

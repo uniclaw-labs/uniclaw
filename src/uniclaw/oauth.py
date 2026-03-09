@@ -33,6 +33,8 @@ logger = get_logger(__name__)
 
 ALL_SCOPES = ["vehicles:read", "vehicles:write", "providers:read", "providers:write"]
 TOKEN_EXPIRY_SECONDS = 3600  # 1 hour
+JWT_ISSUER = "uniclaw"
+JWT_AUDIENCE = "uniclaw-api"
 
 
 # ── Data classes ─────────────────────────────────────────────────────
@@ -109,6 +111,8 @@ def create_access_token(
     payload = {
         "sub": client_id,
         "scopes": scopes,
+        "iss": JWT_ISSUER,
+        "aud": JWT_AUDIENCE,
         "iat": now,
         "exp": now + expires_in,
     }
@@ -120,7 +124,7 @@ def verify_access_token(token: str, jwt_secret: str) -> TokenPayload:
 
     Raises jwt.InvalidTokenError on any failure (expired, bad sig, etc.).
     """
-    payload = jwt.decode(token, jwt_secret, algorithms=["HS256"])
+    payload = jwt.decode(token, jwt_secret, algorithms=["HS256"], audience=JWT_AUDIENCE, issuer=JWT_ISSUER)
     return TokenPayload(
         client_id=payload["sub"],
         scopes=payload.get("scopes", []),

@@ -274,7 +274,7 @@ def build_channel_oauth_registry(settings: Any) -> ChannelOAuthRegistry:
         ))
 
     lark_app_id = getattr(settings, "lark_app_id", "")
-    lark_app_secret = getattr(settings, "lark_app_secret", "")
+    lark_app_secret = settings.get_lark_app_secret() if lark_app_id else ""
     if lark_app_id and lark_app_secret:
         registry.register(LarkOAuth(
             channel_id="lark",
