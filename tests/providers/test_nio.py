@@ -669,7 +669,7 @@ class TestNioProviderExtended:
             side_effect=AuthError("bad creds")
         )
         with pytest.raises(AuthError, match="bad creds"):
-            await provider.authenticate()
+            await provider._do_authenticate()
 
     @pytest.mark.asyncio
     async def test_authenticate_generic_exception_wrapped(self, provider):
@@ -677,7 +677,7 @@ class TestNioProviderExtended:
             side_effect=Exception("network error")
         )
         with pytest.raises(AuthError, match="NIO authentication failed"):
-            await provider.authenticate()
+            await provider._do_authenticate()
 
     @pytest.mark.asyncio
     async def test_authenticate_returns_false(self, provider):

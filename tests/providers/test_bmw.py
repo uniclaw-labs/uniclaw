@@ -71,7 +71,7 @@ class TestBmwAdapterLifecycle:
             side_effect=Exception("connection refused")
         )
         with pytest.raises(AuthError, match="BMW authentication failed"):
-            await provider.authenticate()
+            await provider._do_authenticate()
         assert provider.authenticated is False
         assert provider.login_error is not None
 
@@ -140,19 +140,19 @@ class TestBmwAdapterLifecycle:
         obj._account = MagicMock()
         obj._account.get_vehicles = AsyncMock()
 
-        with patch("providers.bmw.adapter.REFRESH_INTERVAL_HOURS", 0):
-            with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
-                call_count = 0
+        obj._keepalive_interval_hours = 0
+        with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+            call_count = 0
 
-                async def limited_sleep(t):
-                    nonlocal call_count
-                    call_count += 1
-                    if call_count >= 2:
-                        raise asyncio.CancelledError()
+            async def limited_sleep(t):
+                nonlocal call_count
+                call_count += 1
+                if call_count >= 2:
+                    raise asyncio.CancelledError()
 
-                mock_sleep.side_effect = limited_sleep
-                with pytest.raises(asyncio.CancelledError):
-                    await obj._keepalive_loop()
+            mock_sleep.side_effect = limited_sleep
+            with pytest.raises(asyncio.CancelledError):
+                await obj._keepalive_loop()
 
     @pytest.mark.asyncio
     async def test_keepalive_loop_refresh_fail(self):

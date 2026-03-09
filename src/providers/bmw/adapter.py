@@ -8,9 +8,6 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
 
-REFRESH_INTERVAL_HOURS = 4
-
-
 class BmwProvider(VehicleProvider):
     """VehicleProvider implementation for BMW Connected Drive."""
 
@@ -59,7 +56,7 @@ class BmwProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         try:
             await self._account.get_vehicles()
             self._authenticated = True
@@ -243,25 +240,8 @@ class BmwProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self):
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (bmw)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("BMW scheduled refresh succeeded — session extended")
-                else:
-                    logger.warning(
-                        "BMW scheduled refresh failed — session may expire"
-                    )
-            except Exception as e:
-                logger.error("BMW scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         logger.info("BMW provider closed")
 
     # ── BMW-Specific Status Parsing ────────────────────────────────
@@ -417,9 +397,7 @@ class BmwProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
 
 def _to_miles(value) -> float | None:
     """Convert a bimmer_connected distance value to miles.

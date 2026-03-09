@@ -6,12 +6,10 @@ from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
+from providers._utils import safe_float as _safe_float
 from .client import OnStarClient
 
 logger = get_logger(__name__)
-
-REFRESH_INTERVAL_HOURS = 4
-
 
 class OnStarProvider(VehicleProvider):
     """VehicleProvider implementation for Chevrolet/GM (OnStar)."""
@@ -52,7 +50,7 @@ class OnStarProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         try:
             await self._client.authenticate()
             self._authenticated = True
@@ -235,23 +233,8 @@ class OnStarProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (onstar)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("OnStar scheduled refresh succeeded")
-                else:
-                    logger.warning("OnStar scheduled refresh failed")
-            except Exception as e:
-                logger.error("OnStar scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         await self._client.close()
 
     # ── Status Parsing ─────────────────────────────────────────────
@@ -368,24 +351,12 @@ class OnStarProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
-
-def _safe_float(value) -> float | None:
-    if value is None:
-        return None
-    try:
-        return float(value)
-    except (ValueError, TypeError):
-        return None
-
 
 def _diag_float(diag: dict, key: str) -> float | None:
     """Get a float value from diagnostics dict."""
     item = diag.get(key, {})
     return _safe_float(item.get("value") if isinstance(item, dict) else item)
-
 
 def _diag_str(diag: dict, key: str) -> str | None:
     """Get a string value from diagnostics dict."""

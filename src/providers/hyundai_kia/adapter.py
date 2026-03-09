@@ -20,8 +20,6 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
 
-REFRESH_INTERVAL_HOURS = 4
-
 # Brand constants matching hyundai_kia_connect_api
 BRAND_KIA = 1
 BRAND_HYUNDAI = 2
@@ -32,7 +30,6 @@ _BRAND_NAMES = {
     BRAND_HYUNDAI: "hyundai",
     BRAND_GENESIS: "genesis",
 }
-
 
 class HyundaiKiaProvider(VehicleProvider):
     """VehicleProvider implementation for Hyundai / Kia / Genesis.
@@ -83,7 +80,7 @@ class HyundaiKiaProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         """Authenticate with Hyundai/Kia/Genesis Connect."""
         try:
             from hyundai_kia_connect_api import VehicleManager
@@ -347,35 +344,9 @@ class HyundaiKiaProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        """Start the background session keepalive loop."""
-        self._keepalive_task = asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info(
-                "Running scheduled session refresh (%s)...",
-                self._brand_name,
-            )
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info(
-                        "Scheduled refresh succeeded — session extended"
-                    )
-                else:
-                    logger.warning(
-                        "Scheduled refresh failed — session may expire"
-                    )
-            except Exception as exc:
-                logger.error("Scheduled refresh error: %s", exc)
-
     async def close(self) -> None:
         """Clean up resources."""
-        if self._keepalive_task is not None:
-            self._keepalive_task.cancel()
-            self._keepalive_task = None
+        await super().close()
         self._vm = None
         self._authenticated = False
 
@@ -525,9 +496,7 @@ class HyundaiKiaProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
-
 # ── Module-Level Helpers ───────────────────────────────────────────
-
 
 def _to_float(val, default=None) -> float | None:
     """Safely convert a value to float."""
@@ -537,7 +506,6 @@ def _to_float(val, default=None) -> float | None:
         return float(val)
     except (ValueError, TypeError):
         return default
-
 
 def _bool_to_int(val) -> int | None:
     """Convert a boolean to 0/1 integer, matching the Kia adapter's door format."""

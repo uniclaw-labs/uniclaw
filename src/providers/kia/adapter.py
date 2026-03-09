@@ -9,9 +9,6 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
 
-REFRESH_INTERVAL_HOURS = 4
-
-
 class KiaProvider(VehicleProvider):
     """VehicleProvider implementation for Kia Connect USA."""
 
@@ -56,7 +53,7 @@ class KiaProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         return await self._auth.ensure_authenticated()
 
     def submit_otp(self, code: str) -> None:
@@ -154,25 +151,8 @@ class KiaProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self):
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (kia)...")
-            try:
-                success = await self._auth.refresh_session()
-                if success:
-                    logger.info("Scheduled refresh succeeded — session extended")
-                else:
-                    logger.warning(
-                        "Scheduled refresh failed — session may expire"
-                    )
-            except Exception as e:
-                logger.error("Scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         await self._auth.client.close()
 
     # ── Kia-Specific Status Parsing ────────────────────────────────
@@ -236,9 +216,7 @@ class KiaProvider(VehicleProvider):
             "last_synced": _deep_get(vs, "syncDate.utc"),
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
 
 def _deep_get(data: dict, path: str, default=None):
     """Safely traverse nested dicts: _deep_get(d, 'a.b.c') == d['a']['b']['c']."""
@@ -251,7 +229,6 @@ def _deep_get(data: dict, path: str, default=None):
         if data is None:
             return default
     return data
-
 
 def _safe_list_get(lst: list, idx: int, default=None):
     try:

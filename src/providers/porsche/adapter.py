@@ -8,9 +8,6 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
 
-REFRESH_INTERVAL_HOURS = 4
-
-
 class PorscheProvider(VehicleProvider):
     """VehicleProvider implementation for Porsche Connect."""
 
@@ -47,7 +44,7 @@ class PorscheProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         """Authenticate with Porsche Connect and discover vehicles."""
         try:
             from pyporscheconnectapi.connection import Connection
@@ -274,25 +271,8 @@ class PorscheProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (porsche)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("Porsche scheduled refresh succeeded")
-                else:
-                    logger.warning(
-                        "Porsche scheduled refresh failed — session may expire"
-                    )
-            except Exception as e:
-                logger.error("Porsche scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         if self._connection is not None:
             try:
                 await self._connection.close()
@@ -402,9 +382,7 @@ class PorscheProvider(VehicleProvider):
             "last_synced": _deep_get(overview, "lastUpdated"),
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
 
 def _deep_get(data, path, default=None):
     """Safely traverse nested dicts: _deep_get(d, 'a.b.c') == d['a']['b']['c'].

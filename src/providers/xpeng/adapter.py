@@ -5,12 +5,10 @@ import asyncio
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
+from providers._utils import safe_int as _safe_int
 from .client import XpengClient
 
 logger = get_logger(__name__)
-
-REFRESH_INTERVAL_HOURS = 4
-
 
 class XpengProvider(VehicleProvider):
     """VehicleProvider implementation for XPeng (EV-only, China-focused)."""
@@ -48,7 +46,7 @@ class XpengProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         try:
             success = await self._client.authenticate()
             if success:
@@ -268,25 +266,8 @@ class XpengProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (xpeng)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("XPeng scheduled refresh succeeded")
-                else:
-                    logger.warning(
-                        "XPeng scheduled refresh failed — session may expire"
-                    )
-            except Exception as e:
-                logger.error("XPeng scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         await self._client.close()
         logger.info("XPeng provider closed")
 
@@ -421,9 +402,7 @@ class XpengProvider(VehicleProvider):
             "last_synced": status.get("lastUpdated", status.get("timestamp")),
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
 
 def _bool_to_int(value) -> int:
     """Convert a boolean or truthy value to 0/1 (open/closed)."""
@@ -435,12 +414,3 @@ def _bool_to_int(value) -> int:
         return 1 if value.lower() in ("open", "true", "1") else 0
     return int(bool(value))
 
-
-def _safe_int(value) -> int | None:
-    """Safely convert to int, returning None on failure."""
-    if value is None:
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return None

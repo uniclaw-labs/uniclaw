@@ -6,12 +6,10 @@ from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
+from providers._utils import safe_float as _safe_float
 from .client import FordPassClient
 
 logger = get_logger(__name__)
-
-REFRESH_INTERVAL_HOURS = 4
-
 
 class FordProvider(VehicleProvider):
     """VehicleProvider implementation for Ford (FordPass)."""
@@ -49,7 +47,7 @@ class FordProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         try:
             await self._client.authenticate()
             self._authenticated = True
@@ -225,23 +223,8 @@ class FordProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (ford)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("Ford scheduled refresh succeeded")
-                else:
-                    logger.warning("Ford scheduled refresh failed")
-            except Exception as e:
-                logger.error("Ford scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         await self._client.close()
 
     # ── Status Parsing ─────────────────────────────────────────────
@@ -367,9 +350,7 @@ class FordProvider(VehicleProvider):
             "last_synced": vs.get("lastRefresh", vs.get("serverTime")),
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
 
 def _safe_get(data: dict, *keys):
     """Safely traverse nested dicts."""
@@ -381,16 +362,6 @@ def _safe_get(data: dict, *keys):
         if data is None:
             return None
     return data
-
-
-def _safe_float(value) -> float | None:
-    if value is None:
-        return None
-    try:
-        return float(value)
-    except (ValueError, TypeError):
-        return None
-
 
 def _door_open(value) -> int:
     """Convert Ford door status string to 0 (closed) / 1 (open)."""

@@ -15,9 +15,6 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
 
-REFRESH_INTERVAL_HOURS = 4
-
-
 class JlrProvider(VehicleProvider):
     """VehicleProvider implementation for Jaguar / Land Rover via jlrpy."""
 
@@ -54,7 +51,7 @@ class JlrProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         """Authenticate with InControl Remote via jlrpy."""
         try:
             from jlrpy import Connection
@@ -284,32 +281,9 @@ class JlrProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        """Start the background session keepalive loop."""
-        self._keepalive_task = asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (jlr)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info(
-                        "Scheduled refresh succeeded — session extended"
-                    )
-                else:
-                    logger.warning(
-                        "Scheduled refresh failed — session may expire"
-                    )
-            except Exception as exc:
-                logger.error("Scheduled refresh error: %s", exc)
-
     async def close(self) -> None:
         """Clean up resources."""
-        if self._keepalive_task is not None:
-            self._keepalive_task.cancel()
-            self._keepalive_task = None
+        await super().close()
         self._connection = None
         self._vehicle_cache.clear()
         self._authenticated = False

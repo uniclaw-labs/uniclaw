@@ -10,9 +10,6 @@ from .client import MercedesClient
 
 logger = get_logger(__name__)
 
-REFRESH_INTERVAL_HOURS = 4
-
-
 class MercedesProvider(VehicleProvider):
     """VehicleProvider implementation for Mercedes-Benz (Mercedes me connect).
 
@@ -60,7 +57,7 @@ class MercedesProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         """Attempt to authenticate by refreshing existing tokens."""
         try:
             if self._client._refresh_token:
@@ -278,23 +275,8 @@ class MercedesProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (mercedes)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("Mercedes scheduled refresh succeeded")
-                else:
-                    logger.warning("Mercedes scheduled refresh failed")
-            except Exception as e:
-                logger.error("Mercedes scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         await self._client.close()
 
     # ── Status Parsing ─────────────────────────────────────────────
@@ -406,9 +388,7 @@ class MercedesProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
 
 def _extract_resources(container: dict) -> dict:
     """Extract resource values from a Mercedes container response.
@@ -436,7 +416,6 @@ def _extract_resources(container: dict) -> dict:
             resources[name] = val.get("value", val.get("status"))
     return resources
 
-
 def _resource_float(resources: dict, *keys: str) -> float | None:
     """Try multiple keys to find a float value."""
     for key in keys:
@@ -448,7 +427,6 @@ def _resource_float(resources: dict, *keys: str) -> float | None:
                 continue
     return None
 
-
 def _resource_str(resources: dict, *keys: str) -> str | None:
     """Try multiple keys to find a string value."""
     for key in keys:
@@ -457,14 +435,12 @@ def _resource_str(resources: dict, *keys: str) -> str | None:
             return str(val)
     return None
 
-
 def _door_val(resources: dict, *keys: str) -> int:
     """Get door open/close status: 0=closed, 1=open."""
     val = _resource_str(resources, *keys)
     if val is None:
         return 0
     return 1 if val.upper() in ("OPEN", "TRUE", "1") else 0
-
 
 def _extract_timestamp(container: dict) -> str | None:
     """Extract timestamp from a container."""

@@ -646,7 +646,7 @@ class TestHyundaiKiaAdapterFullCommands:
         mock_mod.VehicleManager.return_value = mock_vm
         with patch.dict(sys.modules, {"hyundai_kia_connect_api": mock_mod}):
             with pytest.raises(AuthError, match="authentication failed"):
-                await obj.authenticate()
+                await obj._do_authenticate()
 
     async def test_get_vehicles_success(self):
         from providers.hyundai_kia.adapter import HyundaiKiaProvider

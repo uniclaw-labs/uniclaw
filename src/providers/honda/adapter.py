@@ -2,15 +2,13 @@
 
 import asyncio
 
+from providers._utils import safe_float as _safe_float, safe_int as _safe_int, km_to_miles as _km_to_miles
 from .client import HondaClient
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
-
-REFRESH_INTERVAL_HOURS = 4
-
 
 class HondaProvider(VehicleProvider):
     """VehicleProvider implementation for Honda Connect / HondaLink."""
@@ -53,7 +51,7 @@ class HondaProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         try:
             await self._client.login()
             self._authenticated = True
@@ -273,25 +271,8 @@ class HondaProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (honda)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("Honda scheduled refresh succeeded")
-                else:
-                    logger.warning(
-                        "Honda scheduled refresh failed — session may expire"
-                    )
-            except Exception as e:
-                logger.error("Honda scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         await self._client.close()
 
     # ── Honda-Specific Status Parsing ──────────────────────────────
@@ -427,9 +408,7 @@ class HondaProvider(VehicleProvider):
             "last_synced": status.get("lastUpdated") or status.get("timestamp"),
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
 
 def _deep_get(data: dict, path: str, default=None):
     """Safely traverse nested dicts."""
@@ -445,29 +424,6 @@ def _deep_get(data: dict, path: str, default=None):
             return default
     return data
 
-
-def _safe_int(value, default=None) -> int | None:
-    try:
-        return int(value) if value is not None else default
-    except (TypeError, ValueError):
-        return default
-
-
-def _safe_float(value, default=None) -> float | None:
-    try:
-        return float(value) if value is not None else default
-    except (TypeError, ValueError):
-        return default
-
-
-def _km_to_miles(km_value) -> float | None:
-    """Convert km to miles."""
-    val = _safe_float(km_value)
-    if val is None:
-        return None
-    return round(val * 0.621371, 1)
-
-
 def _str_bool(value, true_values: list[str]) -> bool:
     """Convert various string/bool/int values to a boolean."""
     if value is None:
@@ -475,7 +431,6 @@ def _str_bool(value, true_values: list[str]) -> bool:
     if isinstance(value, bool):
         return value
     return str(value) in true_values
-
 
 def _door_state(value) -> int:
     """Convert a door status value to 0 (closed) or 1 (open)."""

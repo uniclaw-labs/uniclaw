@@ -108,7 +108,7 @@ class TestSubaruAdapterLifecycle:
 
         with patch.dict(sys.modules, {"subarulink": mock_sub}):
             with pytest.raises(AuthError, match="Subaru authentication failed"):
-                await obj.authenticate()
+                await obj._do_authenticate()
 
     async def test_refresh_session(self):
         from providers.subaru.adapter import SubaruProvider

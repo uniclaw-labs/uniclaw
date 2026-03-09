@@ -354,7 +354,7 @@ async def test_error_handler_vehicle_api_error(app_client, mock_registry):
 async def test_get_provider_invalid_id_empty(app_client):
     """Empty vehicle_id returns 400."""
     # The route itself requires a path parameter, but we can call _get_provider directly
-    from uniclaw.main import _get_provider
+    from uniclaw.deps import get_provider as _get_provider
     from uniclaw.registry import VehicleRegistry
 
     reg = VehicleRegistry()
@@ -366,7 +366,7 @@ async def test_get_provider_invalid_id_empty(app_client):
 
 async def test_get_provider_invalid_id_special_chars(app_client):
     """Vehicle ID with special characters returns 400."""
-    from uniclaw.main import _get_provider
+    from uniclaw.deps import get_provider as _get_provider
     from uniclaw.registry import VehicleRegistry
 
     reg = VehicleRegistry()
@@ -378,7 +378,7 @@ async def test_get_provider_invalid_id_special_chars(app_client):
 
 async def test_get_provider_invalid_id_spaces(app_client):
     """Vehicle ID with spaces returns 400."""
-    from uniclaw.main import _get_provider
+    from uniclaw.deps import get_provider as _get_provider
     from uniclaw.registry import VehicleRegistry
 
     reg = VehicleRegistry()
@@ -390,7 +390,7 @@ async def test_get_provider_invalid_id_spaces(app_client):
 
 async def test_get_provider_invalid_id_sql_injection(app_client):
     """Vehicle ID with SQL injection characters returns 400."""
-    from uniclaw.main import _get_provider
+    from uniclaw.deps import get_provider as _get_provider
     from uniclaw.registry import VehicleRegistry
 
     reg = VehicleRegistry()
@@ -401,7 +401,7 @@ async def test_get_provider_invalid_id_sql_injection(app_client):
 
 async def test_get_provider_vehicle_not_found(app_client):
     """Valid format but unknown vehicle_id raises VehicleNotFoundError."""
-    from uniclaw.main import _get_provider
+    from uniclaw.deps import get_provider as _get_provider
     from uniclaw.registry import VehicleNotFoundError, VehicleRegistry
 
     reg = VehicleRegistry()
@@ -411,7 +411,7 @@ async def test_get_provider_vehicle_not_found(app_client):
 
 async def test_get_provider_authenticated(app_client, mock_registry):
     """If provider is already authenticated, return it directly."""
-    from uniclaw.main import _get_provider
+    from uniclaw.deps import get_provider as _get_provider
 
     provider = mock_registry._providers["kia"]
     type(provider).authenticated = PropertyMock(return_value=True)
@@ -422,7 +422,7 @@ async def test_get_provider_authenticated(app_client, mock_registry):
 
 async def test_get_provider_not_authenticated_auth_succeeds(app_client, mock_registry):
     """If provider is not authenticated, authenticate() succeeds, return provider."""
-    from uniclaw.main import _get_provider
+    from uniclaw.deps import get_provider as _get_provider
 
     provider = mock_registry._providers["kia"]
     # First call: not authenticated. After authenticate(), authenticated = True
@@ -437,7 +437,7 @@ async def test_get_provider_not_authenticated_auth_succeeds(app_client, mock_reg
 
 async def test_get_provider_not_authenticated_otp_pending(app_client, mock_registry):
     """If provider not authenticated and OTP is pending, raise 401 with OTP details."""
-    from uniclaw.main import _get_provider
+    from uniclaw.deps import get_provider as _get_provider
 
     provider = mock_registry._providers["kia"]
     type(provider).authenticated = PropertyMock(return_value=False)
@@ -454,7 +454,7 @@ async def test_get_provider_not_authenticated_otp_pending(app_client, mock_regis
 
 async def test_get_provider_not_authenticated_auth_fails(app_client, mock_registry):
     """If authenticate fails and no OTP pending, raise 401 Not authenticated."""
-    from uniclaw.main import _get_provider
+    from uniclaw.deps import get_provider as _get_provider
 
     provider = mock_registry._providers["kia"]
     type(provider).authenticated = PropertyMock(return_value=False)
@@ -469,7 +469,7 @@ async def test_get_provider_not_authenticated_auth_fails(app_client, mock_regist
 
 async def test_get_provider_valid_id_with_hyphens_underscores(app_client, mock_registry):
     """Vehicle IDs with hyphens and underscores are valid."""
-    from uniclaw.main import _get_provider
+    from uniclaw.deps import get_provider as _get_provider
     from uniclaw.provider import VehicleInfo
 
     # Add a vehicle with hyphens and underscores

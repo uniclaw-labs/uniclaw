@@ -6,12 +6,10 @@ from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
+from providers._utils import safe_float as _safe_float, safe_int as _safe_int
 from .client import ToyotaClient
 
 logger = get_logger(__name__)
-
-REFRESH_INTERVAL_HOURS = 4
-
 
 class ToyotaProvider(VehicleProvider):
     """VehicleProvider implementation for Toyota Connected Services."""
@@ -52,7 +50,7 @@ class ToyotaProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         try:
             await self._client.authenticate()
             self._authenticated = True
@@ -230,23 +228,8 @@ class ToyotaProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (toyota)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("Toyota scheduled refresh succeeded")
-                else:
-                    logger.warning("Toyota scheduled refresh failed")
-            except Exception as e:
-                logger.error("Toyota scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         await self._client.close()
 
     # ── Status Parsing ─────────────────────────────────────────────
@@ -392,35 +375,7 @@ class ToyotaProvider(VehicleProvider):
             "last_synced": str(last_synced) if last_synced else None,
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
-
-def _safe_float(value) -> float | None:
-    if value is None:
-        return None
-    if isinstance(value, dict):
-        value = value.get("value")
-    if value is None:
-        return None
-    try:
-        return float(value)
-    except (ValueError, TypeError):
-        return None
-
-
-def _safe_int(value) -> int | None:
-    if value is None:
-        return None
-    if isinstance(value, dict):
-        value = value.get("value")
-    if value is None:
-        return None
-    try:
-        return int(float(value))
-    except (ValueError, TypeError):
-        return None
-
 
 def _door_val(data: dict, *keys: str) -> int:
     """Get door open/close status: 0=closed, 1=open."""

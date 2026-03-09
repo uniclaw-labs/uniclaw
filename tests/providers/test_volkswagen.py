@@ -110,7 +110,7 @@ class TestVolkswagenAdapterLifecycle:
         mock_wc_inner.WeConnect = MagicMock(side_effect=RuntimeError("bad creds"))
         with patch.dict(sys.modules, {"weconnect": mock_wc, "weconnect.weconnect": mock_wc_inner}):
             with pytest.raises(AuthError, match="Volkswagen authentication failed"):
-                await obj.authenticate()
+                await obj._do_authenticate()
 
     async def test_close_with_keepalive(self):
         from providers.volkswagen.adapter import VolkswagenProvider

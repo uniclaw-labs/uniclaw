@@ -2,15 +2,13 @@
 
 import asyncio
 
+from providers._utils import safe_float as _safe_float, safe_int as _safe_int, km_to_miles as _km_to_miles
 from .client import StellantisClient
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
-
-REFRESH_INTERVAL_HOURS = 4
-
 
 class StellantisProvider(VehicleProvider):
     """VehicleProvider implementation for Stellantis Connected Vehicle.
@@ -58,7 +56,7 @@ class StellantisProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         try:
             await self._client.login()
             self._authenticated = True
@@ -292,33 +290,8 @@ class StellantisProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info(
-                "Running scheduled session refresh (stellantis/%s)...",
-                self._brand,
-            )
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info(
-                        "Stellantis (%s) scheduled refresh succeeded", self._brand
-                    )
-                else:
-                    logger.warning(
-                        "Stellantis (%s) scheduled refresh failed — session may expire",
-                        self._brand,
-                    )
-            except Exception as e:
-                logger.error(
-                    "Stellantis (%s) scheduled refresh error: %s", self._brand, e
-                )
-
     async def close(self) -> None:
+        await super().close()
         await self._client.close()
 
     # ── Stellantis-Specific Status Parsing ─────────────────────────
@@ -485,30 +458,7 @@ class StellantisProvider(VehicleProvider):
             "last_synced": status.get("updatedAt") or status.get("lastUpdate"),
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
-
-def _safe_int(value, default=None) -> int | None:
-    try:
-        return int(value) if value is not None else default
-    except (TypeError, ValueError):
-        return default
-
-
-def _safe_float(value, default=None) -> float | None:
-    try:
-        return float(value) if value is not None else default
-    except (TypeError, ValueError):
-        return default
-
-
-def _km_to_miles(km_value) -> float | None:
-    """Convert km to miles."""
-    if km_value is None:
-        return None
-    return round(km_value * 0.621371, 1)
-
 
 def _door_state(value) -> int:
     """Convert a door status value to 0 (closed) or 1 (open)."""

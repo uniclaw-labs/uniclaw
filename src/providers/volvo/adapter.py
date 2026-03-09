@@ -6,12 +6,10 @@ from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
+from providers._utils import safe_float as _safe_float, safe_int as _safe_int
 from .client import VolvoClient
 
 logger = get_logger(__name__)
-
-REFRESH_INTERVAL_HOURS = 4
-
 
 class VolvoProvider(VehicleProvider):
     """VehicleProvider implementation for Volvo Cars (AAOS platform)."""
@@ -52,7 +50,7 @@ class VolvoProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         try:
             await self._client.authenticate()
             self._authenticated = True
@@ -222,23 +220,8 @@ class VolvoProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (volvo)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("Volvo scheduled refresh succeeded")
-                else:
-                    logger.warning("Volvo scheduled refresh failed")
-            except Exception as e:
-                logger.error("Volvo scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         await self._client.close()
 
     # ── Status Parsing ─────────────────────────────────────────────
@@ -353,27 +336,7 @@ class VolvoProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
-
-def _safe_float(value) -> float | None:
-    if value is None:
-        return None
-    try:
-        return float(value)
-    except (ValueError, TypeError):
-        return None
-
-
-def _safe_int(value) -> int | None:
-    if value is None:
-        return None
-    try:
-        return int(float(value))
-    except (ValueError, TypeError):
-        return None
-
 
 def _data_value(data: dict, *keys: str):
     """Try multiple keys to find a value in Volvo's data structure.
@@ -388,7 +351,6 @@ def _data_value(data: dict, *keys: str):
                 return val.get("value", val)
             return val
     return None
-
 
 def _door_open_value(data: dict, *keys: str) -> int:
     """Get door open/close status: 0=closed, 1=open."""

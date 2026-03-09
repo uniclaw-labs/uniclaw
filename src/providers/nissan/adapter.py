@@ -2,15 +2,13 @@
 
 import asyncio
 
+from providers._utils import safe_float as _safe_float, safe_int as _safe_int
 from .client import NissanClient
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
-
-REFRESH_INTERVAL_HOURS = 4
-
 
 class NissanProvider(VehicleProvider):
     """VehicleProvider implementation for Nissan Connect / Carwings."""
@@ -53,7 +51,7 @@ class NissanProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         try:
             await self._client.login()
             self._authenticated = True
@@ -262,25 +260,8 @@ class NissanProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (nissan)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("Nissan scheduled refresh succeeded")
-                else:
-                    logger.warning(
-                        "Nissan scheduled refresh failed — session may expire"
-                    )
-            except Exception as e:
-                logger.error("Nissan scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         await self._client.close()
 
     # ── Nissan-Specific Status Parsing ─────────────────────────────
@@ -359,19 +340,5 @@ class NissanProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
 
-
-def _safe_int(value, default=None) -> int | None:
-    try:
-        return int(value) if value is not None else default
-    except (TypeError, ValueError):
-        return default
-
-
-def _safe_float(value, default=None) -> float | None:
-    try:
-        return float(value) if value is not None else default
-    except (TypeError, ValueError):
-        return default

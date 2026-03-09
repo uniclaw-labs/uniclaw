@@ -114,7 +114,7 @@ class TestMazdaAdapterLifecycle:
 
         with patch.dict(sys.modules, {"pymazda": mock_pymazda}):
             with pytest.raises(AuthError, match="Mazda authentication failed"):
-                await obj.authenticate()
+                await obj._do_authenticate()
 
     async def test_refresh_session(self):
         from providers.mazda.adapter import MazdaProvider

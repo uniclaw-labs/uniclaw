@@ -8,15 +8,13 @@ Supports the Rivian OTP flow similar to the Kia provider:
 
 import asyncio
 
+from providers._utils import safe_float as _safe_float, safe_int as _safe_int
 from .client import RivianClient
 from uniclaw.errors import AuthError, OtpTimeout, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
-
-REFRESH_INTERVAL_HOURS = 4
-
 
 class RivianProvider(VehicleProvider):
     """VehicleProvider implementation for Rivian (R1T, R1S)."""
@@ -66,7 +64,7 @@ class RivianProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         """Start authentication. Returns True if ready, False if OTP pending."""
         if self._authenticated:
             return True
@@ -323,25 +321,8 @@ class RivianProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (rivian)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("Rivian scheduled refresh succeeded")
-                else:
-                    logger.warning(
-                        "Rivian scheduled refresh failed — session may expire"
-                    )
-            except Exception as e:
-                logger.error("Rivian scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         await self._client.close()
 
     # ── Rivian-Specific Status Parsing ─────────────────────────────
@@ -485,19 +466,5 @@ class RivianProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
 
-
-def _safe_int(value, default=None) -> int | None:
-    try:
-        return int(value) if value is not None else default
-    except (TypeError, ValueError):
-        return default
-
-
-def _safe_float(value, default=None) -> float | None:
-    try:
-        return float(value) if value is not None else default
-    except (TypeError, ValueError):
-        return default

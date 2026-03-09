@@ -122,7 +122,7 @@ class TestRenaultAdapterLifecycle:
         provider._client = mock_client
 
         with pytest.raises(AuthError, match="No Renault accounts"):
-            await provider.authenticate()
+            await provider._do_authenticate()
 
     async def test_authenticate_generic_exception(self):
         from providers.renault.adapter import RenaultProvider
@@ -142,7 +142,7 @@ class TestRenaultAdapterLifecycle:
         provider._client = mock_client
 
         with pytest.raises(AuthError, match="Renault authentication failed"):
-            await provider.authenticate()
+            await provider._do_authenticate()
 
     async def test_ensure_client(self):
         from providers.renault.adapter import RenaultProvider

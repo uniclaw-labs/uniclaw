@@ -458,7 +458,7 @@ class TestJlrAdapterFullCommands:
         mock_jlrpy.Connection = MagicMock(side_effect=RuntimeError("bad creds"))
         with patch.dict(sys.modules, {"jlrpy": mock_jlrpy}):
             with pytest.raises(AuthError, match="JLR authentication failed"):
-                await obj.authenticate()
+                await obj._do_authenticate()
 
     async def test_get_vehicles_success(self):
         from providers.jlr.adapter import JlrProvider

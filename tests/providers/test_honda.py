@@ -897,7 +897,7 @@ class TestHondaProviderExtended:
             side_effect=AuthError("bad creds")
         )
         with pytest.raises(AuthError, match="bad creds"):
-            await provider.authenticate()
+            await provider._do_authenticate()
 
     @pytest.mark.asyncio
     async def test_authenticate_generic_exception_wrapped(self, provider):
@@ -905,7 +905,7 @@ class TestHondaProviderExtended:
             side_effect=Exception("network error")
         )
         with pytest.raises(AuthError, match="Honda authentication failed"):
-            await provider.authenticate()
+            await provider._do_authenticate()
 
     @pytest.mark.asyncio
     async def test_get_vehicles(self, provider):

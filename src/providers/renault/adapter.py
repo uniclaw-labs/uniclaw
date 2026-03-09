@@ -8,9 +8,6 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
 
-REFRESH_INTERVAL_HOURS = 4
-
-
 class RenaultProvider(VehicleProvider):
     """VehicleProvider implementation for Renault via renault-api."""
 
@@ -67,7 +64,7 @@ class RenaultProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         try:
             client = await self._ensure_client()
             await client.session.login(self._username, self._password)
@@ -419,27 +416,8 @@ class RenaultProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self):
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (renault)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info(
-                        "Renault scheduled refresh succeeded — session extended"
-                    )
-                else:
-                    logger.warning(
-                        "Renault scheduled refresh failed — session may expire"
-                    )
-            except Exception as e:
-                logger.error("Renault scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         if self._client is not None:
             websession = getattr(self._client, "websession", None)
             if websession is not None and not websession.closed:

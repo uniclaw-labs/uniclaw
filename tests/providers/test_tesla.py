@@ -60,7 +60,7 @@ class TestTeslaAdapterLifecycle:
     async def test_authenticate_failure_raises_auth_error(self, provider):
         provider._api.vehicle.list = AsyncMock(side_effect=Exception("invalid token"))
         with pytest.raises(AuthError, match="Tesla authentication failed"):
-            await provider.authenticate()
+            await provider._do_authenticate()
         assert provider.authenticated is False
 
     @pytest.mark.asyncio

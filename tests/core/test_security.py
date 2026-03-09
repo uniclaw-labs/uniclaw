@@ -69,9 +69,9 @@ class TestAuthentication:
     def test_token_comparison_uses_hmac_compare_digest(self):
         """verify_token must use hmac.compare_digest, not ==, to prevent
         timing side-channel attacks."""
-        import uniclaw.main as main_mod
+        from uniclaw.deps import verify_token
 
-        source = inspect.getsource(main_mod.verify_token)
+        source = inspect.getsource(verify_token)
         assert "hmac.compare_digest" in source, (
             "verify_token should use hmac.compare_digest for constant-time comparison"
         )

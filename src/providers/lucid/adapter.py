@@ -9,9 +9,6 @@ from .client import LucidClient
 
 logger = get_logger(__name__)
 
-REFRESH_INTERVAL_HOURS = 4
-
-
 class LucidProvider(VehicleProvider):
     """VehicleProvider implementation for Lucid Motors."""
 
@@ -48,7 +45,7 @@ class LucidProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         try:
             success = await self._client.authenticate()
             if success:
@@ -263,25 +260,8 @@ class LucidProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (lucid)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("Lucid scheduled refresh succeeded")
-                else:
-                    logger.warning(
-                        "Lucid scheduled refresh failed — session may expire"
-                    )
-            except Exception as e:
-                logger.error("Lucid scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         await self._client.close()
         logger.info("Lucid provider closed")
 
@@ -398,9 +378,7 @@ class LucidProvider(VehicleProvider):
             "last_synced": merged.get("last_updated", merged.get("timestamp")),
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
 
 def _bool_to_int(value) -> int:
     """Convert a boolean or truthy value to 0/1 (open/closed)."""

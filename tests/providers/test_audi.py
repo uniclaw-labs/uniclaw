@@ -735,7 +735,7 @@ class TestAudiAdapterFullCommands:
         mock_mod.AudiConnect.return_value = mock_api
         with patch.dict(sys.modules, {"audiconnectpy": mock_mod}):
             with pytest.raises(AuthError, match="Audi authentication failed"):
-                await obj.authenticate()
+                await obj._do_authenticate()
 
     async def test_refresh_session_success(self):
         from providers.audi.adapter import AudiProvider

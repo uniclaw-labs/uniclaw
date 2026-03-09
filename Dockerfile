@@ -75,7 +75,7 @@ RUN cargo build --release --features whatsapp-web
 FROM debian:trixie-slim AS zeroclaw
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates libssl3 libsqlite3-0 curl gettext-base \
+    ca-certificates libssl3 libsqlite3-0 curl gettext-base jq \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=zeroclaw-builder /build/target/release/zeroclaw /usr/local/bin/zeroclaw

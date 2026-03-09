@@ -9,9 +9,6 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
 
-REFRESH_INTERVAL_HOURS = 4
-
-
 class AudiProvider(VehicleProvider):
     """VehicleProvider implementation for Audi Connect via audiconnectpy."""
 
@@ -73,7 +70,7 @@ class AudiProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         try:
             api = self._ensure_api()
             await api.async_update()
@@ -328,27 +325,8 @@ class AudiProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self):
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (audi)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info(
-                        "Audi scheduled refresh succeeded — session extended"
-                    )
-                else:
-                    logger.warning(
-                        "Audi scheduled refresh failed — session may expire"
-                    )
-            except Exception as e:
-                logger.error("Audi scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         logger.info("Audi provider closed")
 
     # ── Audi-Specific Status Parsing ───────────────────────────────
@@ -509,9 +487,7 @@ class AudiProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
 
 def _safe_attr(obj, attr: str, default=None):
     """Safely get an attribute from an object."""
@@ -520,7 +496,6 @@ def _safe_attr(obj, attr: str, default=None):
         return value if value is not None else default
     except Exception:
         return default
-
 
 def _safe_door(vehicle, attr: str) -> int:
     """Get door open state as 0 (closed) or 1 (open)."""

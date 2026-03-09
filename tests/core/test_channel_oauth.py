@@ -61,9 +61,19 @@ async def channel_client(mock_registry, tmp_path):
     test_settings = Settings()
     main_mod._channel_oauth_registry = build_channel_oauth_registry(test_settings)
 
+    # Sync app.state for route handlers
+    app.state.settings = main_mod.settings
+    app.state.registry = mock_registry
+    app.state.oauth_client_registry = main_mod._oauth_client_registry
+    app.state.channel_oauth_registry = main_mod._channel_oauth_registry
+    if not hasattr(app.state, "channel_oauth_states"):
+        app.state.channel_oauth_states = {}
+    if not hasattr(app.state, "oauth_states"):
+        app.state.oauth_states = {}
+
     # Use tmp_path for token storage so tests don't pollute real files
-    orig_path = main_mod._CHANNEL_TOKENS_PATH
-    main_mod._CHANNEL_TOKENS_PATH = tmp_path / "channel_tokens.env"
+    orig_path = getattr(app.state, "channel_tokens_path", main_mod._CHANNEL_TOKENS_PATH)
+    app.state.channel_tokens_path = tmp_path / "channel_tokens.env"
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -71,8 +81,8 @@ async def channel_client(mock_registry, tmp_path):
 
     main_mod._oauth_client_registry = None
     main_mod._channel_oauth_registry = None
-    main_mod._channel_oauth_states.clear()
-    main_mod._CHANNEL_TOKENS_PATH = orig_path
+    main_mod.app.state.channel_oauth_states.clear()
+    main_mod.app.state.channel_tokens_path = orig_path
 
 
 # ===========================================================================
@@ -144,7 +154,7 @@ class TestChannelOAuthCallback:
     async def test_callback_expired_state_returns_400(self, channel_client):
         import uniclaw.main as main_mod
         # Insert an expired state
-        main_mod._channel_oauth_states["expired-state"] = ("slack", time.time() - 1)
+        main_mod.app.state.channel_oauth_states["expired-state"] = ("slack", time.time() - 1)
         resp = await channel_client.get(
             "/channels/slack/auth/oauth/callback",
             params={"code": "test-code", "state": "expired-state"},
@@ -154,7 +164,7 @@ class TestChannelOAuthCallback:
     async def test_callback_state_mismatch_returns_400(self, channel_client):
         import uniclaw.main as main_mod
         # State belongs to slack, but callback is for discord
-        main_mod._channel_oauth_states["cross-state"] = ("slack", time.time() + 600)
+        main_mod.app.state.channel_oauth_states["cross-state"] = ("slack", time.time() + 600)
         resp = await channel_client.get(
             "/channels/whatsapp_business/auth/oauth/callback",
             params={"code": "test-code", "state": "cross-state"},
@@ -182,7 +192,7 @@ class TestChannelOAuthCallback:
         import uniclaw.main as main_mod
 
         # Set up valid state
-        main_mod._channel_oauth_states["valid-slack-state"] = ("slack", time.time() + 600)
+        main_mod.app.state.channel_oauth_states["valid-slack-state"] = ("slack", time.time() + 600)
 
         # Mock Slack token exchange response
         mock_resp = AsyncMock()
@@ -211,7 +221,7 @@ class TestChannelOAuthCallback:
         assert "SLACK_BOT_TOKEN" in data["stored_vars"]
 
         # Verify token was persisted
-        content = main_mod._CHANNEL_TOKENS_PATH.read_text()
+        content = main_mod.app.state.channel_tokens_path.read_text()
         assert "SLACK_BOT_TOKEN=xoxb-test-bot-token-12345" in content
         assert "ENABLE_SLACK=true" in content
 
@@ -220,7 +230,7 @@ class TestChannelOAuthCallback:
         import uniclaw.main as main_mod
 
         # Set up valid state
-        main_mod._channel_oauth_states["valid-meta-state"] = ("whatsapp_business", time.time() + 600)
+        main_mod.app.state.channel_oauth_states["valid-meta-state"] = ("whatsapp_business", time.time() + 600)
 
         # Mock Meta token exchange response
         mock_resp = AsyncMock()
@@ -246,7 +256,7 @@ class TestChannelOAuthCallback:
         assert data["status"] == "connected"
         assert "WHATSAPP_BUSINESS_TOKEN" in data["stored_vars"]
 
-        content = main_mod._CHANNEL_TOKENS_PATH.read_text()
+        content = main_mod.app.state.channel_tokens_path.read_text()
         assert "WHATSAPP_BUSINESS_TOKEN=EAAtest-meta-token-67890" in content
 
     @patch("uniclaw.channel_oauth.aiohttp.ClientSession")
@@ -301,8 +311,8 @@ class TestChannelAuthStatus:
         import uniclaw.main as main_mod
 
         # Write a token directly
-        main_mod._CHANNEL_TOKENS_PATH.parent.mkdir(parents=True, exist_ok=True)
-        main_mod._CHANNEL_TOKENS_PATH.write_text(
+        main_mod.app.state.channel_tokens_path.parent.mkdir(parents=True, exist_ok=True)
+        main_mod.app.state.channel_tokens_path.write_text(
             "export SLACK_BOT_TOKEN=xoxb-stored-token\n"
             "export ENABLE_SLACK=true\n"
         )
@@ -367,21 +377,18 @@ class TestChannelOAuthModule:
 
     def test_write_and_read_channel_tokens(self, tmp_path):
         """Test the token persistence helpers."""
-        import uniclaw.main as main_mod
+        from uniclaw.routes.channels import _write_channel_tokens, _read_channel_tokens
 
-        orig_path = main_mod._CHANNEL_TOKENS_PATH
-        main_mod._CHANNEL_TOKENS_PATH = tmp_path / "test_tokens.env"
+        token_path = tmp_path / "test_tokens.env"
 
         # Write tokens
-        main_mod._write_channel_tokens({"SLACK_BOT_TOKEN": "xoxb-test", "ENABLE_SLACK": "true"})
-        tokens = main_mod._read_channel_tokens()
+        _write_channel_tokens(token_path, {"SLACK_BOT_TOKEN": "xoxb-test", "ENABLE_SLACK": "true"})
+        tokens = _read_channel_tokens(token_path)
         assert tokens["SLACK_BOT_TOKEN"] == "xoxb-test"
         assert tokens["ENABLE_SLACK"] == "true"
 
         # Update existing key
-        main_mod._write_channel_tokens({"SLACK_BOT_TOKEN": "xoxb-updated"})
-        tokens = main_mod._read_channel_tokens()
+        _write_channel_tokens(token_path, {"SLACK_BOT_TOKEN": "xoxb-updated"})
+        tokens = _read_channel_tokens(token_path)
         assert tokens["SLACK_BOT_TOKEN"] == "xoxb-updated"
         assert tokens["ENABLE_SLACK"] == "true"  # kept from previous write
-
-        main_mod._CHANNEL_TOKENS_PATH = orig_path

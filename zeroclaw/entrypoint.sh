@@ -8,7 +8,7 @@ if [ -n "${OAUTH_ZEROCLAW_CLIENT_ID:-}" ] && [ -n "${OAUTH_ZEROCLAW_CLIENT_SECRE
     --post-data "grant_type=client_credentials&client_id=${OAUTH_ZEROCLAW_CLIENT_ID}&client_secret=${OAUTH_ZEROCLAW_CLIENT_SECRET}&scope=vehicles%3Aread%20vehicles%3Awrite%20providers%3Aread%20providers%3Awrite" \
     --header "Content-Type: application/x-www-form-urlencoded" \
     "${VEHICLE_SERVICE_URL:-http://vehicle-service:8100}/oauth/token" 2>/dev/null) || true
-  _oauth_token=$(printf '%s' "$_token_resp" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4)
+  _oauth_token=$(printf '%s' "$_token_resp" | jq -r '.access_token // empty' 2>/dev/null)
   if [ -n "$_oauth_token" ]; then
     export VEHICLE_API_TOKEN="$_oauth_token"
     echo "ZeroClaw: OAuth2 token obtained"

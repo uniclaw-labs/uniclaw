@@ -4,8 +4,14 @@ Defines the interface that all vehicle providers must implement,
 plus shared data types.
 """
 
+import asyncio
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+
+from .errors import AuthError
+from .logging import get_logger
+
+logger = get_logger(__name__)
 
 
 @dataclass
@@ -51,9 +57,25 @@ class VehicleProvider(ABC):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    @abstractmethod
     async def authenticate(self) -> bool:
-        """Start authentication. Returns True if ready, False if OTP pending."""
+        """Authenticate with the provider. Always returns bool.
+
+        Delegates to _do_authenticate(). If a subclass raises AuthError,
+        this wrapper catches it and returns False.
+        """
+        try:
+            return await self._do_authenticate()
+        except AuthError as e:
+            logger.warning("%s authentication failed: %s", self.provider_type, e)
+            return False
+
+    @abstractmethod
+    async def _do_authenticate(self) -> bool:
+        """Provider-specific authentication logic.
+
+        Return True if authenticated, False if OTP pending or soft failure.
+        May raise AuthError for hard failures — the base class catches it.
+        """
 
     @abstractmethod
     def submit_otp(self, code: str) -> None:
@@ -143,10 +165,35 @@ class VehicleProvider(ABC):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    @abstractmethod
-    async def start_keepalive(self) -> None:
-        """Start background session refresh loop (if applicable)."""
+    _keepalive_interval_hours: int = 4
+    _keepalive_task: asyncio.Task | None = None
 
-    @abstractmethod
+    async def start_keepalive(self) -> None:
+        """Start background session refresh loop."""
+        if self._keepalive_task is None or self._keepalive_task.done():
+            self._keepalive_task = asyncio.create_task(self._keepalive_loop())
+
+    async def _keepalive_loop(self) -> None:
+        """Default keepalive loop — periodically calls refresh_session().
+
+        Override in subclasses that need custom keepalive behavior.
+        """
+        while True:
+            await asyncio.sleep(self._keepalive_interval_hours * 3600)
+            try:
+                success = await self.refresh_session()
+                if success:
+                    logger.info("%s scheduled refresh succeeded", self.provider_type)
+                else:
+                    logger.warning(
+                        "%s scheduled refresh failed — session may expire",
+                        self.provider_type,
+                    )
+            except Exception as e:
+                logger.error("%s scheduled refresh error: %s", self.provider_type, e)
+
     async def close(self) -> None:
-        """Clean up resources."""
+        """Clean up resources. Override to add provider-specific cleanup."""
+        if self._keepalive_task is not None:
+            self._keepalive_task.cancel()
+            self._keepalive_task = None

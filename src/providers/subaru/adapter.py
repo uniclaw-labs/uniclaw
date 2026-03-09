@@ -8,9 +8,6 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
 
-REFRESH_INTERVAL_HOURS = 4
-
-
 class SubaruProvider(VehicleProvider):
     """VehicleProvider implementation for Subaru STARLINK."""
 
@@ -55,7 +52,7 @@ class SubaruProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         """Authenticate with Subaru STARLINK via subarulink Controller."""
         try:
             from subarulink import Controller
@@ -296,25 +293,8 @@ class SubaruProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (subaru)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("Subaru scheduled refresh succeeded")
-                else:
-                    logger.warning(
-                        "Subaru scheduled refresh failed — session may expire"
-                    )
-            except Exception as e:
-                logger.error("Subaru scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         if self._controller is not None:
             try:
                 # subarulink Controller may not have an explicit close method;
@@ -411,9 +391,7 @@ class SubaruProvider(VehicleProvider):
             "last_synced": data.get("last_updated"),
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
 
 def _bool_to_int(value) -> int:
     """Convert a boolean-like value to 0/1 for door status."""

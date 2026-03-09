@@ -9,9 +9,6 @@ from .client import SeatClient
 
 logger = get_logger(__name__)
 
-REFRESH_INTERVAL_HOURS = 4
-
-
 class SeatProvider(VehicleProvider):
     """VehicleProvider implementation for SEAT Connect (VW Group)."""
 
@@ -48,7 +45,7 @@ class SeatProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         try:
             success = await self._client.authenticate()
             if success:
@@ -263,25 +260,8 @@ class SeatProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (seat)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("SEAT scheduled refresh succeeded")
-                else:
-                    logger.warning(
-                        "SEAT scheduled refresh failed — session may expire"
-                    )
-            except Exception as e:
-                logger.error("SEAT scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         await self._client.close()
         logger.info("SEAT provider closed")
 
@@ -432,9 +412,7 @@ class SeatProvider(VehicleProvider):
             ),
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
 
 def _deep_get(data, path, default=None):
     """Safely traverse nested dicts: _deep_get(d, 'a.b.c') == d['a']['b']['c']."""
@@ -451,7 +429,6 @@ def _deep_get(data, path, default=None):
         if data is None:
             return default
     return data
-
 
 def _door_open(value) -> int:
     """Convert VW Group door status to 0/1. '3' = open, '2' = closed."""

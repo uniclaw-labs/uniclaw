@@ -116,7 +116,7 @@ class DemoProvider(VehicleProvider):
 
     # ── Auth (no-ops) ──────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         return True
 
     def submit_otp(self, code: str) -> None:
@@ -197,4 +197,4 @@ class DemoProvider(VehicleProvider):
         pass  # Demo provider doesn't need keepalive
 
     async def close(self) -> None:
-        pass
+        await super().close()

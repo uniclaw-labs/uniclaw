@@ -10,9 +10,6 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
 
-REFRESH_INTERVAL_HOURS = 4
-
-
 class SkodaProvider(VehicleProvider):
     """VehicleProvider implementation for Skoda Connect."""
 
@@ -48,7 +45,7 @@ class SkodaProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         """Authenticate with Skoda Connect."""
         try:
             from skodaconnect import Connection
@@ -305,25 +302,8 @@ class SkodaProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (skoda)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("Skoda scheduled refresh succeeded")
-                else:
-                    logger.warning(
-                        "Skoda scheduled refresh failed — session may expire"
-                    )
-            except Exception as e:
-                logger.error("Skoda scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         if self._session is not None and not self._session.closed:
             try:
                 await self._session.close()
@@ -435,9 +415,7 @@ class SkodaProvider(VehicleProvider):
             "last_synced": getattr(vehicle, "last_connected", None),
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
 
 def _bool_to_int(value) -> int:
     """Convert a boolean-like value to 0/1 for door status."""

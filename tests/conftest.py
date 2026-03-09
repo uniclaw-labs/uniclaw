@@ -112,11 +112,11 @@ def mock_registry(mock_kia_provider):
 def _disable_rate_limit():
     """Disable rate limiting during tests."""
     try:
-        import uniclaw.main as main_mod
+        from uniclaw.deps import limiter
 
-        main_mod.limiter.enabled = False
+        limiter.enabled = False
         yield
-        main_mod.limiter.enabled = True
+        limiter.enabled = True
     except (ImportError, ModuleNotFoundError):
         yield
 
@@ -136,6 +136,15 @@ async def app_client(mock_registry):
     # Initialise channel OAuth2 registry for tests
     main_mod._channel_oauth_registry = build_channel_oauth_registry(main_mod.settings)
 
+    # Sync to app.state so route handlers can access shared state
+    app.state.settings = main_mod.settings
+    app.state.registry = mock_registry
+    app.state.oauth_client_registry = main_mod._oauth_client_registry
+    app.state.oauth_states = {}
+    app.state.channel_oauth_registry = main_mod._channel_oauth_registry
+    app.state.channel_oauth_states = {}
+    app.state.channel_tokens_path = main_mod._CHANNEL_TOKENS_PATH
+
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
@@ -143,7 +152,6 @@ async def app_client(mock_registry):
     # Reset after test
     main_mod._oauth_client_registry = None
     main_mod._channel_oauth_registry = None
-    main_mod._channel_oauth_states.clear()
 
 
 AUTH_HEADER = {"Authorization": "Bearer test-token"}

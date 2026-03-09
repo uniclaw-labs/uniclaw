@@ -1,0 +1,133 @@
+"""Shared dependencies and helpers for route handlers."""
+
+import hmac
+import re
+
+import jwt
+from fastapi import HTTPException, Request
+from slowapi import Limiter
+from slowapi.util import get_remote_address
+
+from .logging import get_logger
+from .oauth import verify_access_token
+from .provider import VehicleProvider
+from .registry import VehicleRegistry
+
+logger = get_logger(__name__)
+
+limiter = Limiter(key_func=get_remote_address)
+
+_VALID_VEHICLE_ID = re.compile(r"^[a-zA-Z0-9_\-]+$")
+_VALID_CHANNEL_ID = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
+
+
+def _extract_bearer(request: Request) -> str:
+    auth_header = request.headers.get("authorization", "")
+    if not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing bearer token")
+    return auth_header[7:]
+
+
+async def verify_token(request: Request) -> VehicleRegistry:
+    """Verify bearer token — supports both OAuth2 JWT tokens and legacy static token."""
+    token = _extract_bearer(request)
+    settings = request.app.state.settings
+    registry = request.app.state.registry
+
+    # 1. Try legacy static token first (backward compat, constant-time compare)
+    legacy_token = settings.get_vehicle_api_token()
+    if legacy_token and hmac.compare_digest(token, legacy_token):
+        return registry
+
+    # 2. Try OAuth2 JWT token
+    if request.app.state.oauth_client_registry is not None:
+        try:
+            jwt_secret = settings.get_oauth_jwt_secret()
+            verify_access_token(token, jwt_secret)
+            return registry
+        except jwt.ExpiredSignatureError:
+            raise HTTPException(status_code=401, detail="Access token expired") from None
+        except jwt.InvalidTokenError:
+            pass  # Fall through to 401
+
+    raise HTTPException(status_code=401, detail="Invalid bearer token")
+
+
+async def _require_scope(request: Request, scope: str) -> VehicleRegistry:
+    """Verify bearer token and enforce a specific OAuth2 scope.
+
+    Legacy static token holders have all scopes. JWT holders must have
+    the requested scope explicitly.
+    """
+    token = _extract_bearer(request)
+    settings = request.app.state.settings
+    registry = request.app.state.registry
+
+    # 1. Legacy static token → all scopes
+    legacy_token = settings.get_vehicle_api_token()
+    if legacy_token and hmac.compare_digest(token, legacy_token):
+        return registry
+
+    # 2. OAuth2 JWT → check scope
+    if request.app.state.oauth_client_registry is not None:
+        try:
+            jwt_secret = settings.get_oauth_jwt_secret()
+            payload = verify_access_token(token, jwt_secret)
+            if scope not in payload.scopes:
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Insufficient scope — '{scope}' required",
+                )
+            return registry
+        except jwt.ExpiredSignatureError:
+            raise HTTPException(status_code=401, detail="Access token expired") from None
+        except jwt.InvalidTokenError:
+            pass
+
+    raise HTTPException(status_code=401, detail="Invalid bearer token")
+
+
+def _read_dep(scope: str = "vehicles:read"):
+    async def dep(request: Request) -> VehicleRegistry:
+        return await _require_scope(request, scope)
+    return dep
+
+
+def _write_dep(scope: str = "vehicles:write"):
+    async def dep(request: Request) -> VehicleRegistry:
+        return await _require_scope(request, scope)
+    return dep
+
+
+def _providers_read_dep():
+    async def dep(request: Request) -> VehicleRegistry:
+        return await _require_scope(request, "providers:read")
+    return dep
+
+
+def _providers_write_dep():
+    async def dep(request: Request) -> VehicleRegistry:
+        return await _require_scope(request, "providers:write")
+    return dep
+
+
+async def get_provider(
+    vehicle_id: str, reg: VehicleRegistry,
+) -> VehicleProvider:
+    """Resolve provider for a vehicle and ensure it's authenticated."""
+    if not vehicle_id or not _VALID_VEHICLE_ID.match(vehicle_id):
+        raise HTTPException(status_code=400, detail="Invalid vehicle ID format")
+    provider = reg.get_provider_for_vehicle(vehicle_id)
+    if not provider.authenticated:
+        success = await provider.authenticate()
+        if not success:
+            if provider.otp_pending:
+                raise HTTPException(
+                    status_code=401,
+                    detail=(
+                        f"OTP required — code sent via {provider.otp_destination}. "
+                        f"Submit to /providers/{provider.provider_type}/auth/otp"
+                    ),
+                )
+            raise HTTPException(status_code=401, detail="Not authenticated")
+    return provider

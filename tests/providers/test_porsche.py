@@ -114,7 +114,7 @@ class TestPorscheAdapterLifecycle:
             "pyporscheconnectapi.client": MagicMock(Client=mock_client_cls),
         }):
             with pytest.raises(AuthError, match="Porsche authentication failed"):
-                await p.authenticate()
+                await p._do_authenticate()
 
     @pytest.mark.asyncio
     async def test_refresh_session_close_error(self):

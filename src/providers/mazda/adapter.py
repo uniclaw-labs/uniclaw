@@ -8,9 +8,6 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
 
-REFRESH_INTERVAL_HOURS = 4
-
-
 class MazdaProvider(VehicleProvider):
     """VehicleProvider implementation for Mazda Connected Services."""
 
@@ -52,7 +49,7 @@ class MazdaProvider(VehicleProvider):
 
     # ── Auth ───────────────────────────────────────────────────────
 
-    async def authenticate(self) -> bool:
+    async def _do_authenticate(self) -> bool:
         """Authenticate with Mazda Connected Services and discover vehicles."""
         try:
             import pymazda
@@ -284,25 +281,8 @@ class MazdaProvider(VehicleProvider):
 
     # ── Lifecycle ──────────────────────────────────────────────────
 
-    async def start_keepalive(self) -> None:
-        asyncio.create_task(self._keepalive_loop())
-
-    async def _keepalive_loop(self) -> None:
-        while True:
-            await asyncio.sleep(REFRESH_INTERVAL_HOURS * 3600)
-            logger.info("Running scheduled session refresh (mazda)...")
-            try:
-                success = await self.refresh_session()
-                if success:
-                    logger.info("Mazda scheduled refresh succeeded")
-                else:
-                    logger.warning(
-                        "Mazda scheduled refresh failed — session may expire"
-                    )
-            except Exception as e:
-                logger.error("Mazda scheduled refresh error: %s", e)
-
     async def close(self) -> None:
+        await super().close()
         if self._client is not None:
             try:
                 await self._client.close()
@@ -446,9 +426,7 @@ class MazdaProvider(VehicleProvider):
             "last_synced": _deep_get(remote_info, "OccurrenceDate"),
         }
 
-
 # ── Helpers ─────────────────────────────────────────────────────────
-
 
 def _deep_get(data, path, default=None):
     """Safely traverse nested dicts: _deep_get(d, 'a.b.c') == d['a']['b']['c'].
@@ -469,7 +447,6 @@ def _deep_get(data, path, default=None):
         if data is None:
             return default
     return data
-
 
 def _bool_to_int(value) -> int:
     """Convert a boolean-like value to 0/1 for door status."""

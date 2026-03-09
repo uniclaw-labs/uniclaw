@@ -197,7 +197,9 @@ class TestOAuthTokenErrors:
         """When OAuth2 registry is None, /oauth/token returns 503."""
         import uniclaw.main as main_mod
         orig = main_mod._oauth_client_registry
+        orig_state = main_mod.app.state.oauth_client_registry
         main_mod._oauth_client_registry = None
+        main_mod.app.state.oauth_client_registry = None
         try:
             resp = await app_client.post(
                 "/oauth/token",
@@ -206,6 +208,7 @@ class TestOAuthTokenErrors:
             assert resp.status_code == 503
         finally:
             main_mod._oauth_client_registry = orig
+            main_mod.app.state.oauth_client_registry = orig_state
 
     async def test_invalid_scope_request(self, app_client):
         """Requesting a scope not allowed for the client returns 400."""
@@ -258,7 +261,7 @@ class TestProviderOAuth2Endpoints:
 
     async def test_callback_invalid_state_returns_400(self, app_client):
         import uniclaw.main as main_mod
-        main_mod._oauth_states["valid-state"] = ("kia", time.time() + 600)
+        main_mod.app.state.oauth_states["valid-state"] = ("kia", time.time() + 600)
         resp = await app_client.post(
             "/providers/kia/auth/oauth/callback",
             headers=AUTH_HEADER,
@@ -268,7 +271,7 @@ class TestProviderOAuth2Endpoints:
 
     async def test_callback_expired_state_returns_400(self, app_client):
         import uniclaw.main as main_mod
-        main_mod._oauth_states["expired"] = ("kia", time.time() - 1)
+        main_mod.app.state.oauth_states["expired"] = ("kia", time.time() - 1)
         resp = await app_client.post(
             "/providers/kia/auth/oauth/callback",
             headers=AUTH_HEADER,
@@ -279,7 +282,7 @@ class TestProviderOAuth2Endpoints:
     async def test_callback_state_mismatch_returns_400(self, app_client):
         import uniclaw.main as main_mod
         # State belongs to "mercedes" but callback is for "kia"
-        main_mod._oauth_states["merc-state"] = ("mercedes", time.time() + 600)
+        main_mod.app.state.oauth_states["merc-state"] = ("mercedes", time.time() + 600)
         resp = await app_client.post(
             "/providers/kia/auth/oauth/callback",
             headers=AUTH_HEADER,

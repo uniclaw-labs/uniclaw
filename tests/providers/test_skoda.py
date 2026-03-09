@@ -117,7 +117,7 @@ class TestSkodaAdapterLifecycle:
         with patch.dict(sys.modules, {"skodaconnect": mock_skoda}):
             with patch("aiohttp.ClientSession", return_value=MagicMock()):
                 with pytest.raises(AuthError, match="Skoda authentication failed"):
-                    await obj.authenticate()
+                    await obj._do_authenticate()
 
     async def test_refresh_session_success(self):
         from providers.skoda.adapter import SkodaProvider
@@ -215,19 +215,19 @@ class TestSkodaAdapterLifecycle:
         obj._connection.doLogin = AsyncMock()
         obj._connection.update = AsyncMock()
 
-        with patch("providers.skoda.adapter.REFRESH_INTERVAL_HOURS", 0):
-            with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
-                call_count = 0
+        obj._keepalive_interval_hours = 0
+        with patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+            call_count = 0
 
-                async def limited_sleep(t):
-                    nonlocal call_count
-                    call_count += 1
-                    if call_count >= 2:
-                        raise asyncio.CancelledError()
+            async def limited_sleep(t):
+                nonlocal call_count
+                call_count += 1
+                if call_count >= 2:
+                    raise asyncio.CancelledError()
 
-                mock_sleep.side_effect = limited_sleep
-                with pytest.raises(asyncio.CancelledError):
-                    await obj._keepalive_loop()
+            mock_sleep.side_effect = limited_sleep
+            with pytest.raises(asyncio.CancelledError):
+                await obj._keepalive_loop()
 
     async def test_start_keepalive(self):
         from providers.skoda.adapter import SkodaProvider
