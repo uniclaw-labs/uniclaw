@@ -1,0 +1,46 @@
+[package]
+name = "uniclaw-desktop"
+version = "0.2.0"
+description = "UniClaw Desktop — Vehicle Dashboard"
+authors = ["UniClaw Contributors"]
+license = "Apache-2.0 OR MIT"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [
+    "tray-icon",
+    "image-ico",
+    "image-png",
+] }
+tauri-plugin-shell = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-store = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-log = "2"
+tauri-plugin-process = "2"
+tauri-plugin-deep-link = "2"
+
+serde = { version = "1", features = ["derive"] }
+getrandom = "0.2"
+url = "2"
+serde_json = "1"
+tokio = { version = "1", features = ["process", "time", "sync"] }
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+anyhow = "1"
+fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+panic = "abort"

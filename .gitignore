@@ -21,8 +21,13 @@ secrets/
 # Process PIDs
 .pids/
 
-# Node (legacy)
+# Node
 node_modules/
+
+# Desktop (Tauri)
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
 
 # OS
 .DS_Store

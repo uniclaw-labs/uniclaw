@@ -1,0 +1,60 @@
+use tauri::Listener;
+
+mod api;
+mod api_commands;
+mod config;
+mod config_commands;
+mod deep_link;
+mod deep_link_commands;
+mod docker;
+mod docker_commands;
+mod tray;
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_store::Builder::default().build())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_log::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_deep_link::init())
+        .invoke_handler(tauri::generate_handler![
+            // Docker lifecycle
+            docker_commands::docker_check,
+            docker_commands::docker_status,
+            docker_commands::docker_start,
+            docker_commands::docker_stop,
+            docker_commands::docker_restart,
+            docker_commands::docker_logs,
+            // Config management
+            config_commands::write_env_file,
+            config_commands::read_env_template,
+            config_commands::get_compose_path,
+            config::generate_random_hex,
+            config_commands::check_setup_complete,
+            // API + auth
+            api_commands::api_health_check,
+            api_commands::acquire_oauth_token,
+        ])
+        .setup(|app| {
+            // System tray
+            tray::setup_tray(app)?;
+
+            // Deep link handler for OAuth callbacks
+            let handle = app.handle().clone();
+            app.listen("deep-link://new-url", move |event: tauri::Event| {
+                if let Ok(urls) = serde_json::from_str::<Vec<String>>(event.payload()) {
+                    let parsed: Vec<url::Url> = urls
+                        .iter()
+                        .filter_map(|u| url::Url::parse(u).ok())
+                        .collect();
+                    deep_link_commands::handle_deep_link(&handle, parsed);
+                }
+            });
+
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

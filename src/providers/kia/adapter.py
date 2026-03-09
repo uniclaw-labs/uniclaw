@@ -1,6 +1,8 @@
 """Kia Connect provider — wraps AuthManager + KiaClient into VehicleProvider."""
 
+from typing import Callable, TypeVar
 
+from uniclaw.errors import AuthError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
@@ -8,6 +10,8 @@ from .auth import AuthManager
 from .client import SeatSetting
 
 logger = get_logger(__name__)
+
+T = TypeVar("T")
 
 class KiaProvider(VehicleProvider):
     """VehicleProvider implementation for Kia Connect USA."""
@@ -88,20 +92,35 @@ class KiaProvider(VehicleProvider):
             )
         return vehicles
 
+    # ── Session Retry ───────────────────────────────────────────────
+
+    async def _with_retry(self, fn: Callable[..., T], *args, **kwargs) -> T:
+        """Call fn; on AuthError, refresh the session and retry once."""
+        try:
+            return await fn(*args, **kwargs)
+        except AuthError:
+            logger.info("Session expired, attempting refresh...")
+            refreshed = await self._auth.refresh_session()
+            if not refreshed:
+                raise
+            return await fn(*args, **kwargs)
+
     # ── Vehicle Commands ───────────────────────────────────────────
 
     async def get_vehicle_status(self, vehicle_id: str) -> dict:
-        raw = await self._auth.client.get_cached_vehicle_status(vehicle_id)
+        raw = await self._with_retry(
+            self._auth.client.get_cached_vehicle_status, vehicle_id,
+        )
         return self._parse_status(raw)
 
     async def refresh_vehicle_data(self, vehicle_id: str) -> None:
-        await self._auth.client.request_vehicle_data_sync(vehicle_id)
+        await self._with_retry(self._auth.client.request_vehicle_data_sync, vehicle_id)
 
     async def lock(self, vehicle_id: str) -> None:
-        await self._auth.client.lock(vehicle_id)
+        await self._with_retry(self._auth.client.lock, vehicle_id)
 
     async def unlock(self, vehicle_id: str) -> None:
-        await self._auth.client.unlock(vehicle_id)
+        await self._with_retry(self._auth.client.unlock, vehicle_id)
 
     async def start_climate(
         self,
@@ -116,7 +135,8 @@ class KiaProvider(VehicleProvider):
         left_rear_seat: int = 0,
         right_rear_seat: int = 0,
     ) -> None:
-        await self._auth.client.start_climate(
+        await self._with_retry(
+            self._auth.client.start_climate,
             vehicle_id=vehicle_id,
             set_temp=temp,
             defrost=defrost,
@@ -131,23 +151,24 @@ class KiaProvider(VehicleProvider):
         )
 
     async def stop_climate(self, vehicle_id: str) -> None:
-        await self._auth.client.stop_climate(vehicle_id)
+        await self._with_retry(self._auth.client.stop_climate, vehicle_id)
 
     async def start_charge(self, vehicle_id: str) -> None:
-        await self._auth.client.start_charge(vehicle_id)
+        await self._with_retry(self._auth.client.start_charge, vehicle_id)
 
     async def stop_charge(self, vehicle_id: str) -> None:
-        await self._auth.client.stop_charge(vehicle_id)
+        await self._with_retry(self._auth.client.stop_charge, vehicle_id)
 
     async def set_charge_limits(
         self, vehicle_id: str, ac: int, dc: int
     ) -> None:
-        await self._auth.client.set_charge_limits(
-            vehicle_id=vehicle_id, ac_limit=ac, dc_limit=dc
+        await self._with_retry(
+            self._auth.client.set_charge_limits,
+            vehicle_id=vehicle_id, ac_limit=ac, dc_limit=dc,
         )
 
     async def check_action_status(self, vehicle_id: str) -> bool:
-        return await self._auth.client.check_last_action_finished(vehicle_id)
+        return await self._with_retry(self._auth.client.check_last_action_finished, vehicle_id)
 
     # ── Lifecycle ──────────────────────────────────────────────────
 

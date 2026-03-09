@@ -218,6 +218,10 @@ class Settings(BaseSettings):
     oauth_google_home_client_secret: str = ""
     oauth_google_home_client_secret_encrypted: str = ""
 
+    oauth_desktop_client_id: str = ""
+    oauth_desktop_client_secret: str = ""
+    oauth_desktop_client_secret_encrypted: str = ""
+
     # ── Channel OAuth2 ────────────────────────────────────────────
     # Base URL used to build OAuth2 redirect URIs (e.g. http://localhost:8100)
     uniclaw_public_url: str = "http://localhost:8100"
@@ -438,6 +442,16 @@ class Settings(BaseSettings):
             self.oauth_google_home_client_secret,
             self.oauth_google_home_client_secret_encrypted,
             "OAUTH_GOOGLE_HOME_CLIENT_SECRET",
+        )
+
+    def get_oauth_desktop_client_id(self) -> str:
+        return self.oauth_desktop_client_id
+
+    def get_oauth_desktop_client_secret(self) -> str:
+        return self._get_or_decrypt(
+            self.oauth_desktop_client_secret,
+            self.oauth_desktop_client_secret_encrypted,
+            "OAUTH_DESKTOP_CLIENT_SECRET",
         )
 
     # ── Channel OAuth2 getters ────────────────────────────────────

@@ -8,6 +8,7 @@ from fastapi import HTTPException, Request
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
+from .errors import AuthError
 from .logging import get_logger
 from .oauth import verify_access_token
 from .provider import VehicleProvider
@@ -115,7 +116,11 @@ def _providers_write_dep():
 async def get_provider(
     vehicle_id: str, reg: VehicleRegistry,
 ) -> VehicleProvider:
-    """Resolve provider for a vehicle and ensure it's authenticated."""
+    """Resolve provider for a vehicle and ensure it's authenticated.
+
+    If the provider's session has expired (AuthError on first use), attempts
+    a single refresh before giving up — keeps sessions alive without OTP.
+    """
     if not vehicle_id or not _VALID_VEHICLE_ID.match(vehicle_id):
         raise HTTPException(status_code=400, detail="Invalid vehicle ID format")
     provider = reg.get_provider_for_vehicle(vehicle_id)
@@ -131,4 +136,7 @@ async def get_provider(
                     ),
                 )
             raise HTTPException(status_code=401, detail="Not authenticated")
+    # Ensure keepalive is running (may have been missed if OTP completed
+    # after the initial 2-second poll in the OTP route)
+    await provider.start_keepalive()
     return provider

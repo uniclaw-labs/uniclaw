@@ -1,0 +1,66 @@
+import { apiFetch } from "./client";
+
+/** Summary returned by GET /vehicles */
+export interface VehicleSummary {
+  id: string;
+  name: string;
+  model: string;
+  year: string;
+  provider: string;
+}
+
+/** Full status returned by GET /vehicles/{id}/status */
+export interface VehicleStatus {
+  battery_percent: number | null;
+  is_charging: boolean | null;
+  is_plugged_in: number | null;
+  charge_remaining_minutes: number | null;
+  charge_limits: { ac: number; dc: number } | null;
+  ev_range_miles: number | null;
+  fuel_range_miles: number | null;
+  total_range_miles: number | null;
+  doors_locked: boolean | null;
+  doors: Record<string, number> | null;
+  engine_on: boolean | null;
+  climate_on: boolean | null;
+  climate_temp: string | null;
+  defrost_on: boolean | null;
+  location: { lat: number; lon: number } | null;
+  odometer: string | null;
+  battery_12v_percent: number | null;
+  last_synced: string | null;
+}
+
+/** Combined summary + status for UI consumption */
+export type Vehicle = VehicleSummary & { status: VehicleStatus | null };
+
+export interface CommandResult {
+  status: string;
+  message: string;
+}
+
+export async function fetchVehicles(token: string): Promise<VehicleSummary[]> {
+  const resp = await apiFetch<{ vehicles: VehicleSummary[] }>("/vehicles", { token });
+  return resp.vehicles;
+}
+
+export function fetchVehicleStatus(
+  token: string,
+  id: string,
+): Promise<VehicleStatus> {
+  return apiFetch<VehicleStatus>(
+    `/vehicles/${encodeURIComponent(id)}/status`,
+    { token },
+  );
+}
+
+export function sendVehicleCommand(
+  token: string,
+  id: string,
+  command: string,
+): Promise<CommandResult> {
+  return apiFetch<CommandResult>(
+    `/vehicles/${encodeURIComponent(id)}/${command}`,
+    { method: "POST", token },
+  );
+}

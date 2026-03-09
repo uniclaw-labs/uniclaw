@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -56,6 +57,18 @@ app = FastAPI(
 )
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+# Allow the Tauri desktop webview to call the API
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "tauri://localhost",       # macOS production
+        "https://tauri.localhost",  # Windows / Linux production
+        "http://localhost:1420",    # Tauri dev server
+    ],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Include routers
 app.include_router(health_router)

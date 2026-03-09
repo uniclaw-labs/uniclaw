@@ -78,15 +78,16 @@ async def provider_auth_otp(
     if not provider.otp_pending:
         raise HTTPException(status_code=400, detail="No OTP is pending")
     provider.submit_otp(body.code)
-    # Give the login coroutine a moment to process the code
-    await asyncio.sleep(2)
-    if provider.authenticated:
-        await provider.start_keepalive()
-        await reg.discover_vehicles(provider_id)
-        return {
-            "status": "authenticated",
-            "message": "OTP verified, login complete",
-        }
+    # Poll for login completion — OTP verification + final auth may take a few seconds
+    for _ in range(5):
+        await asyncio.sleep(2)
+        if provider.authenticated:
+            await provider.start_keepalive()
+            await reg.discover_vehicles(provider_id)
+            return {
+                "status": "authenticated",
+                "message": "OTP verified, login complete",
+            }
     return {"status": "processing", "message": "OTP submitted, login in progress"}
 
 

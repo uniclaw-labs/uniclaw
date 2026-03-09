@@ -327,9 +327,9 @@ class KiaClient:
         if not final_sid:
             raise AuthError("No final sid after OTP login completion")
         self.session_id = final_sid
-        new_rt = resp_headers.get("rmtoken")
-        if new_rt:
-            self.refresh_token = new_rt
+        # Prefer fresh rmtoken from final response; fall back to OTP-provided one
+        new_rt = resp_headers.get("rmtoken") or rmtoken
+        self.refresh_token = new_rt
         return final_sid
 
     async def refresh_with_token(self) -> bool:

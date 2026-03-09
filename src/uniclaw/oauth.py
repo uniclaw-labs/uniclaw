@@ -172,6 +172,13 @@ def build_client_registry(settings: Any) -> ClientRegistry:
         name="Google Home Extension",
         scopes=["vehicles:read", "vehicles:write"],
     )
+    _register_client(
+        registry,
+        client_id=settings.get_oauth_desktop_client_id(),
+        raw_secret=settings.get_oauth_desktop_client_secret(),
+        name="Desktop App",
+        scopes=list(ALL_SCOPES),
+    )
 
     return registry
 

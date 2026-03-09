@@ -1,0 +1,152 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
+pub struct TokenResponse {
+    pub access_token: String,
+    pub token_type: String,
+    pub expires_in: u64,
+    pub scope: String,
+}
+
+/// Return the base URL for the vehicle API.
+pub fn api_base() -> String {
+    std::env::var("API_BASE").unwrap_or_else(|_| "http://127.0.0.1:8100".to_string())
+}
+
+/// Build the OAuth2 client-credentials form parameters.
+pub fn build_oauth_params<'a>(
+    client_id: &'a str,
+    client_secret: &'a str,
+) -> Vec<(&'static str, &'a str)> {
+    vec![
+        ("grant_type", "client_credentials"),
+        ("client_id", client_id),
+        ("client_secret", client_secret),
+        (
+            "scope",
+            "vehicles:read vehicles:write providers:read providers:write",
+        ),
+    ]
+}
+
+/// Parse an OAuth token response body, returning an error for non-2xx status.
+pub fn parse_token_response(status: u16, body: &str) -> Result<TokenResponse, String> {
+    if !(200..300).contains(&status) {
+        return Err(format!("OAuth token error ({status}): {body}"));
+    }
+    serde_json::from_str::<TokenResponse>(body)
+        .map_err(|e| format!("Failed to parse token response: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ── api_base ────────────────────────────────────────────────
+
+    #[test]
+    fn api_base_default_and_env_override() {
+        let original = std::env::var("API_BASE").ok();
+
+        std::env::remove_var("API_BASE");
+        assert_eq!(api_base(), "http://127.0.0.1:8100");
+
+        std::env::set_var("API_BASE", "http://10.0.0.1:9000");
+        assert_eq!(api_base(), "http://10.0.0.1:9000");
+
+        match original {
+            Some(v) => std::env::set_var("API_BASE", v),
+            None => std::env::remove_var("API_BASE"),
+        }
+    }
+
+    // ── build_oauth_params ──────────────────────────────────────
+
+    #[test]
+    fn oauth_params_structure() {
+        let params = build_oauth_params("cid", "csec");
+        assert_eq!(params.len(), 4);
+        assert_eq!(params[0], ("grant_type", "client_credentials"));
+        assert_eq!(params[1], ("client_id", "cid"));
+        assert_eq!(params[2], ("client_secret", "csec"));
+    }
+
+    #[test]
+    fn oauth_params_scope() {
+        let params = build_oauth_params("a", "b");
+        let scope = params.iter().find(|(k, _)| *k == "scope").unwrap().1;
+        assert!(scope.contains("vehicles:read"));
+        assert!(scope.contains("vehicles:write"));
+        assert!(scope.contains("providers:read"));
+        assert!(scope.contains("providers:write"));
+    }
+
+    // ── parse_token_response ────────────────────────────────────
+
+    #[test]
+    fn parse_token_response_success() {
+        let body = r#"{"access_token":"tok","token_type":"bearer","expires_in":3600,"scope":"vehicles:read"}"#;
+        let resp = parse_token_response(200, body).unwrap();
+        assert_eq!(resp.access_token, "tok");
+        assert_eq!(resp.token_type, "bearer");
+        assert_eq!(resp.expires_in, 3600);
+        assert_eq!(resp.scope, "vehicles:read");
+    }
+
+    #[test]
+    fn parse_token_response_invalid_json() {
+        let result = parse_token_response(200, "not json");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("Failed to parse"));
+    }
+
+    #[test]
+    fn parse_token_response_missing_fields() {
+        let body = r#"{"access_token":"tok"}"#;
+        let result = parse_token_response(200, body);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn parse_token_response_error_status() {
+        let result = parse_token_response(401, "Unauthorized");
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(err.contains("401"));
+        assert!(err.contains("Unauthorized"));
+    }
+
+    #[test]
+    fn parse_token_response_error_empty_body() {
+        let result = parse_token_response(500, "");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("500"));
+    }
+
+    #[test]
+    fn parse_token_response_boundary_299() {
+        let body = r#"{"access_token":"t","token_type":"b","expires_in":1,"scope":"s"}"#;
+        assert!(parse_token_response(299, body).is_ok());
+    }
+
+    #[test]
+    fn parse_token_response_boundary_300() {
+        let result = parse_token_response(300, "redirect");
+        assert!(result.is_err());
+    }
+
+    // ── TokenResponse serde ─────────────────────────────────────
+
+    #[test]
+    fn token_response_round_trip() {
+        let original = TokenResponse {
+            access_token: "abc".to_string(),
+            token_type: "bearer".to_string(),
+            expires_in: 7200,
+            scope: "read write".to_string(),
+        };
+        let json = serde_json::to_string(&original).unwrap();
+        let parsed: TokenResponse = serde_json::from_str(&json).unwrap();
+        assert_eq!(original, parsed);
+    }
+}

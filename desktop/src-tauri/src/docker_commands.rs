@@ -1,0 +1,102 @@
+use std::path::PathBuf;
+use tokio::process::Command;
+
+fn compose_dir(app: &tauri::AppHandle) -> PathBuf {
+    crate::config_commands::resolve_project_dir(app)
+}
+
+async fn run_compose(
+    app: &tauri::AppHandle,
+    args: &[&str],
+) -> Result<std::process::Output, String> {
+    let dir = compose_dir(app);
+    Command::new("docker")
+        .arg("compose")
+        .args(args)
+        .current_dir(&dir)
+        .output()
+        .await
+        .map_err(|e| format!("Failed to run docker compose: {e}"))
+}
+
+#[tauri::command]
+pub async fn docker_check() -> Result<crate::docker::DockerInfo, String> {
+    let docker_running = Command::new("docker")
+        .arg("info")
+        .output()
+        .await
+        .map(|o| o.status.success())
+        .unwrap_or(false);
+
+    let compose_out = Command::new("docker")
+        .args(["compose", "version", "--short"])
+        .output()
+        .await;
+
+    let compose_data = compose_out
+        .as_ref()
+        .ok()
+        .map(|o| (o.status.success(), o.stdout.as_slice()));
+
+    Ok(crate::docker::build_docker_info(docker_running, compose_data))
+}
+
+#[tauri::command]
+pub async fn docker_status(
+    app: tauri::AppHandle,
+) -> Result<crate::docker::DockerStatus, String> {
+    let output = run_compose(&app, &["ps", "--format", "json", "-a"]).await?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    Ok(crate::docker::build_docker_status_from_output(
+        output.status.success(),
+        &stdout,
+    ))
+}
+
+#[tauri::command]
+pub async fn docker_start(
+    app: tauri::AppHandle,
+    services: Option<Vec<String>>,
+    build: Option<bool>,
+) -> Result<(), String> {
+    let runtime_env = compose_dir(&app).join("secrets").join("runtime.env");
+    if runtime_env.exists() {
+        let _ = std::fs::remove_file(&runtime_env);
+    }
+
+    let owned_args = crate::docker::build_start_args(services.as_deref(), build.unwrap_or(false));
+    let args: Vec<&str> = owned_args.iter().map(|s| s.as_str()).collect();
+
+    let output = run_compose(&app, &args).await?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    crate::docker::check_compose_result(output.status.success(), &stderr, "up")
+}
+
+#[tauri::command]
+pub async fn docker_stop(app: tauri::AppHandle) -> Result<(), String> {
+    let output = run_compose(&app, &["down"]).await?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    crate::docker::check_compose_result(output.status.success(), &stderr, "down")
+}
+
+#[tauri::command]
+pub async fn docker_restart(app: tauri::AppHandle, service: String) -> Result<(), String> {
+    let output = run_compose(&app, &["restart", &service]).await?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    crate::docker::check_compose_result(output.status.success(), &stderr, "restart")
+}
+
+#[tauri::command]
+pub async fn docker_logs(
+    app: tauri::AppHandle,
+    service: Option<String>,
+    lines: Option<u32>,
+) -> Result<String, String> {
+    let owned_args = crate::docker::build_logs_args(service.as_deref(), lines);
+    let args: Vec<&str> = owned_args.iter().map(|s| s.as_str()).collect();
+
+    let output = run_compose(&app, &args).await?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    Ok(crate::docker::combine_compose_output(&stdout, &stderr))
+}
