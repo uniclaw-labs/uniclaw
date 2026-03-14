@@ -63,11 +63,22 @@ class TestConfigGettersPlain:
         ("get_byd_password", "byd_password", "byd-pass"),
         ("get_nio_password", "nio_password", "nio-pass"),
         ("get_xpeng_password", "xpeng_password", "xp-pass"),
+        ("get_oauth_desktop_client_secret", "oauth_desktop_client_secret", "desk-sec"),
     ])
     def test_getter_returns_plain_value(self, getter, field, value):
         s = _make_settings(**{field: value})
         result = getattr(s, getter)()
         assert result == value
+
+    def test_get_oauth_desktop_client_id_returns_plain(self):
+        s = _make_settings(oauth_desktop_client_id="desktop-app-123")
+        assert s.get_oauth_desktop_client_id() == "desktop-app-123"
+
+    def test_get_oauth_desktop_client_id_returns_empty_when_missing(self):
+        env = {k: v for k, v in os.environ.items() if k != "OAUTH_DESKTOP_CLIENT_ID"}
+        with patch.dict(os.environ, env, clear=True):
+            s = _make_settings(oauth_desktop_client_id="")
+            assert s.get_oauth_desktop_client_id() == ""
 
 
 # =========================================================================
@@ -152,6 +163,12 @@ class TestConfigGettersMissing:
         s = _make_settings()
         result = getattr(s, getter)()
         assert result == ""
+
+    def test_get_oauth_desktop_client_secret_returns_empty_when_missing(self):
+        env = {k: v for k, v in os.environ.items() if k != "OAUTH_DESKTOP_CLIENT_SECRET"}
+        with patch.dict(os.environ, env, clear=True):
+            s = _make_settings(oauth_desktop_client_secret="")
+            assert s.get_oauth_desktop_client_secret() == ""
 
 
 # =========================================================================

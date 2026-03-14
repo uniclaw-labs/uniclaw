@@ -26,6 +26,8 @@ _CLIENT_ID = os.environ.get("OAUTH_ZEROCLAW_CLIENT_ID", "zeroclaw-test")
 _CLIENT_SECRET = os.environ.get("OAUTH_ZEROCLAW_CLIENT_SECRET", "zeroclaw-test-secret")
 _ALEXA_CLIENT_ID = os.environ.get("OAUTH_ALEXA_CLIENT_ID", "alexa-test")
 _ALEXA_CLIENT_SECRET = os.environ.get("OAUTH_ALEXA_CLIENT_SECRET", "alexa-test-secret")
+_DESKTOP_CLIENT_ID = os.environ.get("OAUTH_DESKTOP_CLIENT_ID", "desktop-test")
+_DESKTOP_CLIENT_SECRET = os.environ.get("OAUTH_DESKTOP_CLIENT_SECRET", "desktop-test-secret")
 
 
 # ===========================================================================
@@ -318,14 +320,135 @@ class TestOAuthModule:
         settings.get_oauth_alexa_client_secret.return_value = "secret"
         settings.get_oauth_google_home_client_id.return_value = ""
         settings.get_oauth_google_home_client_secret.return_value = ""
+        settings.get_oauth_desktop_client_id.return_value = ""
+        settings.get_oauth_desktop_client_secret.return_value = ""
 
         registry = build_client_registry(settings)
         assert registry.get("alexa") is not None
         assert registry.get("zeroclaw") is None
+        assert registry.get("") is None  # desktop was skipped (empty id)
+
+    def test_build_client_registry_registers_desktop(self):
+        from unittest.mock import MagicMock
+
+        from uniclaw.oauth import build_client_registry
+
+        settings = MagicMock()
+        settings.get_oauth_zeroclaw_client_id.return_value = ""
+        settings.get_oauth_zeroclaw_client_secret.return_value = ""
+        settings.get_oauth_alexa_client_id.return_value = ""
+        settings.get_oauth_alexa_client_secret.return_value = ""
+        settings.get_oauth_google_home_client_id.return_value = ""
+        settings.get_oauth_google_home_client_secret.return_value = ""
+        settings.get_oauth_desktop_client_id.return_value = "desktop-app"
+        settings.get_oauth_desktop_client_secret.return_value = "desk-secret"
+
+        registry = build_client_registry(settings)
+        assert registry.get("desktop-app") is not None
+        assert registry.get("desktop-app").name == "Desktop App"
 
 
 # ===========================================================================
-# 5. Provider OAuth2 Consent Flow
+# 5. Desktop OAuth2 Client
+# ===========================================================================
+
+
+class TestDesktopOAuthClient:
+    """Desktop app OAuth2 client — full scope access, token issuance."""
+
+    async def test_desktop_client_credentials_returns_token(self, app_client):
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": _DESKTOP_CLIENT_ID,
+                "client_secret": _DESKTOP_CLIENT_SECRET,
+            },
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert "access_token" in data
+        assert data["token_type"] == "Bearer"
+        assert data["expires_in"] == 3600
+
+    async def test_desktop_client_gets_all_scopes(self, app_client):
+        """Desktop client should get all scopes (like ZeroClaw)."""
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": _DESKTOP_CLIENT_ID,
+                "client_secret": _DESKTOP_CLIENT_SECRET,
+            },
+        )
+        assert resp.status_code == 200
+        granted = set(resp.json()["scope"].split())
+        assert "vehicles:read" in granted
+        assert "vehicles:write" in granted
+        assert "providers:read" in granted
+        assert "providers:write" in granted
+
+    async def test_desktop_token_accesses_vehicles(self, app_client):
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": _DESKTOP_CLIENT_ID,
+                "client_secret": _DESKTOP_CLIENT_SECRET,
+            },
+        )
+        token = resp.json()["access_token"]
+        resp = await app_client.get(
+            "/vehicles", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert resp.status_code == 200
+
+    async def test_desktop_token_accesses_providers(self, app_client):
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": _DESKTOP_CLIENT_ID,
+                "client_secret": _DESKTOP_CLIENT_SECRET,
+            },
+        )
+        token = resp.json()["access_token"]
+        resp = await app_client.get(
+            "/providers", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert resp.status_code == 200
+
+    async def test_desktop_token_allows_write_operations(self, app_client):
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": _DESKTOP_CLIENT_ID,
+                "client_secret": _DESKTOP_CLIENT_SECRET,
+            },
+        )
+        token = resp.json()["access_token"]
+        resp = await app_client.post(
+            "/vehicles/TEST123/lock",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert resp.status_code != 403
+
+    async def test_desktop_wrong_secret_returns_401(self, app_client):
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": _DESKTOP_CLIENT_ID,
+                "client_secret": "wrong-desktop-secret",
+            },
+        )
+        assert resp.status_code == 401
+        assert resp.json()["error"] == "invalid_client"
+
+
+# ===========================================================================
+# 6. Provider OAuth2 Consent Flow
 # ===========================================================================
 
 

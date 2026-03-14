@@ -24,6 +24,8 @@ os.environ.setdefault("OAUTH_ALEXA_CLIENT_ID", "alexa-test")
 os.environ.setdefault("OAUTH_ALEXA_CLIENT_SECRET", "alexa-test-secret")
 os.environ.setdefault("OAUTH_GOOGLE_HOME_CLIENT_ID", "google-home-test")
 os.environ.setdefault("OAUTH_GOOGLE_HOME_CLIENT_SECRET", "google-home-test-secret")
+os.environ.setdefault("OAUTH_DESKTOP_CLIENT_ID", "desktop-test")
+os.environ.setdefault("OAUTH_DESKTOP_CLIENT_SECRET", "desktop-test-secret")
 
 # Channel OAuth2 test credentials
 os.environ.setdefault("SLACK_CLIENT_ID", "test-slack-client-id")
