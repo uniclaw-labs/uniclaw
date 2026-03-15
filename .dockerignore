@@ -11,6 +11,15 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 node_modules/
+# desktop/ — allow src-tauri for rust-test stage, exclude the rest
+desktop/node_modules/
+desktop/dist/
+desktop/src/
+desktop/.vite/
+desktop/*.config.*
+desktop/*.json
+desktop/*.html
+desktop/*.ts
 .pids/
 # extensions/ — needed by test stage, each extension has its own Dockerfile
 .venv/

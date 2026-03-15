@@ -1,6 +1,6 @@
 # ╔═══════════════════════════════════════════════════════════════════╗
 # ║  UniClaw — Multi-stage Dockerfile                              ║
-# ║  Targets: vehicle-service, zeroclaw, test                        ║
+# ║  Targets: vehicle-service, test, rust-test, zeroclaw              ║
 # ╚═══════════════════════════════════════════════════════════════════╝
 
 # ── Vehicle API Service ────────────────────────────────────────────────
@@ -51,6 +51,38 @@ ENV PYTHONPATH="/app:${PYTHONPATH}"
 USER vehicle
 
 CMD ["pytest", "-v", "--cov=uniclaw", "--cov=providers", "--cov=extensions", "--cov-report=term-missing", "tests/"]
+
+# ── Rust Desktop Tests ────────────────────────────────────────────────
+
+FROM rust:1.93-slim AS rust-test
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    pkg-config libssl-dev libwebkit2gtk-4.1-dev libgtk-3-dev \
+    libsoup-3.0-dev libjavascriptcoregtk-4.1-dev librsvg2-dev \
+    libappindicator3-dev patchelf \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN rustup component add llvm-tools-preview
+RUN cargo install cargo-llvm-cov --locked
+
+RUN groupadd -r rusttest && useradd -r -g rusttest -d /app -m rusttest
+
+WORKDIR /app
+COPY --chown=rusttest:rusttest desktop/src-tauri/ ./
+
+# Tauri build.rs expects ../dist relative to src-tauri and resource files at ../../
+RUN mkdir -p /dist && echo '<html></html>' > /dist/index.html \
+    && touch /docker-compose.yml /Dockerfile /LICENSE-MIT \
+    && echo '# stub' > /.env.example \
+    && chown -R rusttest:rusttest /dist
+
+# Pre-fetch dependencies and compile them as root, then fix ownership
+RUN cargo fetch && cargo test --no-run 2>/dev/null || true
+RUN chown -R rusttest:rusttest /usr/local/cargo/registry /app/target
+
+USER rusttest
+
+CMD ["cargo", "test"]
 
 # ── ZeroClaw builder (Rust compilation) ──────────────────────────────
 

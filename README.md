@@ -2,24 +2,25 @@
 
 [![License: Apache 2.0 or MIT](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-blue.svg)](#license)
 
-Control your vehicle via messaging, voice, or API. Send natural language messages like "What's my battery level?" or "Lock the car" and get instant responses through WhatsApp, Telegram, Discord, Slack, Alexa, Google Home, and more.
+Control your vehicle via a desktop dashboard, messaging, voice, or API. Send natural language messages like "What's my battery level?" or "Lock the car" and get instant responses through the desktop app, WhatsApp, Telegram, Discord, Slack, Alexa, Google Home, and more.
 
 **Supports 27+ vehicle brands** including BMW, Tesla, Ford, Chevrolet, Mercedes-Benz, Toyota, Hyundai, Kia, Volkswagen, Rivian, Porsche, Audi, Volvo, and more — plus a demo provider for testing. The multi-provider framework supports multiple vehicles across different providers simultaneously.
 
 ## Architecture
 
 <p align="center">
-  <img src="docs/architecture.svg" alt="UniClaw Architecture" width="700" />
+  <img src="docs/architecture.svg" alt="UniClaw Architecture" width="800" />
 </p>
 
 | Component | Technology | Description |
 |-----------|------------|-------------|
+| **Desktop App** | Tauri v2 + React 19 | Native dashboard with setup wizard, vehicle status, and commands |
 | **Messaging Channels** | WhatsApp, Telegram, Discord, Slack, Matrix, IRC, Email, and more | 12 channels configurable via `ENABLE_*` env vars |
 | **Voice Assistants** | Alexa, Google Home | Standalone extensions via Docker profiles |
 | **AI Agent** | ZeroClaw + Claude Sonnet 4.6 | Natural language understanding, tool use, memory |
 | **Vehicle API** | FastAPI (Python) | REST API with auth, rate limiting, encrypted secrets |
 | **Vehicle Providers** | 27 brands + Demo | Provider registry with pluggable adapters |
-| **OAuth2 Server** | JWT + scoped tokens | Provider consent, channel browser-connect |
+| **OAuth2 Server** | JWT + scoped tokens | Provider consent, channel browser-connect, desktop auth |
 | **Security** | Fernet AES-128-CBC | Auto-encrypted credentials, non-root containers, HMAC tokens |
 
 ## Supported Vehicles
@@ -360,15 +361,41 @@ See the [Development Guide](docs/development.md) for local setup, running tests,
 ## Running Tests
 
 ```bash
+# Python tests (via Docker — matches CI environment)
 docker compose run --rm test
+
+# Rust tests (via Docker)
+docker compose --profile test run --rm rust-test
+
+# Frontend tests
+cd desktop && npm test
+
+# Frontend tests with coverage
+cd desktop && npm run test:coverage
 ```
 
-Runs 3,630+ tests (99% coverage) covering models, auth logic, all 27 provider adapters, extensions, OAuth2 flows, channel OAuth2, security hardening, and all API endpoints. See [tests/README.md](tests/README.md) for test structure and guidelines.
+**3,870+ tests** across three stacks at 99%+ combined coverage:
+
+| Stack | Tests | Coverage | What's Tested |
+|-------|-------|----------|---------------|
+| Python | 3,640+ | 99% | Models, auth, 27 provider adapters, extensions, OAuth2, security, all API endpoints |
+| Rust | 67 | ~90% | Config parsing, deep link routing, Docker command building, API helpers |
+| Frontend | 160 | ~90% | Components, hooks, stores, API layer, pages, integration flows |
+
+See [tests/README.md](tests/README.md) for test structure and guidelines.
 
 ## Project Structure
 
 ```
 uniclaw/
+  desktop/                          # Desktop app (Tauri v2 + React 19 + TypeScript)
+    src/                            # React frontend
+      api/                          # API client (vehicles, providers, docker, OAuth)
+      components/                   # UI components (BatteryGauge, VehicleCard, etc.)
+      hooks/                        # React Query hooks (useVehicles, useProviders)
+      pages/                        # Pages (Dashboard, SetupWizard, VehicleDetail, etc.)
+      stores/                       # Zustand stores (auth, settings)
+    src-tauri/                      # Rust backend (Tauri commands, Docker management)
   src/
     uniclaw/                    # Core package (FastAPI vehicle API)
       main.py                     # App creation, startup/shutdown lifecycle
@@ -419,7 +446,8 @@ uniclaw/
       nio/                        # NIO
       xpeng/                      # XPeng
       demo/                       # Demo provider for testing
-  tests/                          # pytest suite (3,600+ tests, 99% coverage)
+  tests/                          # pytest suite (3,640+ tests, 99% coverage)
+  desktop/src/**/__tests__/       # Frontend tests (160 tests, vitest + testing-library)
   extensions/                     # Voice assistant extensions
     alexa/                        # Amazon Alexa skill (FastAPI + ask-sdk)
     google_home/                  # Google Home action (FastAPI + Smart Home)
@@ -440,7 +468,7 @@ uniclaw/
     AGENTS.md                     # Agent tool reference
     entrypoint.sh                 # Assembles config from fragments
   docs/
-  Dockerfile                      # Multi-stage: vehicle-service, zeroclaw, test
+  Dockerfile                      # Multi-stage: vehicle-service, zeroclaw, test, rust-test
   docker-compose.yml              # Orchestrates all services + extensions
   pyproject.toml                  # Project metadata and dependencies
   requirements.txt                # Pinned production dependencies

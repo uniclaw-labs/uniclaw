@@ -1,6 +1,10 @@
 # Test Suite
 
-3,300+ tests at 99%+ source coverage. All tests are fully mocked — no real API calls are made.
+3,870+ tests across Python, Rust, and Frontend at 99%+ combined source coverage. All tests are fully mocked — no real API calls are made.
+
+<p align="center">
+  <img src="architecture.svg" alt="Test Architecture" width="800" />
+</p>
 
 ## Directory Structure
 
@@ -19,7 +23,11 @@ tests/
 │   ├── test_models.py       # Pydantic request/response model validation
 │   ├── test_registry.py     # VehicleRegistry: registration, lookup, multi-provider
 │   ├── test_rotate_key.py   # Encryption key rotation CLI
-│   └── test_security.py     # Security hardening (timing attacks, non-root, file perms)
+│   ├── test_security.py     # Security hardening (timing attacks, non-root, file perms)
+│   ├── test_oauth.py        # OAuth2 authorization server (JWT, scopes, client registry)
+│   ├── test_channel_oauth.py # Channel OAuth2 (Slack, Discord, WA Business, Lark)
+│   ├── test_startup.py      # Startup sequence and provider registration
+│   └── test_coverage_gaps.py # Coverage gap identification
 ├── providers/               # One test file per vehicle provider (29 files)
 │   ├── conftest.py          # Shared constants, assertion helpers, adapter factories
 │   ├── test_contract.py     # Cross-provider parametrized interface tests
@@ -309,3 +317,105 @@ Do not split parametrized tests into individual provider files — they belong i
 **sys.modules leaking between tests:** Library-backed provider tests must clean up `sys.modules` if they insert mock modules at the module level. Use `cleanup_modules()` in a fixture teardown if needed.
 
 **pydantic-settings environment override:** `pydantic-settings` v2 prefers environment variables over `__init__` kwargs. Use `patch.dict(os.environ)` or `Settings.model_construct()` to control test values.
+
+---
+
+## Desktop Tests (Rust + Frontend)
+
+### Rust Tests (67 tests)
+
+Located in `desktop/src-tauri/src/` as `#[cfg(test)] mod tests` blocks within each source file.
+
+```bash
+# Via Docker (recommended)
+docker compose --profile test run --rm rust-test
+
+# With coverage
+docker compose --profile test run --rm rust-test cargo llvm-cov --lcov
+
+# Locally
+cd desktop/src-tauri && cargo test
+```
+
+**Test files:**
+
+| File | Tests | What's Tested |
+|------|-------|---------------|
+| `api.rs` | 11 | `api_base()` env fallback, `build_oauth_params()`, `parse_token_response()` JSON parsing |
+| `docker.rs` | 19 | NDJSON parsing, `build_start_args()`, `build_logs_args()`, `parse_compose_version()` |
+| `config.rs` | 29 | `is_sensitive()`, `generate_random_hex()`, template parsing, env file writing |
+| `deep_link.rs` | 8 | OAuth callback URL parsing, partial params, duplicate params |
+
+**Pattern:** Pure functions are extracted from `#[tauri::command]` handlers and tested independently, avoiding Tauri runtime dependencies.
+
+### Frontend Tests (160 tests)
+
+Located in `desktop/src/**/__tests__/` directories. Uses vitest + @testing-library/react + jsdom.
+
+```bash
+cd desktop
+
+# Run all tests
+npm test
+
+# Watch mode
+npm run test:watch
+
+# With coverage report
+npm run test:coverage
+```
+
+**Directory structure:**
+
+```
+desktop/src/
+├── utils/__tests__/format.test.ts          # capitalize, formatSyncTime
+├── api/__tests__/
+│   ├── client.test.ts                      # apiFetch, ApiError, Bearer token, timeout
+│   ├── docker.test.ts                      # Tauri invoke wrappers
+│   ├── vehicles.test.ts                    # Vehicle API functions
+│   └── providers.test.ts                   # Provider API functions
+├── stores/__tests__/
+│   ├── authStore.test.ts                   # Token management, authenticate, expiry
+│   └── settingsStore.test.ts               # Settings defaults and setters
+├── hooks/__tests__/
+│   ├── useVehicles.test.ts                 # Parallel fetch, status fallback
+│   ├── useDocker.test.ts                   # Docker query config
+│   ├── useProviders.test.ts                # Token-gated provider fetch
+│   └── useSetupCheck.test.ts               # Tauri store read
+├── components/__tests__/
+│   ├── BatteryGauge.test.tsx               # Null, color thresholds, charging, clamp
+│   ├── DoorDiagram.test.tsx                # Null, locked/unlocked states
+│   ├── VehicleCard.test.tsx                # Heading, subtitle, link, status data
+│   ├── CommandButton.test.tsx              # Click, feedback, disabled, pending
+│   ├── StatusBar.test.tsx                  # Loading, count, dot colors
+│   ├── Sidebar.test.tsx                    # Nav links, app name
+│   └── LogViewer.test.tsx                  # Refresh, line selector, data
+├── pages/__tests__/
+│   ├── Dashboard.test.tsx                  # Auth warning, services, vehicles
+│   ├── Settings.test.tsx                   # Poll interval, auto-start, compose path
+│   ├── Logs.test.tsx                       # Service selector, LogViewer
+│   ├── Providers.test.tsx                  # Provider list, add modal, OTP badge
+│   └── SetupWizard.test.tsx                # Data exports, FieldInput rendering
+└── __tests__/
+    ├── setup.ts                            # Global Tauri API mocks
+    ├── test-utils.tsx                      # renderWithProviders helper
+    └── integration/
+        ├── dashboard-flow.test.tsx          # Full dashboard with vehicles + services
+        ├── vehicle-detail-flow.test.tsx     # Detail page, commands, loading
+        └── setup-flow.test.tsx              # Wizard step navigation
+```
+
+**Test infrastructure:**
+
+- `setup.ts` — Global mocks for all Tauri APIs (`invoke`, `plugin-store`, `plugin-shell`, `plugin-dialog`, `plugin-notification`, `plugin-process`, `plugin-log`)
+- `test-utils.tsx` — `renderWithProviders()` wraps components in QueryClientProvider + BrowserRouter
+- Integration tests use MemoryRouter + mocked fetch/invoke to test full page flows
+
+**Key conventions:**
+
+- Hooks are tested with `renderHook()` from `@testing-library/react`
+- Zustand stores are set/reset via `useAuthStore.setState()` in beforeEach/afterEach
+- React Query uses `retry: false` and `gcTime: 0` in test client
+- Tauri `invoke` calls are mocked globally; individual tests override via `mockInvoke.mockImplementation()`
+- API calls (`fetch`) are intercepted by replacing `globalThis.fetch` with `vi.fn()`

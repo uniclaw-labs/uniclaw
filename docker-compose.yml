@@ -24,6 +24,8 @@ services:
       - "127.0.0.1:8100:8100"
     env_file:
       - .env
+      - path: ./secrets/runtime.env
+        required: false
     volumes:
       - vehicle-session:/app/data
       - ./secrets:/app/secrets:ro
@@ -180,6 +182,22 @@ services:
       timeout: 10s
       retries: 3
       start_period: 10s
+    networks:
+      - internal
+
+  # ── Rust desktop tests (on-demand) ────────────────────────────────
+  rust-test:
+    build:
+      context: .
+      target: rust-test
+    profiles:
+      - test
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 2g
+    cpus: 2.0
     networks:
       - internal
 

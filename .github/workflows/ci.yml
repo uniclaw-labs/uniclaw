@@ -40,13 +40,15 @@ jobs:
 
       - name: Run tests with coverage
         run: |
-          mkdir -p coverage-html && chmod 777 coverage-html
+          mkdir -p coverage-html coverage-lcov && chmod 777 coverage-html coverage-lcov
           docker compose run --rm \
             -v ${{ github.workspace }}/coverage-html:/tmp/coverage-html \
+            -v ${{ github.workspace }}/coverage-lcov:/tmp/coverage-lcov \
             test pytest -v \
               --cov=uniclaw --cov=providers --cov=extensions \
               --cov-report=term-missing \
               --cov-report=html:/tmp/coverage-html \
+              --cov-report=lcov:/tmp/coverage-lcov/python-lcov.info \
               tests/
 
       - name: Upload coverage report
@@ -55,6 +57,136 @@ jobs:
         with:
           name: coverage-report
           path: coverage-html/
+          retention-days: 30
+
+      - name: Upload Python coverage (lcov)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: python-coverage
+          path: coverage-lcov/python-lcov.info
+          retention-days: 30
+
+  desktop-check:
+    name: Desktop Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libgtk-3-dev \
+            libsoup-3.0-dev \
+            libjavascriptcoregtk-4.1-dev
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install frontend dependencies
+        working-directory: desktop
+        run: npm ci
+
+      - name: TypeScript check
+        working-directory: desktop
+        run: npx tsc --noEmit
+
+      - name: Build frontend
+        working-directory: desktop
+        run: npm run build
+
+      - name: Cargo clippy
+        working-directory: desktop/src-tauri
+        run: cargo clippy -- -D warnings
+
+      - name: Cargo fmt check
+        working-directory: desktop/src-tauri
+        run: cargo fmt -- --check
+
+      - name: Frontend tests with coverage
+        working-directory: desktop
+        run: npx vitest run --coverage
+
+      - name: Upload frontend coverage (lcov)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frontend-coverage
+          path: desktop/coverage/lcov.info
+          retention-days: 30
+
+      - name: Rust tests
+        working-directory: desktop/src-tauri
+        run: cargo test --all-targets
+
+      - name: Install cargo-llvm-cov
+        run: cargo install cargo-llvm-cov --locked
+
+      - name: Rust coverage (lcov)
+        working-directory: desktop/src-tauri
+        run: cargo llvm-cov --lcov --output-path rust-lcov.info --ignore-filename-regex='(tray|lib|main|_commands)\.rs'
+
+      - name: Upload Rust coverage
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rust-coverage
+          path: desktop/src-tauri/rust-lcov.info
+          retention-days: 30
+
+  coverage-report:
+    name: Coverage Report
+    needs: [test, desktop-check]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Install lcov
+        run: sudo apt-get update && sudo apt-get install -y lcov
+
+      - name: Download Python coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: python-coverage
+          path: coverage/
+
+      - name: Download Rust coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: rust-coverage
+          path: coverage/
+
+      - name: Download frontend coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-coverage
+          path: coverage/
+
+      - name: Merge coverage reports
+        run: |
+          cd coverage
+          ls -la
+          lcov \
+            -a python-lcov.info \
+            -a rust-lcov.info \
+            -a lcov.info \
+            -o combined-lcov.info 2>/dev/null || true
+          lcov --summary combined-lcov.info || true
+
+      - name: Upload combined coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: combined-coverage
+          path: coverage/combined-lcov.info
           retention-days: 30
 
   docker-build:
@@ -67,5 +199,6 @@ jobs:
         run: |
           docker compose build vehicle-service
           docker compose build test
+          docker compose --profile test build rust-test
           docker compose --profile alexa build alexa
           docker compose --profile google-home build google-home

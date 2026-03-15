@@ -1,0 +1,273 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 680" fill="none">
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    .title { font-size: 14px; font-weight: 600; }
+    .subtitle { font-size: 11px; }
+    .label { font-size: 10px; font-weight: 500; }
+    .label-sm { font-size: 9px; }
+    .stat { font-size: 20px; font-weight: 700; }
+    .stat-label { font-size: 9px; font-weight: 500; }
+  </style>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8"/>
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#059669"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#60a5fa"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#14b8a6"/>
+    </marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#7c3aed"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="900" height="680" fill="white"/>
+
+  <!-- Title -->
+  <text x="450" y="30" text-anchor="middle" class="title" fill="#1e293b" font-size="16">Test Architecture — 3,870+ Tests</text>
+  <text x="450" y="46" text-anchor="middle" class="subtitle" fill="#94a3b8">Python · Rust · Frontend · Integration</text>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <!-- Summary Stats Row -->
+  <!-- ══════════════════════════════════════════════════════════════ -->
+
+  <!-- Python stat -->
+  <rect x="60" y="62" width="180" height="56" rx="8"
+        fill="#f0fdf4" stroke="#6ee7b7" stroke-width="1.3"/>
+  <text x="150" y="84" text-anchor="middle" class="stat" fill="#059669">3,643</text>
+  <text x="150" y="100" text-anchor="middle" class="stat-label" fill="#059669">Python tests · 99% cov</text>
+
+  <!-- Rust stat -->
+  <rect x="265" y="62" width="150" height="56" rx="8"
+        fill="#f0fdfa" stroke="#5eead4" stroke-width="1.3"/>
+  <text x="340" y="84" text-anchor="middle" class="stat" fill="#0f766e">67</text>
+  <text x="340" y="100" text-anchor="middle" class="stat-label" fill="#14b8a6">Rust tests · 64% cov</text>
+
+  <!-- Frontend stat -->
+  <rect x="440" y="62" width="150" height="56" rx="8"
+        fill="#eff6ff" stroke="#93c5fd" stroke-width="1.3"/>
+  <text x="515" y="84" text-anchor="middle" class="stat" fill="#1e40af">141</text>
+  <text x="515" y="100" text-anchor="middle" class="stat-label" fill="#60a5fa">Frontend unit · 50% cov</text>
+
+  <!-- Integration stat -->
+  <rect x="615" y="62" width="180" height="56" rx="8"
+        fill="#faf5ff" stroke="#c4b5fd" stroke-width="1.3"/>
+  <text x="705" y="84" text-anchor="middle" class="stat" fill="#7c3aed">19</text>
+  <text x="705" y="100" text-anchor="middle" class="stat-label" fill="#7c3aed">Integration tests</text>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <!-- CI Pipeline Row -->
+  <!-- ══════════════════════════════════════════════════════════════ -->
+
+  <text x="50" y="148" class="label" fill="#94a3b8">CI Pipeline (GitHub Actions)</text>
+
+  <!-- CI container -->
+  <rect x="50" y="156" width="800" height="54" rx="8"
+        fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="6 3"/>
+
+  <rect x="66" y="166" width="110" height="34" rx="6"
+        fill="#f0fdf4" stroke="#6ee7b7" stroke-width="1.2"/>
+  <text x="121" y="187" text-anchor="middle" class="label" fill="#059669">pytest + cov</text>
+
+  <rect x="192" y="166" width="110" height="34" rx="6"
+        fill="#f0fdfa" stroke="#5eead4" stroke-width="1.2"/>
+  <text x="247" y="187" text-anchor="middle" class="label" fill="#0f766e">cargo test</text>
+
+  <rect x="318" y="166" width="110" height="34" rx="6"
+        fill="#f0fdfa" stroke="#5eead4" stroke-width="1.2"/>
+  <text x="373" y="187" text-anchor="middle" class="label" fill="#0f766e">cargo llvm-cov</text>
+
+  <rect x="444" y="166" width="110" height="34" rx="6"
+        fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="499" y="187" text-anchor="middle" class="label" fill="#1e40af">vitest + v8</text>
+
+  <rect x="570" y="166" width="110" height="34" rx="6"
+        fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="625" y="187" text-anchor="middle" class="label" fill="#1e40af">tsc --noEmit</text>
+
+  <rect x="696" y="166" width="138" height="34" rx="6"
+        fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="765" y="187" text-anchor="middle" class="label" fill="#64748b">lcov merge report</text>
+
+  <!-- Arrows: CI jobs → lcov merge -->
+  <path d="M 121 200 V 214 H 765 V 200" stroke="#cbd5e1" stroke-width="1" fill="none"/>
+  <path d="M 247 200 V 214" stroke="#cbd5e1" stroke-width="1" fill="none"/>
+  <path d="M 373 200 V 214" stroke="#cbd5e1" stroke-width="1" fill="none"/>
+  <path d="M 499 200 V 214" stroke="#cbd5e1" stroke-width="1" fill="none"/>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <!-- PYTHON TEST STACK -->
+  <!-- ══════════════════════════════════════════════════════════════ -->
+
+  <text x="50" y="240" class="label" fill="#94a3b8">Python (Docker: test service)</text>
+
+  <!-- Python container -->
+  <rect x="50" y="248" width="270" height="230" rx="10"
+        fill="#f0fdf4" fill-opacity="0.4" stroke="#6ee7b7" stroke-width="1.2" stroke-dasharray="8 4"/>
+
+  <!-- Core tests -->
+  <rect x="66" y="262" width="238" height="44" rx="7"
+        fill="#f0fdf4" stroke="#6ee7b7" stroke-width="1.2"/>
+  <text x="185" y="280" text-anchor="middle" class="title" fill="#059669">Core Tests</text>
+  <text x="185" y="296" text-anchor="middle" class="label-sm" fill="#059669">API · Auth · Config · OAuth · Models · Security</text>
+
+  <!-- Provider tests -->
+  <rect x="66" y="316" width="238" height="44" rx="7"
+        fill="#f0fdf4" stroke="#6ee7b7" stroke-width="1.2"/>
+  <text x="185" y="334" text-anchor="middle" class="title" fill="#059669">Provider Tests</text>
+  <text x="185" y="350" text-anchor="middle" class="label-sm" fill="#059669">27 adapters + contract tests</text>
+
+  <!-- Extension tests -->
+  <rect x="66" y="370" width="238" height="38" rx="7"
+        fill="#f0fdf4" stroke="#6ee7b7" stroke-width="1.2"/>
+  <text x="185" y="393" text-anchor="middle" class="label" fill="#059669">Extension Tests (Alexa + Google Home)</text>
+
+  <!-- Mocking strategy -->
+  <rect x="66" y="420" width="238" height="44" rx="7"
+        fill="white" stroke="#6ee7b7" stroke-width="1"/>
+  <text x="185" y="438" text-anchor="middle" class="label" fill="#64748b">Mock Strategy</text>
+  <text x="185" y="452" text-anchor="middle" class="label-sm" fill="#94a3b8">MockResponse · make_mock_session · httpx</text>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <!-- RUST TEST STACK -->
+  <!-- ══════════════════════════════════════════════════════════════ -->
+
+  <text x="345" y="240" class="label" fill="#94a3b8">Rust (Docker: rust-test service)</text>
+
+  <!-- Rust container -->
+  <rect x="345" y="248" width="220" height="230" rx="10"
+        fill="#f0fdfa" fill-opacity="0.4" stroke="#5eead4" stroke-width="1.2" stroke-dasharray="8 4"/>
+
+  <!-- Pure function tests -->
+  <rect x="361" y="262" width="188" height="44" rx="7"
+        fill="#f0fdfa" stroke="#5eead4" stroke-width="1.2"/>
+  <text x="455" y="280" text-anchor="middle" class="title" fill="#0f766e">Pure Functions</text>
+  <text x="455" y="296" text-anchor="middle" class="label-sm" fill="#14b8a6">Extracted from #[tauri::command]</text>
+
+  <!-- File breakdown -->
+  <rect x="361" y="316" width="188" height="68" rx="7"
+        fill="#f0fdfa" stroke="#5eead4" stroke-width="1.2"/>
+  <text x="369" y="333" class="label-sm" fill="#0f766e">api.rs         11 tests</text>
+  <text x="369" y="347" class="label-sm" fill="#0f766e">docker.rs      19 tests</text>
+  <text x="369" y="361" class="label-sm" fill="#0f766e">config.rs      29 tests</text>
+  <text x="369" y="375" class="label-sm" fill="#0f766e">deep_link.rs    8 tests</text>
+
+  <!-- Pattern note -->
+  <rect x="361" y="396" width="188" height="44" rx="7"
+        fill="white" stroke="#5eead4" stroke-width="1"/>
+  <text x="455" y="414" text-anchor="middle" class="label" fill="#64748b">Pattern</text>
+  <text x="455" y="428" text-anchor="middle" class="label-sm" fill="#94a3b8">Extract → Unit test → No runtime</text>
+
+  <!-- Untestable note -->
+  <rect x="361" y="450" width="188" height="22" rx="5"
+        fill="#fef2f2" stroke="#fecaca" stroke-width="1"/>
+  <text x="455" y="465" text-anchor="middle" class="label-sm" fill="#991b1b">lib.rs · main.rs · tray.rs = 0% (runtime)</text>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <!-- FRONTEND TEST STACK -->
+  <!-- ══════════════════════════════════════════════════════════════ -->
+
+  <text x="590" y="240" class="label" fill="#94a3b8">Frontend (vitest + jsdom)</text>
+
+  <!-- Frontend container -->
+  <rect x="590" y="248" width="260" height="230" rx="10"
+        fill="#eff6ff" fill-opacity="0.4" stroke="#93c5fd" stroke-width="1.2" stroke-dasharray="8 4"/>
+
+  <!-- Unit test layers -->
+  <rect x="606" y="262" width="228" height="38" rx="7"
+        fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="720" y="280" text-anchor="middle" class="label" fill="#1e40af">Utils · API · Stores</text>
+  <text x="826" y="280" class="label-sm" fill="#60a5fa">100%</text>
+
+  <rect x="606" y="308" width="228" height="38" rx="7"
+        fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="720" y="326" text-anchor="middle" class="label" fill="#1e40af">Components (7)</text>
+  <text x="826" y="326" class="label-sm" fill="#60a5fa">97%</text>
+
+  <rect x="606" y="354" width="228" height="38" rx="7"
+        fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2"/>
+  <text x="720" y="372" text-anchor="middle" class="label" fill="#1e40af">Hooks (4) · Pages (5)</text>
+  <text x="826" y="372" class="label-sm" fill="#60a5fa">32%</text>
+
+  <!-- Mock infrastructure -->
+  <rect x="606" y="404" width="228" height="60" rx="7"
+        fill="white" stroke="#93c5fd" stroke-width="1"/>
+  <text x="720" y="422" text-anchor="middle" class="label" fill="#64748b">Tauri Mock Layer</text>
+  <text x="720" y="436" text-anchor="middle" class="label-sm" fill="#94a3b8">invoke · plugin-store · plugin-shell</text>
+  <text x="720" y="450" text-anchor="middle" class="label-sm" fill="#94a3b8">plugin-dialog · plugin-notification</text>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <!-- INTEGRATION TESTS -->
+  <!-- ══════════════════════════════════════════════════════════════ -->
+
+  <text x="50" y="506" class="label" fill="#94a3b8">Integration Tests (MemoryRouter + mocked APIs)</text>
+
+  <!-- Integration container -->
+  <rect x="50" y="514" width="800" height="90" rx="10"
+        fill="#faf5ff" fill-opacity="0.4" stroke="#c4b5fd" stroke-width="1.2" stroke-dasharray="8 4"/>
+
+  <!-- Dashboard flow -->
+  <rect x="66" y="528" width="230" height="62" rx="7"
+        fill="#faf5ff" stroke="#c4b5fd" stroke-width="1.2"/>
+  <text x="181" y="548" text-anchor="middle" class="title" fill="#7c3aed">Dashboard Flow</text>
+  <text x="181" y="562" text-anchor="middle" class="label-sm" fill="#7c3aed">6 tests: vehicles + services + auth</text>
+  <text x="181" y="576" text-anchor="middle" class="label-sm" fill="#a78bfa">App → SetupGuard → Dashboard → Cards</text>
+
+  <!-- Vehicle detail flow -->
+  <rect x="316" y="528" width="230" height="62" rx="7"
+        fill="#faf5ff" stroke="#c4b5fd" stroke-width="1.2"/>
+  <text x="431" y="548" text-anchor="middle" class="title" fill="#7c3aed">Vehicle Detail Flow</text>
+  <text x="431" y="562" text-anchor="middle" class="label-sm" fill="#7c3aed">5 tests: status grid + commands</text>
+  <text x="431" y="576" text-anchor="middle" class="label-sm" fill="#a78bfa">Navigate → Detail → Lock → Feedback</text>
+
+  <!-- Setup wizard flow -->
+  <rect x="566" y="528" width="268" height="62" rx="7"
+        fill="#faf5ff" stroke="#c4b5fd" stroke-width="1.2"/>
+  <text x="700" y="548" text-anchor="middle" class="title" fill="#7c3aed">Setup Wizard Flow</text>
+  <text x="700" y="562" text-anchor="middle" class="label-sm" fill="#7c3aed">8 tests: wizard step navigation</text>
+  <text x="700" y="576" text-anchor="middle" class="label-sm" fill="#a78bfa">Docker → Provider → Creds → Channels → AI</text>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <!-- ARROWS: Stacks → Integration -->
+  <!-- ══════════════════════════════════════════════════════════════ -->
+
+  <!-- Python → Integration -->
+  <path d="M 185 478 V 528" stroke="#059669" stroke-width="1.2" fill="none"
+        marker-end="url(#arrow-green)"/>
+
+  <!-- Rust → Integration -->
+  <path d="M 455 478 V 498 H 431 V 528" stroke="#14b8a6" stroke-width="1.2" fill="none"
+        marker-end="url(#arrow-teal)"/>
+
+  <!-- Frontend → Integration -->
+  <path d="M 720 478 V 498 H 700 V 528" stroke="#60a5fa" stroke-width="1.2" fill="none"
+        marker-end="url(#arrow-blue)"/>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <!-- COVERAGE MERGE (bottom) -->
+  <!-- ══════════════════════════════════════════════════════════════ -->
+
+  <rect x="250" y="624" width="400" height="40" rx="8"
+        fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="450" y="641" text-anchor="middle" class="label" fill="#64748b">Combined lcov: python-lcov.info + rust-lcov.info + frontend-lcov.info</text>
+  <text x="450" y="655" text-anchor="middle" class="label-sm" fill="#94a3b8">CI merges all three → coverage-report artifact → ~97% combined</text>
+
+  <!-- Arrows: Integration → Coverage -->
+  <path d="M 181 590 V 610 H 450 V 624" stroke="#94a3b8" stroke-width="1" fill="none"
+        marker-end="url(#arrow)"/>
+  <path d="M 431 590 V 610 H 450" stroke="#94a3b8" stroke-width="1" fill="none"/>
+  <path d="M 700 590 V 610 H 450" stroke="#94a3b8" stroke-width="1" fill="none"/>
+
+</svg>
