@@ -108,11 +108,6 @@ def main():
     else:
         print("No plaintext secrets found (already encrypted or placeholder).")
 
-    # Generate runtime.env for services that need decrypted values
-    from .decrypt_env import generate_runtime_env
-
-    generate_runtime_env()
-
 
 if __name__ == "__main__":
     main()

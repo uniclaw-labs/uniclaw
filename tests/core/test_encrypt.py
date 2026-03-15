@@ -75,7 +75,7 @@ class TestIsSensitive:
 
 class TestEncryptMain:
     """Tests for encrypt.main() — reads .env, encrypts sensitive values,
-    writes back, and calls generate_runtime_env()."""
+    writes back."""
 
     @patch("uniclaw.encrypt.Path")
     def test_env_not_found_exits_with_1(self, mock_path_cls, capsys):
@@ -94,12 +94,11 @@ class TestEncryptMain:
 
         assert exc_info.value.code == 1
 
-    @patch("uniclaw.encrypt.generate_runtime_env" if False else "uniclaw.decrypt_env.generate_runtime_env")
-    @patch("uniclaw.encrypt.encrypt_value" if False else "uniclaw.crypto.encrypt_value")
-    @patch("uniclaw.encrypt.generate_key" if False else "uniclaw.crypto.generate_key")
-    @patch("uniclaw.encrypt.load_key" if False else "uniclaw.crypto.load_key")
+    @patch("uniclaw.crypto.encrypt_value")
+    @patch("uniclaw.crypto.generate_key")
+    @patch("uniclaw.crypto.load_key")
     def test_generates_key_when_key_does_not_exist(
-        self, mock_load_key, mock_generate_key, mock_encrypt_value, mock_gen_runtime, tmp_path, capsys
+        self, mock_load_key, mock_generate_key, mock_encrypt_value, tmp_path, capsys
     ):
         """When the key file does not exist, main() should call generate_key()."""
         env_file = tmp_path / ".env"
@@ -138,12 +137,11 @@ class TestEncryptMain:
         mock_generate_key.assert_called_once_with(key_path)
         mock_load_key.assert_not_called()
 
-    @patch("uniclaw.decrypt_env.generate_runtime_env")
     @patch("uniclaw.crypto.encrypt_value")
     @patch("uniclaw.crypto.generate_key")
     @patch("uniclaw.crypto.load_key")
     def test_loads_existing_key(
-        self, mock_load_key, mock_generate_key, mock_encrypt_value, mock_gen_runtime, tmp_path, capsys
+        self, mock_load_key, mock_generate_key, mock_encrypt_value, tmp_path, capsys
     ):
         """When the key file exists, main() should call load_key()."""
         env_file = tmp_path / ".env"
@@ -181,12 +179,11 @@ class TestEncryptMain:
         mock_load_key.assert_called_once_with(key_path)
         mock_generate_key.assert_not_called()
 
-    @patch("uniclaw.decrypt_env.generate_runtime_env")
     @patch("uniclaw.crypto.encrypt_value", return_value="gAAAAABencrypted")
     @patch("uniclaw.crypto.generate_key", return_value=b"fake-key")
     @patch("uniclaw.crypto.load_key")
     def test_encrypts_sensitive_vars(
-        self, mock_load_key, mock_generate_key, mock_encrypt_value, mock_gen_runtime, tmp_path, capsys
+        self, mock_load_key, mock_generate_key, mock_encrypt_value, tmp_path, capsys
     ):
         """Sensitive variables should be encrypted and renamed with _ENCRYPTED suffix."""
         env_file = tmp_path / ".env"
@@ -227,12 +224,11 @@ class TestEncryptMain:
         assert "# KIA_PASSWORD removed" in content
         assert "DEBUG=true" in content
 
-    @patch("uniclaw.decrypt_env.generate_runtime_env")
     @patch("uniclaw.crypto.encrypt_value")
     @patch("uniclaw.crypto.generate_key", return_value=b"fake-key")
     @patch("uniclaw.crypto.load_key")
     def test_skips_placeholder_values(
-        self, mock_load_key, mock_generate_key, mock_encrypt_value, mock_gen_runtime, tmp_path, capsys
+        self, mock_load_key, mock_generate_key, mock_encrypt_value, tmp_path, capsys
     ):
         """Variables with placeholder values should NOT be encrypted."""
         env_file = tmp_path / ".env"
@@ -266,12 +262,11 @@ class TestEncryptMain:
         # encrypt_value should NOT have been called
         mock_encrypt_value.assert_not_called()
 
-    @patch("uniclaw.decrypt_env.generate_runtime_env")
     @patch("uniclaw.crypto.encrypt_value")
     @patch("uniclaw.crypto.generate_key", return_value=b"fake-key")
     @patch("uniclaw.crypto.load_key")
     def test_skips_already_encrypted_vars(
-        self, mock_load_key, mock_generate_key, mock_encrypt_value, mock_gen_runtime, tmp_path, capsys
+        self, mock_load_key, mock_generate_key, mock_encrypt_value, tmp_path, capsys
     ):
         """Variables ending in _ENCRYPTED should be left as-is."""
         env_file = tmp_path / ".env"
@@ -309,12 +304,11 @@ class TestEncryptMain:
         # Actually it will still have the original content since no write happens
         assert "KIA_PASSWORD_ENCRYPTED=gAAAAABsomevalue" in content
 
-    @patch("uniclaw.decrypt_env.generate_runtime_env")
     @patch("uniclaw.crypto.encrypt_value")
     @patch("uniclaw.crypto.generate_key", return_value=b"fake-key")
     @patch("uniclaw.crypto.load_key")
     def test_skips_non_sensitive_vars(
-        self, mock_load_key, mock_generate_key, mock_encrypt_value, mock_gen_runtime, tmp_path, capsys
+        self, mock_load_key, mock_generate_key, mock_encrypt_value, tmp_path, capsys
     ):
         """Non-sensitive variables (HOST, PORT, etc.) should not be encrypted."""
         env_file = tmp_path / ".env"
@@ -347,12 +341,11 @@ class TestEncryptMain:
 
         mock_encrypt_value.assert_not_called()
 
-    @patch("uniclaw.decrypt_env.generate_runtime_env")
     @patch("uniclaw.crypto.encrypt_value")
     @patch("uniclaw.crypto.generate_key", return_value=b"fake-key")
     @patch("uniclaw.crypto.load_key")
     def test_skips_comments_and_empty_lines(
-        self, mock_load_key, mock_generate_key, mock_encrypt_value, mock_gen_runtime, tmp_path, capsys
+        self, mock_load_key, mock_generate_key, mock_encrypt_value, tmp_path, capsys
     ):
         """Comments and empty lines should be preserved as-is."""
         env_content = "# This is a comment\n\n# Another comment\nDEBUG=true\n"
@@ -386,50 +379,11 @@ class TestEncryptMain:
 
         mock_encrypt_value.assert_not_called()
 
-    @patch("uniclaw.decrypt_env.generate_runtime_env")
-    @patch("uniclaw.crypto.encrypt_value")
-    @patch("uniclaw.crypto.generate_key", return_value=b"fake-key")
-    @patch("uniclaw.crypto.load_key")
-    def test_calls_generate_runtime_env(
-        self, mock_load_key, mock_generate_key, mock_encrypt_value, mock_gen_runtime, tmp_path, capsys
-    ):
-        """main() should call generate_runtime_env() at the end."""
-        env_file = tmp_path / ".env"
-        env_file.write_text("DEBUG=true\n")
-
-        key_dir = tmp_path / "secrets"
-        key_dir.mkdir()
-
-        with patch("uniclaw.encrypt.Path") as mock_path_cls:
-            def path_factory(p):
-                if p == "/app/.env":
-                    m = MagicMock()
-                    m.exists.return_value = False
-                    return m
-                if p == ".env":
-                    return env_file
-                if p == "/app/secrets":
-                    m = MagicMock()
-                    m.exists.return_value = False
-                    return m
-                if p == "secrets":
-                    return key_dir
-                return MagicMock()
-
-            mock_path_cls.side_effect = path_factory
-
-            from uniclaw.encrypt import main
-
-            main()
-
-        mock_gen_runtime.assert_called_once()
-
-    @patch("uniclaw.decrypt_env.generate_runtime_env")
     @patch("uniclaw.crypto.encrypt_value")
     @patch("uniclaw.crypto.generate_key", return_value=b"fake-key")
     @patch("uniclaw.crypto.load_key")
     def test_no_sensitive_vars_prints_message(
-        self, mock_load_key, mock_generate_key, mock_encrypt_value, mock_gen_runtime, tmp_path, capsys
+        self, mock_load_key, mock_generate_key, mock_encrypt_value, tmp_path, capsys
     ):
         """When no sensitive vars are found, main() prints a 'no secrets found' message."""
         env_file = tmp_path / ".env"
@@ -463,12 +417,11 @@ class TestEncryptMain:
         captured = capsys.readouterr()
         assert "No plaintext secrets found" in captured.out
 
-    @patch("uniclaw.decrypt_env.generate_runtime_env")
     @patch("uniclaw.crypto.encrypt_value", return_value="gAAAAABenc")
     @patch("uniclaw.crypto.generate_key", return_value=b"fake-key")
     @patch("uniclaw.crypto.load_key")
     def test_skips_empty_value_for_sensitive_var(
-        self, mock_load_key, mock_generate_key, mock_encrypt_value, mock_gen_runtime, tmp_path, capsys
+        self, mock_load_key, mock_generate_key, mock_encrypt_value, tmp_path, capsys
     ):
         """Sensitive vars with empty values should not be encrypted."""
         env_file = tmp_path / ".env"
@@ -501,12 +454,11 @@ class TestEncryptMain:
 
         mock_encrypt_value.assert_not_called()
 
-    @patch("uniclaw.decrypt_env.generate_runtime_env")
     @patch("uniclaw.crypto.encrypt_value")
     @patch("uniclaw.crypto.generate_key", return_value=b"fake-key")
     @patch("uniclaw.crypto.load_key")
     def test_line_without_equals_is_preserved(
-        self, mock_load_key, mock_generate_key, mock_encrypt_value, mock_gen_runtime, tmp_path, capsys
+        self, mock_load_key, mock_generate_key, mock_encrypt_value, tmp_path, capsys
     ):
         """Lines without '=' should be preserved unchanged."""
         env_file = tmp_path / ".env"

@@ -1,7 +1,7 @@
 """CLI to rotate the encryption key.
 
 Decrypts all *_ENCRYPTED values with the old key, generates a new key,
-and re-encrypts. Also regenerates runtime.env.
+and re-encrypts. Secrets are decrypted at service startup via entrypoint.py.
 
 Usage:
     python -m uniclaw.rotate_key
@@ -34,11 +34,6 @@ def main():
 
     print(f"\nKey rotated successfully: {count} value(s) re-encrypted.")
     print(f"New key saved to: {key_path}")
-
-    # Regenerate runtime.env with new key
-    from .decrypt_env import generate_runtime_env
-
-    generate_runtime_env()
 
     print("\nIMPORTANT: Restart all services to pick up the new key:")
     print("  docker compose down && docker compose up -d")

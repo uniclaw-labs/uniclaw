@@ -50,35 +50,20 @@ class TestRotateKeyMain:
             MockPath.side_effect = path_factory
 
             mock_rotate = MagicMock(return_value=(b"new-key", 3))
-            mock_gen_runtime = MagicMock()
 
             with (
                 patch.dict("sys.modules", {}),
                 patch("uniclaw.rotate_key.Path", side_effect=path_factory),
             ):
 
-                with (
-                    patch("uniclaw.crypto.rotate_key", mock_rotate),
-                    patch(
-                        "uniclaw.decrypt_env.generate_runtime_env",
-                        mock_gen_runtime,
-                    ),
-                ):
+                with patch("uniclaw.crypto.rotate_key", mock_rotate):
                     from uniclaw import rotate_key as mod
 
                     with patch.object(
                         mod, "Path", side_effect=path_factory
                     ):
                         # Patch the lazy imports inside main()
-                        with (
-                            patch(
-                                "uniclaw.crypto.rotate_key", mock_rotate
-                            ),
-                            patch(
-                                "uniclaw.decrypt_env.generate_runtime_env",
-                                mock_gen_runtime,
-                            ),
-                        ):
+                        with patch("uniclaw.crypto.rotate_key", mock_rotate):
                             mod.main()
 
     @patch("uniclaw.rotate_key.Path")
