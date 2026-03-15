@@ -16,6 +16,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY src/uniclaw/ uniclaw/
 COPY src/providers/ providers/
+COPY entrypoint.py ./
 
 RUN mkdir -p /app/data && chown -R vehicle:vehicle /app
 
@@ -26,7 +27,7 @@ EXPOSE 8100
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8100/health')"
 
-CMD ["uvicorn", "uniclaw.main:app", "--host", "0.0.0.0", "--port", "8100", "--log-level", "info"]
+ENTRYPOINT ["python", "entrypoint.py"]
 
 # ── Test runner (extends vehicle-service) ──────────────────────────────
 

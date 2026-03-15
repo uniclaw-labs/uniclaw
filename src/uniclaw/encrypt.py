@@ -108,54 +108,6 @@ def main():
     else:
         print("No plaintext secrets found (already encrypted or placeholder).")
 
-    # Always create runtime.env with decrypted values for container use
-    from .crypto import decrypt_value
-
-    runtime_env_path = key_dir / "runtime.env"
-    runtime_lines = []
-    processed_vars = set()
-
-    for line in lines:
-        stripped = line.strip()
-
-        # Skip comments and empty lines
-        if not stripped or stripped.startswith("#"):
-            continue
-
-        # Parse VAR=value
-        if "=" not in stripped:
-            continue
-
-        var_name, value = stripped.split("=", 1)
-
-        # Handle encrypted values
-        if var_name.endswith("_ENCRYPTED"):
-            base_name = var_name[:-10]  # Remove _ENCRYPTED suffix
-            if base_name not in processed_vars:
-                try:
-                    decrypted = decrypt_value(value, key)
-                    runtime_lines.append(f"{base_name}={decrypted}")
-                    processed_vars.add(base_name)
-                except Exception as e:
-                    print(f"Warning: Failed to decrypt {base_name}: {e}")
-        # Handle non-encrypted values
-        elif var_name not in processed_vars:
-            if _is_sensitive(var_name) and value and value not in PLACEHOLDER_VALUES:
-                # Plaintext sensitive value - add as-is (but these should be rare after encryption)
-                runtime_lines.append(f"{var_name}={value}")
-                processed_vars.add(var_name)
-            elif not _is_sensitive(var_name):
-                # Non-sensitive values - add to runtime.env
-                runtime_lines.append(f"{var_name}={value}")
-                processed_vars.add(var_name)
-
-    if runtime_lines:
-        runtime_env_path.write_text("\n".join(runtime_lines) + "\n")
-        print(f"Created {runtime_env_path} with {len(runtime_lines)} decrypted value(s)")
-    else:
-        runtime_env_path.write_text("")
-        print(f"Created empty {runtime_env_path}")
-
 
 if __name__ == "__main__":
     main()

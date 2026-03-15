@@ -24,8 +24,6 @@ services:
       - "127.0.0.1:8100:8100"
     env_file:
       - .env
-      - path: ./secrets/runtime.env
-        required: false
     volumes:
       - vehicle-session:/app/data
       - ./secrets:/app/secrets:ro
