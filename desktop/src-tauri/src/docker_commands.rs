@@ -47,9 +47,11 @@ pub async fn docker_status(
 ) -> Result<crate::docker::DockerStatus, String> {
     let output = run_compose(&app, &["ps", "--format", "json", "-a"]).await?;
     let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
     Ok(crate::docker::build_docker_status_from_output(
         output.status.success(),
         &stdout,
+        &stderr,
     ))
 }
 
@@ -58,13 +60,35 @@ pub async fn docker_start(
     app: tauri::AppHandle,
     services: Option<Vec<String>>,
     build: Option<bool>,
+    profiles: Option<Vec<String>>,
 ) -> Result<(), String> {
     let runtime_env = compose_dir(&app).join("secrets").join("runtime.env");
     if runtime_env.exists() {
         let _ = std::fs::remove_file(&runtime_env);
     }
 
-    let owned_args = crate::docker::build_start_args(services.as_deref(), build.unwrap_or(false));
+    // If profiles not explicitly provided, auto-detect from AI_MODE in .env
+    let resolved_profiles = match profiles {
+        Some(p) => p,
+        None => {
+            let env_path = compose_dir(&app).join(".env");
+            let env_content = std::fs::read_to_string(&env_path).unwrap_or_default();
+            let ai_mode = crate::docker::read_ai_mode(&env_content);
+            crate::docker::profiles_for_ai_mode(&ai_mode)
+        }
+    };
+
+    let profile_refs = if resolved_profiles.is_empty() {
+        None
+    } else {
+        Some(resolved_profiles)
+    };
+
+    let owned_args = crate::docker::build_start_args(
+        services.as_deref(),
+        build.unwrap_or(false),
+        profile_refs.as_deref(),
+    );
     let args: Vec<&str> = owned_args.iter().map(|s| s.as_str()).collect();
 
     let output = run_compose(&app, &args).await?;

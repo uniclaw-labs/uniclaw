@@ -39,6 +39,14 @@ class VehicleRegistry:
             raise VehicleNotFoundError(f"Vehicle '{vehicle_id}' not found")
         return self._providers[provider_id]
 
+    def remove_vehicle(self, vehicle_id: str) -> None:
+        """Remove a vehicle from the registry."""
+        if vehicle_id not in self._vehicles:
+            raise VehicleNotFoundError(f"Vehicle '{vehicle_id}' not found")
+        del self._vehicles[vehicle_id]
+        del self._vehicle_info[vehicle_id]
+        logger.info("Removed vehicle: %s", vehicle_id)
+
     def list_vehicles(self) -> list[VehicleInfo]:
         return list(self._vehicle_info.values())
 

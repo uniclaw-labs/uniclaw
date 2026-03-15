@@ -1,10 +1,14 @@
 """Vehicle endpoints."""
 
-from fastapi import APIRouter, Depends, Request
+import re
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..deps import _read_dep, _write_dep, get_provider, limiter
 from ..models import ChargeLimitsRequest, ClimateStartRequest
-from ..registry import VehicleRegistry
+from ..registry import VehicleNotFoundError, VehicleRegistry
+
+_VALID_VEHICLE_ID = re.compile(r"^[a-zA-Z0-9_\-]+$")
 
 router = APIRouter(tags=["vehicles"])
 
@@ -150,3 +154,19 @@ async def vehicle_action_status(
     provider = await get_provider(vehicle_id, reg)
     finished = await provider.check_action_status(vehicle_id)
     return {"finished": finished}
+
+
+@router.delete("/vehicles/{vehicle_id}")
+@limiter.limit("10/minute")
+async def vehicle_delete(
+    request: Request,
+    vehicle_id: str,
+    reg: VehicleRegistry = Depends(_write_dep("vehicles:write")),
+):
+    if not vehicle_id or not _VALID_VEHICLE_ID.match(vehicle_id):
+        raise HTTPException(status_code=400, detail="Invalid vehicle ID format")
+    try:
+        reg.remove_vehicle(vehicle_id)
+    except VehicleNotFoundError:
+        raise HTTPException(status_code=404, detail="Vehicle not found") from None
+    return {"status": "ok", "message": "Vehicle removed"}

@@ -1,20 +1,40 @@
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { useVehicles } from "../hooks/useVehicles";
-import { useDockerStatus, useDockerStart, useDockerStop } from "../hooks/useDocker";
 import { useAuthStore } from "../stores/authStore";
+import { deleteVehicle } from "../api/vehicles";
 import VehicleCard from "../components/VehicleCard";
-import { Play, Square, RefreshCw, AlertTriangle, RotateCw } from "lucide-react";
+import { Plus, AlertTriangle, RotateCw } from "lucide-react";
 import { load } from "@tauri-apps/plugin-store";
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const token = useAuthStore((s) => s.getToken)();
   const authError = useAuthStore((s) => s.error);
   const { data: vehicles, isLoading, error } = useVehicles();
-  const docker = useDockerStatus();
-  const start = useDockerStart();
-  const stop = useDockerStop();
+  const queryClient = useQueryClient();
 
-  const services = docker.data?.services ?? [];
-  const running = services.filter((s) => s.status === "running");
+  // Delete vehicle state
+  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleDelete = async (vehicleId: string) => {
+    if (!token) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteVehicle(token, vehicleId);
+      queryClient.invalidateQueries({ queryKey: ["vehicles"] });
+      setDeleteConfirm(null);
+    } catch (e) {
+      setDeleteError(String(e));
+      queryClient.invalidateQueries({ queryKey: ["vehicles"] });
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <div className="space-y-8">
@@ -53,69 +73,16 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* Service controls */}
-      <section>
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Services</h2>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => start.mutate(undefined)}
-              disabled={start.isPending}
-              className="inline-flex items-center gap-2 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-dark disabled:opacity-50"
-            >
-              <Play className="h-3.5 w-3.5" />
-              Start
-            </button>
-            <button
-              onClick={() => stop.mutate()}
-              disabled={stop.isPending}
-              className="inline-flex items-center gap-2 rounded-lg border border-gray-600 px-3 py-1.5 text-sm font-medium text-gray-300 transition-colors hover:bg-gray-800 disabled:opacity-50"
-            >
-              <Square className="h-3.5 w-3.5" />
-              Stop
-            </button>
-          </div>
-        </div>
-
-        {services.length > 0 && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {services.map((svc) => (
-              <div
-                key={svc.name}
-                className="flex items-center gap-2 rounded-lg border border-gray-800 bg-gray-900 px-3 py-2"
-              >
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    svc.status === "running"
-                      ? svc.health === "healthy"
-                        ? "bg-success"
-                        : "bg-warning"
-                      : "bg-danger"
-                  }`}
-                />
-                <span className="truncate text-sm">{svc.name}</span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {services.length === 0 && !docker.isLoading && (
-          <p className="text-sm text-gray-500">
-            No Docker services detected. Click Start to launch.
-          </p>
-        )}
-      </section>
-
       {/* Vehicles */}
       <section>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold">Vehicles</h2>
-          {running.length > 0 && (
-            <span className="text-xs text-gray-500">
-              <RefreshCw className="mr-1 inline h-3 w-3" />
-              Auto-refreshing
-            </span>
-          )}
+          <button
+            onClick={() => navigate("/setup")}
+            className="inline-flex items-center gap-2 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-dark"
+          >
+            <Plus className="h-4 w-4" /> Add Vehicle
+          </button>
         </div>
 
         {isLoading && (
@@ -128,20 +95,57 @@ export default function Dashboard() {
           </p>
         )}
 
-        {vehicles && vehicles.length === 0 && (
+        {vehicles && vehicles.length === 0 && !isLoading && (
           <p className="text-sm text-gray-500">
-            No vehicles found. Configure a provider first.
+            No vehicles found. Click "Add Vehicle" to configure a provider.
           </p>
         )}
 
         {vehicles && vehicles.length > 0 && (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {vehicles.map((v) => (
-              <VehicleCard key={v.id} vehicle={v} />
+              <VehicleCard
+                key={v.id}
+                vehicle={v}
+                onDelete={(id) => setDeleteConfirm(id)}
+              />
             ))}
           </div>
         )}
       </section>
+
+      {/* Delete confirmation dialog */}
+      {deleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
+          <div className="w-full max-w-sm rounded-xl border border-gray-700 bg-gray-900 p-6 shadow-2xl">
+            <h3 className="mb-2 text-lg font-semibold">Delete Vehicle</h3>
+            <p className="mb-4 text-sm text-gray-400">
+              Are you sure you want to remove this vehicle? It will reappear on next provider sync.
+            </p>
+            {deleteError && (
+              <p className="mb-4 text-sm text-danger">{deleteError}</p>
+            )}
+            <div className="flex items-center justify-end gap-3">
+              <button
+                onClick={() => {
+                  setDeleteConfirm(null);
+                  setDeleteError(null);
+                }}
+                className="rounded-lg px-4 py-2 text-sm text-gray-400 hover:text-gray-200"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleDelete(deleteConfirm)}
+                disabled={deleting}
+                className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+              >
+                {deleting ? "Deleting..." : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

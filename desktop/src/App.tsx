@@ -4,7 +4,7 @@ import { load } from "@tauri-apps/plugin-store";
 import Layout from "./components/Layout";
 import Dashboard from "./pages/Dashboard";
 import VehicleDetail from "./pages/VehicleDetail";
-import Providers from "./pages/Providers";
+import Services from "./pages/Services";
 import Logs from "./pages/Logs";
 import Settings from "./pages/Settings";
 import SetupWizard from "./pages/SetupWizard";
@@ -75,7 +75,7 @@ export default function App() {
       >
         <Route path="/" element={<Dashboard />} />
         <Route path="/vehicles/:id" element={<VehicleDetail />} />
-        <Route path="/providers" element={<Providers />} />
+        <Route path="/services" element={<Services />} />
         <Route path="/logs" element={<Logs />} />
         <Route path="/settings" element={<Settings />} />
       </Route>

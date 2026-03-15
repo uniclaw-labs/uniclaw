@@ -2,14 +2,14 @@ import { NavLink } from "react-router-dom";
 import {
   LayoutDashboard,
   Car,
-  Plug,
+  Server,
   ScrollText,
   Settings,
 } from "lucide-react";
 
 const links = [
   { to: "/", icon: LayoutDashboard, label: "Dashboard" },
-  { to: "/providers", icon: Plug, label: "Providers" },
+  { to: "/services", icon: Server, label: "Services" },
   { to: "/logs", icon: ScrollText, label: "Logs" },
   { to: "/settings", icon: Settings, label: "Settings" },
 ];

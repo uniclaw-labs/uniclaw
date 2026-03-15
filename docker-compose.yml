@@ -59,12 +59,18 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     env_file:
+      - .env
       - path: ./secrets/runtime.env
         required: false
     environment:
       - VEHICLE_SERVICE_URL=http://vehicle-service:8100
       - OAUTH_ZEROCLAW_CLIENT_ID=${OAUTH_ZEROCLAW_CLIENT_ID}
       - OAUTH_ZEROCLAW_CLIENT_SECRET=${OAUTH_ZEROCLAW_CLIENT_SECRET}
+      - AI_MODE=${AI_MODE:-anthropic}
+      - AI_MODEL=${AI_MODEL:-}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-gemma2:2b}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - GOOGLE_AI_API_KEY=${GOOGLE_AI_API_KEY:-}
     volumes:
       # Base config
       - ./zeroclaw/config.base.toml.tmpl:/templates/config.base.toml:ro
@@ -80,8 +86,10 @@ services:
       - ./zeroclaw/config.email.toml.tmpl:/templates/config.email.toml:ro
       - ./zeroclaw/config.whatsapp_business.toml.tmpl:/templates/config.whatsapp_business.toml:ro
       - ./zeroclaw/config.lark.toml.tmpl:/templates/config.lark.toml:ro
-      # Agent personality and tools
+      # Agent personality and tools (all SOUL variants mounted)
       - ./zeroclaw/SOUL.md.tmpl:/templates/SOUL.md:ro
+      - ./zeroclaw/SOUL.command.md:/templates/SOUL.command.md:ro
+      - ./zeroclaw/SOUL.gemma.md.tmpl:/templates/SOUL.gemma.md:ro
       - ./zeroclaw/AGENTS.md:/templates/AGENTS.md:ro
       # Persistent state
       - zeroclaw-state:/home/zeroclaw/.zeroclaw/state
@@ -185,6 +193,78 @@ services:
     networks:
       - internal
 
+  # ── Command Router (command + gemma AI modes) ────────────────────
+  # In command mode: deterministic keyword matching, no LLM.
+  # In gemma mode: proxy to Ollama (strips tool schemas Ollama can't parse).
+  command-router:
+    build: extensions/command_router
+    container_name: uniclaw-command-router
+    ports:
+      - "127.0.0.1:8200:8200"
+    env_file:
+      - .env
+      - path: ./secrets/runtime.env
+        required: false
+    environment:
+      - VEHICLE_SERVICE_URL=http://vehicle-service:8100
+      - OAUTH_COMMAND_ROUTER_CLIENT_ID=${OAUTH_COMMAND_ROUTER_CLIENT_ID}
+      - OAUTH_COMMAND_ROUTER_CLIENT_SECRET=${OAUTH_COMMAND_ROUTER_CLIENT_SECRET}
+      - AI_MODE=${AI_MODE:-command}
+      - OLLAMA_URL=http://ollama:11434
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-gemma2:2b}
+    depends_on:
+      encrypt-decrypt:
+        condition: service_completed_successfully
+      vehicle-service:
+        condition: service_started
+    profiles:
+      - command
+      - gemma
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 128m
+    cpus: 0.25
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8200/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - internal
+
+  # ── Ollama (local LLM for Gemma mode) ────────────────────────────
+  ollama:
+    image: ollama/ollama:0.6.2
+    container_name: uniclaw-ollama
+    environment:
+      - OLLAMA_HOST=0.0.0.0:11434
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-gemma2:2b}
+      - OLLAMA_NUM_PARALLEL=1
+      - OLLAMA_FLASH_ATTENTION=1
+      - OLLAMA_MAX_LOADED_MODELS=1
+    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 5 && ollama pull ${OLLAMA_MODEL:-gemma2:2b} && wait"]
+    volumes:
+      - ollama-models:/root/.ollama
+    profiles:
+      - gemma
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 8g
+    cpus: 2.0
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 600s
+    networks:
+      - internal
+
   # ── Rust desktop tests (on-demand) ────────────────────────────────
   rust-test:
     build:
@@ -219,6 +299,8 @@ services:
       - OAUTH_ALEXA_CLIENT_SECRET=alexa-test-secret
       - OAUTH_GOOGLE_HOME_CLIENT_ID=google-home-test
       - OAUTH_GOOGLE_HOME_CLIENT_SECRET=google-home-test-secret
+      - OAUTH_COMMAND_ROUTER_CLIENT_ID=command-router-test
+      - OAUTH_COMMAND_ROUTER_CLIENT_SECRET=command-router-test-secret
       # Channel OAuth2 test credentials
       - SLACK_CLIENT_ID=test-slack-client-id
       - SLACK_CLIENT_SECRET=test-slack-client-secret
@@ -240,3 +322,4 @@ networks:
 volumes:
   vehicle-session:
   zeroclaw-state:
+  ollama-models:

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fetchVehicles, fetchVehicleStatus, sendVehicleCommand } from "../vehicles";
+import { fetchVehicles, fetchVehicleStatus, sendVehicleCommand, deleteVehicle } from "../vehicles";
 import * as client from "../client";
 
 vi.mock("../client", () => ({
@@ -53,5 +53,29 @@ describe("vehicles API", () => {
       "/vehicles/a%2Fb/unlock",
       expect.any(Object),
     );
+  });
+
+  it("deleteVehicle sends DELETE with token", async () => {
+    mockApiFetch.mockResolvedValue({ status: "ok", message: "Vehicle removed" });
+    const result = await deleteVehicle("tok", "v1");
+    expect(mockApiFetch).toHaveBeenCalledWith("/vehicles/v1", {
+      method: "DELETE",
+      token: "tok",
+    });
+    expect(result.message).toBe("Vehicle removed");
+  });
+
+  it("deleteVehicle URL-encodes vehicle ID", async () => {
+    mockApiFetch.mockResolvedValue({ status: "ok", message: "Vehicle removed" });
+    await deleteVehicle("tok", "a/b");
+    expect(mockApiFetch).toHaveBeenCalledWith(
+      "/vehicles/a%2Fb",
+      expect.any(Object),
+    );
+  });
+
+  it("deleteVehicle propagates API errors", async () => {
+    mockApiFetch.mockRejectedValue(new client.ApiError(404, "Vehicle not found"));
+    await expect(deleteVehicle("tok", "missing")).rejects.toThrow("Vehicle not found");
   });
 });

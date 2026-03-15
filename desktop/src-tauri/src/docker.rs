@@ -11,6 +11,8 @@ pub struct ServiceStatus {
 pub struct DockerStatus {
     pub services: Vec<ServiceStatus>,
     pub compose_available: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -42,8 +44,23 @@ pub fn parse_compose_ps_json(stdout: &str) -> Vec<ServiceStatus> {
 }
 
 /// Build the argument vector for `docker compose up`.
-pub fn build_start_args(services: Option<&[String]>, build: bool) -> Vec<String> {
-    let mut args = vec!["up".to_string(), "-d".to_string()];
+///
+/// Profile flags (e.g. `--profile command`) are placed before the `up` subcommand
+/// as required by `docker compose`.
+pub fn build_start_args(
+    services: Option<&[String]>,
+    build: bool,
+    profiles: Option<&[String]>,
+) -> Vec<String> {
+    let mut args = Vec::new();
+    if let Some(profs) = profiles {
+        for p in profs {
+            args.push("--profile".to_string());
+            args.push(p.clone());
+        }
+    }
+    args.push("up".to_string());
+    args.push("-d".to_string());
     if build {
         args.push("--build".to_string());
     }
@@ -51,6 +68,29 @@ pub fn build_start_args(services: Option<&[String]>, build: bool) -> Vec<String>
         args.extend(svcs.iter().cloned());
     }
     args
+}
+
+/// Determine which Docker Compose profiles to activate based on AI_MODE.
+pub fn profiles_for_ai_mode(ai_mode: &str) -> Vec<String> {
+    match ai_mode {
+        "command" => vec!["command".to_string()],
+        "gemma" => vec!["gemma".to_string()],
+        _ => vec![],
+    }
+}
+
+/// Read AI_MODE from a .env file's contents.
+pub fn read_ai_mode(env_content: &str) -> String {
+    for line in env_content.lines() {
+        let trimmed = line.trim();
+        if let Some(value) = trimmed.strip_prefix("AI_MODE=") {
+            let val = value.trim();
+            if !val.is_empty() {
+                return val.to_string();
+            }
+        }
+    }
+    "anthropic".to_string()
 }
 
 /// Build the argument vector for `docker compose logs`.
@@ -95,16 +135,23 @@ pub fn build_docker_info(
 }
 
 /// Build a DockerStatus from command output.
-pub fn build_docker_status_from_output(success: bool, stdout: &str) -> DockerStatus {
+pub fn build_docker_status_from_output(success: bool, stdout: &str, stderr: &str) -> DockerStatus {
     if !success {
+        let err_msg = if stderr.trim().is_empty() {
+            "docker compose ps failed".to_string()
+        } else {
+            stderr.trim().to_string()
+        };
         return DockerStatus {
             services: vec![],
             compose_available: true,
+            error: Some(err_msg),
         };
     }
     DockerStatus {
         services: parse_compose_ps_json(stdout),
         compose_available: true,
+        error: None,
     }
 }
 
@@ -189,28 +236,135 @@ mod tests {
 
     #[test]
     fn start_args_default() {
-        let args = build_start_args(None, false);
+        let args = build_start_args(None, false, None);
         assert_eq!(args, vec!["up", "-d"]);
     }
 
     #[test]
     fn start_args_with_build() {
-        let args = build_start_args(None, true);
+        let args = build_start_args(None, true, None);
         assert_eq!(args, vec!["up", "-d", "--build"]);
     }
 
     #[test]
     fn start_args_with_services() {
         let svcs = vec!["vehicle-service".to_string(), "zeroclaw".to_string()];
-        let args = build_start_args(Some(&svcs), false);
+        let args = build_start_args(Some(&svcs), false, None);
         assert_eq!(args, vec!["up", "-d", "vehicle-service", "zeroclaw"]);
     }
 
     #[test]
     fn start_args_with_build_and_services() {
         let svcs = vec!["vehicle-service".to_string()];
-        let args = build_start_args(Some(&svcs), true);
+        let args = build_start_args(Some(&svcs), true, None);
         assert_eq!(args, vec!["up", "-d", "--build", "vehicle-service"]);
+    }
+
+    #[test]
+    fn start_args_with_command_profile() {
+        let profiles = vec!["command".to_string()];
+        let args = build_start_args(None, false, Some(&profiles));
+        assert_eq!(args, vec!["--profile", "command", "up", "-d"]);
+    }
+
+    #[test]
+    fn start_args_with_gemma_profile_and_build() {
+        let profiles = vec!["gemma".to_string()];
+        let args = build_start_args(None, true, Some(&profiles));
+        assert_eq!(args, vec!["--profile", "gemma", "up", "-d", "--build"]);
+    }
+
+    #[test]
+    fn start_args_with_multiple_profiles() {
+        let profiles = vec!["command".to_string(), "test".to_string()];
+        let args = build_start_args(None, false, Some(&profiles));
+        assert_eq!(
+            args,
+            vec!["--profile", "command", "--profile", "test", "up", "-d"]
+        );
+    }
+
+    #[test]
+    fn start_args_empty_profiles() {
+        let profiles: Vec<String> = vec![];
+        let args = build_start_args(None, false, Some(&profiles));
+        assert_eq!(args, vec!["up", "-d"]);
+    }
+
+    // ── profiles_for_ai_mode ─────────────────────────────────────
+
+    #[test]
+    fn profiles_for_anthropic() {
+        assert!(profiles_for_ai_mode("anthropic").is_empty());
+    }
+
+    #[test]
+    fn profiles_for_command() {
+        assert_eq!(profiles_for_ai_mode("command"), vec!["command"]);
+    }
+
+    #[test]
+    fn profiles_for_gemma() {
+        assert_eq!(profiles_for_ai_mode("gemma"), vec!["gemma"]);
+    }
+
+    #[test]
+    fn profiles_for_openai() {
+        assert!(profiles_for_ai_mode("openai").is_empty());
+    }
+
+    #[test]
+    fn profiles_for_google() {
+        assert!(profiles_for_ai_mode("google").is_empty());
+    }
+
+    #[test]
+    fn profiles_for_unknown() {
+        assert!(profiles_for_ai_mode("unknown").is_empty());
+    }
+
+    // ── read_ai_mode ─────────────────────────────────────────────
+
+    #[test]
+    fn read_ai_mode_anthropic() {
+        let env = "VEHICLE_API_TOKEN=abc\nAI_MODE=anthropic\n";
+        assert_eq!(read_ai_mode(env), "anthropic");
+    }
+
+    #[test]
+    fn read_ai_mode_command() {
+        let env = "AI_MODE=command\nOTHER=val\n";
+        assert_eq!(read_ai_mode(env), "command");
+    }
+
+    #[test]
+    fn read_ai_mode_gemma() {
+        let env = "AI_MODE=gemma\n";
+        assert_eq!(read_ai_mode(env), "gemma");
+    }
+
+    #[test]
+    fn read_ai_mode_openai() {
+        let env = "AI_MODE=openai\n";
+        assert_eq!(read_ai_mode(env), "openai");
+    }
+
+    #[test]
+    fn read_ai_mode_google() {
+        let env = "AI_MODE=google\n";
+        assert_eq!(read_ai_mode(env), "google");
+    }
+
+    #[test]
+    fn read_ai_mode_missing_defaults_anthropic() {
+        let env = "VEHICLE_API_TOKEN=abc\n";
+        assert_eq!(read_ai_mode(env), "anthropic");
+    }
+
+    #[test]
+    fn read_ai_mode_empty_value_defaults() {
+        let env = "AI_MODE=\n";
+        assert_eq!(read_ai_mode(env), "anthropic");
     }
 
     // ── build_logs_args ─────────────────────────────────────────
@@ -309,23 +463,33 @@ mod tests {
     #[test]
     fn docker_status_success_with_services() {
         let stdout = r#"{"Name":"api","State":"running","Health":"healthy"}"#;
-        let status = build_docker_status_from_output(true, stdout);
+        let status = build_docker_status_from_output(true, stdout, "");
         assert_eq!(status.services.len(), 1);
         assert_eq!(status.services[0].name, "api");
         assert!(status.compose_available);
+        assert!(status.error.is_none());
     }
 
     #[test]
-    fn docker_status_failure_returns_empty() {
-        let status = build_docker_status_from_output(false, "error output");
+    fn docker_status_failure_returns_empty_with_error() {
+        let status = build_docker_status_from_output(false, "", "no config found");
         assert!(status.services.is_empty());
         assert!(status.compose_available);
+        assert_eq!(status.error.as_deref(), Some("no config found"));
+    }
+
+    #[test]
+    fn docker_status_failure_empty_stderr_gives_default_error() {
+        let status = build_docker_status_from_output(false, "", "");
+        assert!(status.services.is_empty());
+        assert_eq!(status.error.as_deref(), Some("docker compose ps failed"));
     }
 
     #[test]
     fn docker_status_success_empty_output() {
-        let status = build_docker_status_from_output(true, "");
+        let status = build_docker_status_from_output(true, "", "");
         assert!(status.services.is_empty());
+        assert!(status.error.is_none());
     }
 
     // ── check_compose_result ────────────────────────────────────

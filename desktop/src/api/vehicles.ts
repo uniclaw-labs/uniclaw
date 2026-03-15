@@ -64,3 +64,13 @@ export function sendVehicleCommand(
     { method: "POST", token },
   );
 }
+
+export function deleteVehicle(
+  token: string,
+  id: string,
+): Promise<CommandResult> {
+  return apiFetch<CommandResult>(
+    `/vehicles/${encodeURIComponent(id)}`,
+    { method: "DELETE", token },
+  );
+}
