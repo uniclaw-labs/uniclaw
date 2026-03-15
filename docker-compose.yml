@@ -60,8 +60,6 @@ services:
       - "127.0.0.1:3000:3000"
     env_file:
       - .env
-      - path: ./secrets/runtime.env
-        required: false
     environment:
       - VEHICLE_SERVICE_URL=http://vehicle-service:8100
       - OAUTH_ZEROCLAW_CLIENT_ID=${OAUTH_ZEROCLAW_CLIENT_ID}
@@ -72,6 +70,9 @@ services:
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - GOOGLE_AI_API_KEY=${GOOGLE_AI_API_KEY:-}
     volumes:
+      # Encrypted .env for decryption, encryption key (read-only)
+      - ./.env:/app/.env:ro
+      - ./secrets:/app/secrets:ro
       # Base config
       - ./zeroclaw/config.base.toml.tmpl:/templates/config.base.toml:ro
       # Channel configs

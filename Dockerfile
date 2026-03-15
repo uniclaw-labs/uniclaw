@@ -108,19 +108,24 @@ FROM debian:trixie-slim AS zeroclaw
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates libssl3 libsqlite3-0 curl gettext-base jq \
+    python3 python3-cryptography \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=zeroclaw-builder /build/target/release/zeroclaw /usr/local/bin/zeroclaw
 
 RUN groupadd -r zeroclaw && useradd -r -g zeroclaw -d /home/zeroclaw -m zeroclaw
 
-RUN mkdir -p /home/zeroclaw/.zeroclaw/state /home/zeroclaw/.zeroclaw/workspace \
+RUN mkdir -p /home/zeroclaw/.zeroclaw/state /home/zeroclaw/.zeroclaw/workspace /app/src \
     && chown -R zeroclaw:zeroclaw /home/zeroclaw
 
+# Copy uniclaw package for on-the-fly decryption (secrets never written to disk)
+COPY src/uniclaw/ /app/src/uniclaw/
+COPY zeroclaw/entrypoint.py /entrypoint.py
 COPY zeroclaw/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+
+RUN chmod +x /entrypoint.py /entrypoint.sh
 
 USER zeroclaw
 
-ENTRYPOINT ["/entrypoint.sh"]
+ENTRYPOINT ["/entrypoint.py"]
 CMD ["daemon"]
