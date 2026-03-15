@@ -483,7 +483,11 @@ class TestDockerComposeStructure:
         port_lines = [
             line.strip().strip("- ").strip('"').strip("'")
             for line in compose_text.split("\n")
-            if re.search(r'"\d+.*:\d+"', line.strip()) or re.search(r"'\d+.*:\d+'", line.strip())
+            if line.strip().startswith("-")
+            and (
+                re.search(r'"\d+.*:\d+"', line.strip())
+                or re.search(r"'\d+.*:\d+'", line.strip())
+            )
         ]
         for binding in port_lines:
             assert binding.startswith("127.0.0.1:"), (

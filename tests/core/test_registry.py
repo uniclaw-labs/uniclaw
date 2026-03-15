@@ -118,6 +118,24 @@ class TestVehicleRegistry:
         providers = reg.list_providers()
         assert len(providers) == 2
 
+    def test_remove_vehicle(self, registry_with_demo):
+        registry_with_demo.remove_vehicle("demo-ev-001")
+        assert len(registry_with_demo.list_vehicles()) == 1
+        remaining = registry_with_demo.list_vehicles()[0]
+        assert remaining.id == "demo-sedan-002"
+        # Provider vehicle count should decrease
+        providers = registry_with_demo.list_providers()
+        assert providers[0]["vehicle_count"] == 1
+
+    def test_remove_vehicle_not_found(self, registry_with_demo):
+        with pytest.raises(VehicleNotFoundError):
+            registry_with_demo.remove_vehicle("nonexistent")
+
+    def test_remove_vehicle_double_remove(self, registry_with_demo):
+        registry_with_demo.remove_vehicle("demo-ev-001")
+        with pytest.raises(VehicleNotFoundError):
+            registry_with_demo.remove_vehicle("demo-ev-001")
+
     async def test_close_all(self, registry_with_demo):
         await registry_with_demo.close_all()  # Should not raise
 

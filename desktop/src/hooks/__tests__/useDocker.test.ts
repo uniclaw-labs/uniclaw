@@ -81,7 +81,7 @@ describe("useDockerStart", () => {
       result.current.mutate({ services: ["api"], build: true });
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(mockDockerStart).toHaveBeenCalledWith(["api"], true);
+    expect(mockDockerStart).toHaveBeenCalledWith(["api"], true, undefined);
   });
 
   it("calls dockerStart with no args", async () => {
@@ -92,7 +92,62 @@ describe("useDockerStart", () => {
       result.current.mutate(undefined);
     });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(mockDockerStart).toHaveBeenCalledWith(undefined, undefined);
+    expect(mockDockerStart).toHaveBeenCalledWith(undefined, undefined, undefined);
+  });
+
+  it("passes profiles to dockerStart", async () => {
+    mockDockerStart.mockResolvedValue(undefined);
+
+    const { result } = renderHook(() => useDockerStart(), { wrapper });
+    await act(async () => {
+      result.current.mutate({ profiles: ["command", "gemma"] });
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockDockerStart).toHaveBeenCalledWith(undefined, undefined, ["command", "gemma"]);
+  });
+
+  it("passes command profile to dockerStart", async () => {
+    mockDockerStart.mockResolvedValue(undefined);
+
+    const { result } = renderHook(() => useDockerStart(), { wrapper });
+    await act(async () => {
+      result.current.mutate({ profiles: ["command"] });
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockDockerStart).toHaveBeenCalledWith(undefined, undefined, ["command"]);
+  });
+
+  it("passes gemma profile to dockerStart", async () => {
+    mockDockerStart.mockResolvedValue(undefined);
+
+    const { result } = renderHook(() => useDockerStart(), { wrapper });
+    await act(async () => {
+      result.current.mutate({ profiles: ["gemma"] });
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockDockerStart).toHaveBeenCalledWith(undefined, undefined, ["gemma"]);
+  });
+
+  it("passes undefined profiles when none provided", async () => {
+    mockDockerStart.mockResolvedValue(undefined);
+
+    const { result } = renderHook(() => useDockerStart(), { wrapper });
+    await act(async () => {
+      result.current.mutate({ services: ["api"] });
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockDockerStart).toHaveBeenCalledWith(["api"], undefined, undefined);
+  });
+
+  it("passes services, build, and profiles together", async () => {
+    mockDockerStart.mockResolvedValue(undefined);
+
+    const { result } = renderHook(() => useDockerStart(), { wrapper });
+    await act(async () => {
+      result.current.mutate({ services: ["api", "zeroclaw"], build: true, profiles: ["command"] });
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockDockerStart).toHaveBeenCalledWith(["api", "zeroclaw"], true, ["command"]);
   });
 
   it("invalidates docker-status on success", async () => {

@@ -12,7 +12,7 @@ describe("Sidebar", () => {
   it("renders all nav links", () => {
     renderWithProviders(<Sidebar />);
     expect(screen.getByText("Dashboard")).toBeInTheDocument();
-    expect(screen.getByText("Providers")).toBeInTheDocument();
+    expect(screen.getByText("Services")).toBeInTheDocument();
     expect(screen.getByText("Logs")).toBeInTheDocument();
     expect(screen.getByText("Settings")).toBeInTheDocument();
   });
@@ -21,8 +21,8 @@ describe("Sidebar", () => {
     renderWithProviders(<Sidebar />);
     const dashboard = screen.getByText("Dashboard").closest("a");
     expect(dashboard?.getAttribute("href")).toBe("/");
-    const providers = screen.getByText("Providers").closest("a");
-    expect(providers?.getAttribute("href")).toBe("/providers");
+    const services = screen.getByText("Services").closest("a");
+    expect(services?.getAttribute("href")).toBe("/services");
     const logs = screen.getByText("Logs").closest("a");
     expect(logs?.getAttribute("href")).toBe("/logs");
     const settings = screen.getByText("Settings").closest("a");

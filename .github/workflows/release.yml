@@ -149,6 +149,51 @@ jobs:
             desktop/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.zip
           retention-days: 14
 
+      - name: Validate binaries (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          BUNDLE="desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          DMG=$(find "$BUNDLE" -name '*.dmg' -print -quit)
+          if [ -z "$DMG" ]; then echo "ERROR: No .dmg found"; exit 1; fi
+          file "$DMG"
+          SIZE=$(stat -f%z "$DMG")
+          echo "DMG size: $SIZE bytes"
+          if [ "$SIZE" -lt 5000000 ]; then echo "ERROR: DMG too small (<5MB)"; exit 1; fi
+          if [ "$SIZE" -gt 200000000 ]; then echo "ERROR: DMG too large (>200MB)"; exit 1; fi
+          echo "macOS binary validation passed"
+
+      - name: Validate binaries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          BUNDLE="desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          APPIMAGE=$(find "$BUNDLE" -name '*.AppImage' -print -quit)
+          if [ -z "$APPIMAGE" ]; then echo "ERROR: No .AppImage found"; exit 1; fi
+          file "$APPIMAGE"
+          SIZE=$(stat --format=%s "$APPIMAGE")
+          echo "AppImage size: $SIZE bytes"
+          if [ "$SIZE" -lt 5000000 ]; then echo "ERROR: AppImage too small (<5MB)"; exit 1; fi
+          if [ "$SIZE" -gt 200000000 ]; then echo "ERROR: AppImage too large (>200MB)"; exit 1; fi
+          DEB=$(find "$BUNDLE" -name '*.deb' -print -quit)
+          if [ -z "$DEB" ]; then echo "ERROR: No .deb found"; exit 1; fi
+          DEB_SIZE=$(stat --format=%s "$DEB")
+          echo "DEB size: $DEB_SIZE bytes"
+          if [ "$DEB_SIZE" -lt 5000000 ]; then echo "ERROR: DEB too small (<5MB)"; exit 1; fi
+          if [ "$DEB_SIZE" -gt 200000000 ]; then echo "ERROR: DEB too large (>200MB)"; exit 1; fi
+          echo "Linux binary validation passed"
+
+      - name: Validate binaries (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          BUNDLE="desktop/src-tauri/target/${{ matrix.target }}/release/bundle"
+          MSI=$(find "$BUNDLE" -name '*.msi' -print -quit)
+          if [ -z "$MSI" ]; then echo "ERROR: No .msi found"; exit 1; fi
+          SIZE=$(stat --format=%s "$MSI" 2>/dev/null || stat -f%z "$MSI")
+          echo "MSI size: $SIZE bytes"
+          if [ "$SIZE" -lt 5000000 ]; then echo "ERROR: MSI too small (<5MB)"; exit 1; fi
+          if [ "$SIZE" -gt 200000000 ]; then echo "ERROR: MSI too large (>200MB)"; exit 1; fi
+          echo "Windows binary validation passed"
+
   # ── 3. Build Docker images (release builds only) ─────────────────
   build-docker:
     name: Docker Images

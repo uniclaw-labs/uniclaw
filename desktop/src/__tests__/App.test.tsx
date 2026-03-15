@@ -18,8 +18,8 @@ vi.mock("../pages/Dashboard", () => ({
 vi.mock("../pages/VehicleDetail", () => ({
   default: () => <div>VehicleDetail</div>,
 }));
-vi.mock("../pages/Providers", () => ({
-  default: () => <div>Providers</div>,
+vi.mock("../pages/Services", () => ({
+  default: () => <div>Services</div>,
 }));
 vi.mock("../pages/Logs", () => ({
   default: () => <div>Logs</div>,

@@ -231,9 +231,9 @@ describe("SetupWizard integration flow", () => {
     });
     await user.click(screen.getByText("Skip"));
 
-    // AI step — renders the "AI Service" card
+    // AI step — renders the "AI Mode" card
     await waitFor(() => {
-      expect(screen.getByText("AI Service")).toBeInTheDocument();
+      expect(screen.getByText("AI Mode")).toBeInTheDocument();
     });
   });
 

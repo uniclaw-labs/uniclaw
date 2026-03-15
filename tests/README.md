@@ -1,6 +1,6 @@
 # Test Suite
 
-3,870+ tests across Python, Rust, and Frontend at 99%+ combined source coverage. All tests are fully mocked — no real API calls are made.
+4,100+ tests across Python, Rust, and Frontend at 99%+ combined source coverage. All tests are fully mocked — no real API calls are made.
 
 <p align="center">
   <img src="architecture.svg" alt="Test Architecture" width="800" />
@@ -35,9 +35,10 @@ tests/
 │   ├── test_bmw.py
 │   ├── ...                  # (one file per provider)
 │   └── test_xpeng.py
-└── extensions/              # Voice assistant extension tests
+└── extensions/              # Extension tests (voice assistants, AI modes)
     ├── test_alexa.py        # Alexa skill: all intents, slot handling, error responses
-    └── test_google_home.py  # Google Home: Smart Home traits, QUERY/EXECUTE/SYNC
+    ├── test_google_home.py  # Google Home: Smart Home traits, QUERY/EXECUTE/SYNC
+    └── test_command_router.py  # Command router: menu system, API calls, formatting (~232 tests)
 ```
 
 ## Running Tests
@@ -223,9 +224,24 @@ def test_climate_defaults():
 
 ## Writing Extension Tests
 
-Extension tests live in `tests/extensions/` and test Alexa/Google Home integrations.
+Extension tests live in `tests/extensions/` and test Alexa, Google Home, and command router integrations.
 
 These tests mock the vehicle API calls (the extensions make HTTP requests to the vehicle service). Each intent/trait should be tested with both success and error cases.
+
+### Command Router Tests (~232 tests)
+
+`tests/extensions/test_command_router.py` covers the command mode extension, which provides a numbered menu system with no LLM dependency. Test classes cover:
+
+- **`parse_command`** — Input parsing for numbered menu selections and free-text commands
+- **`build_api_call`** — Translating menu selections into vehicle API calls
+- **`format_status`** — Formatting vehicle status responses for display
+- **`format_location`** — Formatting location data with map links
+- **`format_command_result`** — Formatting lock/unlock/climate/charge command results
+- **`format_vehicle_menu`** — Building numbered vehicle selection menus
+- **Chat completions endpoint** — OpenAI-compatible `/v1/chat/completions` serving menu responses
+- **Health endpoint** — Liveness and readiness checks
+- **Session management** — Per-user session state, menu navigation, timeouts
+- **Multi-vehicle flow** — Vehicle selection across multiple providers
 
 ## Cross-Provider Contract Tests
 
@@ -322,7 +338,7 @@ Do not split parametrized tests into individual provider files — they belong i
 
 ## Desktop Tests (Rust + Frontend)
 
-### Rust Tests (67 tests)
+### Rust Tests (76 tests)
 
 Located in `desktop/src-tauri/src/` as `#[cfg(test)] mod tests` blocks within each source file.
 
@@ -348,7 +364,7 @@ cd desktop/src-tauri && cargo test
 
 **Pattern:** Pure functions are extracted from `#[tauri::command]` handlers and tested independently, avoiding Tauri runtime dependencies.
 
-### Frontend Tests (160 tests)
+### Frontend Tests (~163 tests)
 
 Located in `desktop/src/**/__tests__/` directories. Uses vitest + @testing-library/react + jsdom.
 

@@ -198,7 +198,9 @@ services:
   # In command mode: deterministic keyword matching, no LLM.
   # In gemma mode: proxy to Ollama (strips tool schemas Ollama can't parse).
   command-router:
-    build: extensions/command_router
+    build:
+      context: .
+      dockerfile: extensions/command_router/Dockerfile
     container_name: uniclaw-command-router
     ports:
       - "127.0.0.1:8200:8200"
@@ -213,6 +215,10 @@ services:
       - AI_MODE=${AI_MODE:-command}
       - OLLAMA_URL=http://ollama:11434
       - OLLAMA_MODEL=${OLLAMA_MODEL:-gemma2:2b}
+    volumes:
+      # Encrypted .env for decryption, encryption key (read-only)
+      - ./.env:/app/.env:ro
+      - ./secrets:/app/secrets:ro
     depends_on:
       encrypt-decrypt:
         condition: service_completed_successfully

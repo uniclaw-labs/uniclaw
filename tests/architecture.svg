@@ -36,7 +36,7 @@
   <rect width="900" height="680" fill="white"/>
 
   <!-- Title -->
-  <text x="450" y="30" text-anchor="middle" class="title" fill="#1e293b" font-size="16">Test Architecture — 3,870+ Tests</text>
+  <text x="450" y="30" text-anchor="middle" class="title" fill="#1e293b" font-size="16">Test Architecture — 4,100+ Tests</text>
   <text x="450" y="46" text-anchor="middle" class="subtitle" fill="#94a3b8">Python · Rust · Frontend · Integration</text>
 
   <!-- ══════════════════════════════════════════════════════════════ -->
@@ -46,19 +46,19 @@
   <!-- Python stat -->
   <rect x="60" y="62" width="180" height="56" rx="8"
         fill="#f0fdf4" stroke="#6ee7b7" stroke-width="1.3"/>
-  <text x="150" y="84" text-anchor="middle" class="stat" fill="#059669">3,643</text>
+  <text x="150" y="84" text-anchor="middle" class="stat" fill="#059669">3,875</text>
   <text x="150" y="100" text-anchor="middle" class="stat-label" fill="#059669">Python tests · 99% cov</text>
 
   <!-- Rust stat -->
   <rect x="265" y="62" width="150" height="56" rx="8"
         fill="#f0fdfa" stroke="#5eead4" stroke-width="1.3"/>
-  <text x="340" y="84" text-anchor="middle" class="stat" fill="#0f766e">67</text>
+  <text x="340" y="84" text-anchor="middle" class="stat" fill="#0f766e">76</text>
   <text x="340" y="100" text-anchor="middle" class="stat-label" fill="#14b8a6">Rust tests · 64% cov</text>
 
   <!-- Frontend stat -->
   <rect x="440" y="62" width="150" height="56" rx="8"
         fill="#eff6ff" stroke="#93c5fd" stroke-width="1.3"/>
-  <text x="515" y="84" text-anchor="middle" class="stat" fill="#1e40af">141</text>
+  <text x="515" y="84" text-anchor="middle" class="stat" fill="#1e40af">163</text>
   <text x="515" y="100" text-anchor="middle" class="stat-label" fill="#60a5fa">Frontend unit · 50% cov</text>
 
   <!-- Integration stat -->
@@ -132,7 +132,7 @@
   <!-- Extension tests -->
   <rect x="66" y="370" width="238" height="38" rx="7"
         fill="#f0fdf4" stroke="#6ee7b7" stroke-width="1.2"/>
-  <text x="185" y="393" text-anchor="middle" class="label" fill="#059669">Extension Tests (Alexa + Google Home)</text>
+  <text x="185" y="393" text-anchor="middle" class="label" fill="#059669">Extension Tests (Alexa + GHome + CmdRouter)</text>
 
   <!-- Mocking strategy -->
   <rect x="66" y="420" width="238" height="44" rx="7"
@@ -160,7 +160,7 @@
   <rect x="361" y="316" width="188" height="68" rx="7"
         fill="#f0fdfa" stroke="#5eead4" stroke-width="1.2"/>
   <text x="369" y="333" class="label-sm" fill="#0f766e">api.rs         11 tests</text>
-  <text x="369" y="347" class="label-sm" fill="#0f766e">docker.rs      19 tests</text>
+  <text x="369" y="347" class="label-sm" fill="#0f766e">docker.rs      28 tests</text>
   <text x="369" y="361" class="label-sm" fill="#0f766e">config.rs      29 tests</text>
   <text x="369" y="375" class="label-sm" fill="#0f766e">deep_link.rs    8 tests</text>
 
@@ -262,7 +262,7 @@
   <rect x="250" y="624" width="400" height="40" rx="8"
         fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
   <text x="450" y="641" text-anchor="middle" class="label" fill="#64748b">Combined lcov: python-lcov.info + rust-lcov.info + frontend-lcov.info</text>
-  <text x="450" y="655" text-anchor="middle" class="label-sm" fill="#94a3b8">CI merges all three → coverage-report artifact → ~97% combined</text>
+  <text x="450" y="655" text-anchor="middle" class="label-sm" fill="#94a3b8">CI merges all three → coverage-report artifact → ~98% combined</text>
 
   <!-- Arrows: Integration → Coverage -->
   <path d="M 181 590 V 610 H 450 V 624" stroke="#94a3b8" stroke-width="1" fill="none"

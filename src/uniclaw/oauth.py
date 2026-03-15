@@ -124,7 +124,9 @@ def verify_access_token(token: str, jwt_secret: str) -> TokenPayload:
 
     Raises jwt.InvalidTokenError on any failure (expired, bad sig, etc.).
     """
-    payload = jwt.decode(token, jwt_secret, algorithms=["HS256"], audience=JWT_AUDIENCE, issuer=JWT_ISSUER)
+    payload = jwt.decode(
+        token, jwt_secret, algorithms=["HS256"], audience=JWT_AUDIENCE, issuer=JWT_ISSUER
+    )
     return TokenPayload(
         client_id=payload["sub"],
         scopes=payload.get("scopes", []),
@@ -170,6 +172,13 @@ def build_client_registry(settings: Any) -> ClientRegistry:
         client_id=settings.get_oauth_google_home_client_id(),
         raw_secret=settings.get_oauth_google_home_client_secret(),
         name="Google Home Extension",
+        scopes=["vehicles:read", "vehicles:write"],
+    )
+    _register_client(
+        registry,
+        client_id=settings.get_oauth_command_router_client_id(),
+        raw_secret=settings.get_oauth_command_router_client_secret(),
+        name="Command Router",
         scopes=["vehicles:read", "vehicles:write"],
     )
     _register_client(

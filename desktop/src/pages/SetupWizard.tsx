@@ -13,9 +13,13 @@ import {
   Key,
   Rocket,
   Shield,
+  Cpu,
+  Terminal,
+  Sparkles,
 } from "lucide-react";
 import { useDockerCheck, useDockerStart } from "../hooks/useDocker";
 import { useAuthStore } from "../stores/authStore";
+import { fetchProviderModels, type AiModel } from "../api/docker";
 import {
   fetchProviderAuthStatus,
   triggerProviderLogin,
@@ -564,10 +568,25 @@ const STEP_LABELS: { step: Step; label: string; icon: React.ReactNode }[] = [
 // Component
 // ═══════════════════════════════════════════════════════════════════
 
+type AiMode = "cloud" | "command" | "gemma";
+type CloudProvider = "anthropic" | "openai" | "google";
+
+const CLOUD_PROVIDERS: {
+  id: CloudProvider;
+  name: string;
+  keyLabel: string;
+  envKey: string;
+}[] = [
+  { id: "anthropic", name: "Anthropic Claude", keyLabel: "Anthropic API key (sk-ant-...)", envKey: "ANTHROPIC_API_KEY" },
+  { id: "openai", name: "OpenAI", keyLabel: "OpenAI API key (sk-...)", envKey: "OPENAI_API_KEY" },
+  { id: "google", name: "Google Gemini", keyLabel: "Google AI API key", envKey: "GOOGLE_AI_API_KEY" },
+];
+
 type LaunchPhase =
   | "idle"
   | "writing_env"
   | "starting_services"
+  | "downloading_model"
   | "health_check"
   | "desktop_auth"
   | "provider_auth"
@@ -584,6 +603,11 @@ export default function SetupWizard() {
   const [selectedChannels, setSelectedChannels] = useState<Set<string>>(new Set());
   const [channelCredIndex, setChannelCredIndex] = useState(0);
   const [formValues, setFormValues] = useState<Record<string, string>>({});
+  const [aiMode, setAiMode] = useState<AiMode>("cloud");
+  const [cloudProvider, setCloudProvider] = useState<CloudProvider>("anthropic");
+  const [cloudModel, setCloudModel] = useState("");
+  const [availableModels, setAvailableModels] = useState<AiModel[]>([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Launch phase tracking
@@ -617,6 +641,41 @@ export default function SetupWizard() {
       return next;
     });
   };
+
+  const cloudProviderDef = CLOUD_PROVIDERS.find((p) => p.id === cloudProvider)!;
+  const cloudApiKey = formValues[cloudProviderDef.envKey] ?? "";
+
+  // Clear setup-complete when entering wizard (allows re-running setup)
+  useEffect(() => {
+    (async () => {
+      // Invalidate the cache so React Query refetches
+      queryClient.invalidateQueries({ queryKey: ["setup-complete"] });
+      // Also clear setup_complete from store so useSetupCheck reads false when it refetches
+      const store = await load("app-state.json");
+      await store.set("setup_complete", false);
+      await store.save();
+    })();
+  }, [queryClient]);
+
+  // Fetch models when provider or API key changes (debounced)
+  useEffect(() => {
+    const timer = setTimeout(async () => {
+      setModelsLoading(true);
+      try {
+        const models = await fetchProviderModels(cloudProvider, cloudApiKey);
+        setAvailableModels(models);
+        // Auto-select first model if current selection is empty or not in list
+        if (models.length > 0 && !models.some((m) => m.id === cloudModel)) {
+          setCloudModel(models[0].id);
+        }
+      } catch {
+        setAvailableModels([]);
+      } finally {
+        setModelsLoading(false);
+      }
+    }, cloudApiKey ? 500 : 0);
+    return () => clearTimeout(timer);
+  }, [cloudProvider, cloudApiKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stepIndex = STEP_LABELS.findIndex((s) => s.step === step);
 
@@ -655,6 +714,7 @@ export default function SetupWizard() {
       const zeroClawSecret = await invoke<string>("generate_random_hex", { length: 32 });
       const alexaSecret = await invoke<string>("generate_random_hex", { length: 32 });
       const googleSecret = await invoke<string>("generate_random_hex", { length: 32 });
+      const commandRouterSecret = await invoke<string>("generate_random_hex", { length: 32 });
       const desktopSecret = await invoke<string>("generate_random_hex", { length: 32 });
       desktopSecretRef.current = desktopSecret;
 
@@ -674,8 +734,23 @@ export default function SetupWizard() {
       entries["OAUTH_ALEXA_CLIENT_SECRET"] = alexaSecret;
       entries["OAUTH_GOOGLE_HOME_CLIENT_ID"] = "google-home";
       entries["OAUTH_GOOGLE_HOME_CLIENT_SECRET"] = googleSecret;
+      entries["OAUTH_COMMAND_ROUTER_CLIENT_ID"] = "command-router";
+      entries["OAUTH_COMMAND_ROUTER_CLIENT_SECRET"] = commandRouterSecret;
       entries["OAUTH_DESKTOP_CLIENT_ID"] = "desktop";
       entries["OAUTH_DESKTOP_CLIENT_SECRET"] = desktopSecret;
+
+      // AI mode
+      if (aiMode === "cloud") {
+        entries["AI_MODE"] = cloudProvider;
+        if (cloudModel) {
+          entries["AI_MODEL"] = cloudModel;
+        }
+      } else {
+        entries["AI_MODE"] = aiMode;
+      }
+      if (aiMode === "gemma") {
+        entries["OLLAMA_MODEL"] = "gemma2:2b";
+      }
 
       // Channel enables (default all false, then set selected to true)
       for (const ch of ALL_CHANNELS) {
@@ -689,7 +764,13 @@ export default function SetupWizard() {
       // Start services
       setLaunchPhase("starting_services");
       await invoke("docker_stop");
-      await dockerStart.mutateAsync({ build: true });
+      const profiles: string[] = aiMode === "command" ? ["command"] : aiMode === "gemma" ? ["gemma"] : [];
+      await dockerStart.mutateAsync({ build: true, profiles: profiles.length > 0 ? profiles : undefined });
+
+      // For gemma mode, show model download phase (Ollama pulls on first start)
+      if (aiMode === "gemma") {
+        setLaunchPhase("downloading_model");
+      }
 
       // Health check
       setLaunchPhase("health_check");
@@ -1123,22 +1204,103 @@ export default function SetupWizard() {
           {/* ── Step 6: AI ────────────────────────────── */}
           {step === "ai" && (
             <StepCard
-              title="AI Service"
-              description="Enter your Anthropic API key for the AI agent."
+              title="AI Mode"
+              description="Choose how UniClaw processes commands from your channels."
             >
-              <FieldInput
-                field={{
-                  key: "ANTHROPIC_API_KEY",
-                  label: "Anthropic API key (sk-ant-...)",
-                  type: "password",
-                }}
-                value={formValues["ANTHROPIC_API_KEY"] ?? ""}
-                onChange={(v) => setField("ANTHROPIC_API_KEY", v)}
-              />
+              <div className="grid gap-3">
+                <ModeCard
+                  selected={aiMode === "cloud"}
+                  onClick={() => setAiMode("cloud")}
+                  icon={<Sparkles className="h-5 w-5" />}
+                  title="Cloud AI"
+                  badge="Recommended"
+                  description="Natural language understanding via cloud LLM. Supports Anthropic, OpenAI, and Google."
+                />
+                <ModeCard
+                  selected={aiMode === "command"}
+                  onClick={() => setAiMode("command")}
+                  icon={<Terminal className="h-5 w-5" />}
+                  title="Command Mode"
+                  badge="Free"
+                  description="Numbered menu system. No LLM, no API key, zero cost."
+                />
+                <ModeCard
+                  selected={aiMode === "gemma"}
+                  onClick={() => setAiMode("gemma")}
+                  icon={<Cpu className="h-5 w-5" />}
+                  title="Local AI (Gemma 2B)"
+                  badge="Private"
+                  description="Runs locally via Ollama. No API costs, ~1.5 GB download, ~4 GB RAM."
+                />
+              </div>
+
+              {aiMode === "cloud" && (
+                <div className="mt-4 space-y-4">
+                  {/* Provider dropdown */}
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-gray-300">
+                      Provider
+                    </label>
+                    <select
+                      value={cloudProvider}
+                      onChange={(e) => setCloudProvider(e.target.value as CloudProvider)}
+                      className="w-full rounded-lg border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-gray-200"
+                    >
+                      {CLOUD_PROVIDERS.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* API key */}
+                  <FieldInput
+                    field={{
+                      key: cloudProviderDef.envKey,
+                      label: cloudProviderDef.keyLabel,
+                      type: "password",
+                    }}
+                    value={cloudApiKey}
+                    onChange={(v) => setField(cloudProviderDef.envKey, v)}
+                  />
+
+                  {/* Model dropdown */}
+                  <div>
+                    <label className="mb-1 block text-sm font-medium text-gray-300">
+                      Model
+                    </label>
+                    {modelsLoading ? (
+                      <div className="flex items-center gap-2 py-2 text-sm text-gray-400">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Loading models...
+                      </div>
+                    ) : availableModels.length > 0 ? (
+                      <select
+                        value={cloudModel}
+                        onChange={(e) => setCloudModel(e.target.value)}
+                        className="w-full rounded-lg border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-gray-200"
+                      >
+                        {availableModels.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.display_name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p className="py-2 text-sm text-gray-500">
+                        Enter an API key to load available models
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
               <NavButtons
                 onBack={goBack}
                 onNext={() => setStep("launch")}
-                nextLabel={formValues["ANTHROPIC_API_KEY"] ? "Next" : "Skip"}
+                nextLabel={
+                  aiMode === "cloud" && !cloudApiKey ? "Skip" : "Next"
+                }
               />
             </StepCard>
           )}
@@ -1164,9 +1326,15 @@ export default function SetupWizard() {
                   </span>
                 </div>
                 <div className="flex justify-between rounded-lg bg-gray-800/50 px-4 py-2">
-                  <span className="text-gray-400">AI</span>
+                  <span className="text-gray-400">AI Mode</span>
                   <span className="font-medium">
-                    {formValues["ANTHROPIC_API_KEY"] ? "Configured" : "Not set"}
+                    {aiMode === "cloud"
+                      ? cloudApiKey
+                        ? `${cloudProviderDef.name}${cloudModel ? ` (${availableModels.find((m) => m.id === cloudModel)?.display_name ?? cloudModel})` : ""}`
+                        : `${cloudProviderDef.name} (no key)`
+                      : aiMode === "command"
+                        ? "Command Mode"
+                        : "Local AI (Gemma 2B)"}
                   </span>
                 </div>
                 {launchPhase === "idle" && (
@@ -1181,6 +1349,9 @@ export default function SetupWizard() {
                 <div className="space-y-2 pt-2">
                   <PhaseRow phase="writing_env" current={launchPhase} label="Writing configuration" />
                   <PhaseRow phase="starting_services" current={launchPhase} label="Starting Docker services" />
+                  {aiMode === "gemma" && (
+                    <PhaseRow phase="downloading_model" current={launchPhase} label="Downloading Gemma 2B model" />
+                  )}
                   <PhaseRow phase="health_check" current={launchPhase} label="Waiting for services" />
                   <PhaseRow phase="desktop_auth" current={launchPhase} label="Desktop authentication" />
                   {selectedProvider !== "demo" && (
@@ -1294,6 +1465,66 @@ function StepCard({
       </div>
       {children}
     </div>
+  );
+}
+
+function ModeCard({
+  selected,
+  onClick,
+  icon,
+  title,
+  badge,
+  description,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  title: string;
+  badge: string;
+  description: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex items-start gap-3 rounded-lg border p-4 text-left transition-colors ${
+        selected
+          ? "border-brand bg-brand/10"
+          : "border-gray-700 bg-gray-800/50 hover:border-gray-600"
+      }`}
+    >
+      <div
+        className={`mt-0.5 rounded-lg p-2 ${
+          selected ? "bg-brand/20 text-brand" : "bg-gray-700 text-gray-400"
+        }`}
+      >
+        {icon}
+      </div>
+      <div className="flex-1">
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{title}</span>
+          <span
+            className={`rounded-full px-2 py-0.5 text-xs ${
+              selected
+                ? "bg-brand/20 text-brand"
+                : "bg-gray-700 text-gray-400"
+            }`}
+          >
+            {badge}
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-gray-400">{description}</p>
+      </div>
+      <div
+        className={`mt-1 h-4 w-4 shrink-0 rounded-full border-2 ${
+          selected ? "border-brand bg-brand" : "border-gray-600"
+        }`}
+      >
+        {selected && (
+          <Check className="h-3 w-3 text-white" style={{ margin: "-1px" }} />
+        )}
+      </div>
+    </button>
   );
 }
 

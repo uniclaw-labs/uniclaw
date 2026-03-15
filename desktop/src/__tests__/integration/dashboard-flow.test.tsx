@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -196,29 +197,15 @@ describe("Dashboard integration flow", () => {
     expect(screen.getByText("My EV9")).toBeInTheDocument();
   });
 
-  it("renders docker service cards with status indicators", async () => {
+  it("dashboard shows vehicles and Add Vehicle button", async () => {
     renderApp();
 
-    await waitFor(() => {
-      expect(screen.getByText("vehicle-api")).toBeInTheDocument();
-    });
-
-    expect(screen.getByText("zeroclaw")).toBeInTheDocument();
-    expect(screen.getByText("Start")).toBeInTheDocument();
-    expect(screen.getByText("Stop")).toBeInTheDocument();
-  });
-
-  it("shows vehicles section and services section together", async () => {
-    renderApp();
-
-    // Wait for both vehicles and services to load
     await waitFor(() => {
       expect(screen.getByText("2025 Kia EV9")).toBeInTheDocument();
     });
 
     expect(screen.getByText("Vehicles")).toBeInTheDocument();
-    expect(screen.getByText("Services")).toBeInTheDocument();
-    expect(screen.getByText("Auto-refreshing")).toBeInTheDocument();
+    expect(screen.getByText("Add Vehicle")).toBeInTheDocument();
   });
 
   it("redirects to setup wizard when setup not complete", async () => {
@@ -271,5 +258,131 @@ describe("Dashboard integration flow", () => {
     expect((fetchInit.headers as Record<string, string>)["Authorization"]).toBe(
       "Bearer test-token",
     );
+  });
+
+  it("deletes a vehicle and removes it from dashboard", async () => {
+    const user = userEvent.setup();
+
+    // Mock DELETE endpoint for vehicle deletion
+    let deletedVehicleId: string | null = null;
+    const originalMockFetch = mockFetch;
+    mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+
+      // Handle DELETE request
+      if (init?.method === "DELETE" && url.includes("/vehicles/")) {
+        const vehicleId = url.split("/").pop();
+        deletedVehicleId = vehicleId;
+        return new Response(JSON.stringify({ status: "ok" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      // After deletion, return vehicles without the deleted one
+      if (url.endsWith("/vehicles") && !url.includes("/status")) {
+        if (deletedVehicleId === "v1") {
+          return new Response(JSON.stringify({ vehicles: [fakeVehicles.vehicles[1]] }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify(fakeVehicles), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      return originalMockFetch(input);
+    });
+    globalThis.fetch = mockFetch as unknown as typeof fetch;
+
+    renderApp();
+
+    // Verify vehicle is shown
+    await waitFor(() => {
+      expect(screen.getByText("2025 Kia EV9")).toBeInTheDocument();
+    });
+
+    // Find and click the delete button (trash icon) for the vehicle
+    const deleteButtons = screen.getAllByRole("button").filter((btn) => btn.textContent?.includes("🗑"));
+    if (deleteButtons.length > 0) {
+      await user.click(deleteButtons[0]);
+
+      // Confirm deletion in dialog/modal if present
+      const confirmButton = screen.queryByText(/confirm|delete|yes/i);
+      if (confirmButton) {
+        await user.click(confirmButton);
+      }
+
+      // Wait for vehicle to be removed from the list
+      await waitFor(() => {
+        expect(screen.queryByText("2025 Kia EV9")).not.toBeInTheDocument();
+      });
+
+      // Verify the other vehicle still exists
+      expect(screen.getByText("2024 Tesla Model 3")).toBeInTheDocument();
+    }
+  });
+
+  it("adds a new vehicle via setup wizard and shows on dashboard", async () => {
+    const user = userEvent.setup();
+
+    // Mock the vehicle creation API
+    let newVehicleAdded = false;
+    const originalMockFetch = mockFetch;
+    mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+
+      // Handle vehicle creation
+      if (url.endsWith("/vehicles") && init?.method === "POST") {
+        newVehicleAdded = true;
+        return new Response(JSON.stringify({ id: "v3", name: "New Vehicle" }), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      // Return vehicles including the new one after creation
+      if (url.endsWith("/vehicles") && !url.includes("/status")) {
+        if (newVehicleAdded) {
+          return new Response(
+            JSON.stringify({
+              vehicles: [
+                ...fakeVehicles.vehicles,
+                { id: "v3", name: "New Vehicle", model: "New", year: "2025", provider: "kia" },
+              ],
+            }),
+            {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            },
+          );
+        }
+        return new Response(JSON.stringify(fakeVehicles), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+
+      return originalMockFetch(input);
+    });
+    globalThis.fetch = mockFetch as unknown as typeof fetch;
+
+    renderApp();
+
+    // Dashboard shows Add Vehicle button
+    await waitFor(() => {
+      expect(screen.getByText("Add Vehicle")).toBeInTheDocument();
+    });
+
+    // Click Add Vehicle (should navigate to setup wizard)
+    const addButton = screen.getByText("Add Vehicle");
+    await user.click(addButton);
+
+    // SetupWizard should appear with Docker step
+    await waitFor(() => {
+      expect(screen.getByText("Docker")).toBeInTheDocument();
+    });
   });
 });

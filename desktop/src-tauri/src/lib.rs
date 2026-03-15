@@ -1,5 +1,7 @@
 use tauri::Listener;
 
+mod ai_commands;
+mod ai_models;
 mod api;
 mod api_commands;
 mod config;
@@ -31,11 +33,14 @@ pub fn run() {
             config_commands::write_env_file,
             config_commands::read_env_template,
             config_commands::get_compose_path,
+            config_commands::set_project_dir,
             config::generate_random_hex,
             config_commands::check_setup_complete,
             // API + auth
             api_commands::api_health_check,
             api_commands::acquire_oauth_token,
+            // AI model discovery
+            ai_commands::fetch_provider_models,
         ])
         .setup(|app| {
             // System tray

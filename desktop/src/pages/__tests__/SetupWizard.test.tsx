@@ -510,7 +510,7 @@ describe("Channel Selection step", () => {
     await goToChannels(user);
 
     await user.click(screen.getByRole("button", { name: /skip/i }));
-    expect(screen.getByText("AI Service")).toBeInTheDocument();
+    expect(screen.getByText("AI Mode")).toBeInTheDocument();
   });
 
   it("selecting a channel and clicking Next goes to channel_creds", async () => {
@@ -567,7 +567,7 @@ describe("Channel Credentials step", () => {
     await user.click(screen.getByRole("button", { name: /next/i }));
     await user.click(screen.getByRole("button", { name: /next/i }));
 
-    expect(screen.getByText("AI Service")).toBeInTheDocument();
+    expect(screen.getByText("AI Mode")).toBeInTheDocument();
   });
 
   it("back on second channel goes to first channel", async () => {
@@ -611,7 +611,7 @@ describe("AI step", () => {
     renderWithProviders(<SetupWizard />);
     await goToAI(user);
 
-    expect(screen.getByText("AI Service")).toBeInTheDocument();
+    expect(screen.getByText("AI Mode")).toBeInTheDocument();
     expect(screen.getByText(/sk-ant-/)).toBeInTheDocument();
   });
 
@@ -628,7 +628,7 @@ describe("AI step", () => {
     renderWithProviders(<SetupWizard />);
     await goToAI(user);
 
-    const { container } = { container: screen.getByText("AI Service").closest("div")!.parentElement! };
+    const { container } = { container: screen.getByText("AI Mode").closest("div")!.parentElement! };
     const input = container.querySelector("input[type='password']") as HTMLInputElement;
     await user.type(input, "sk-ant-test123");
 
@@ -658,7 +658,7 @@ describe("Launch step - review summary", () => {
     expect(screen.getByText("Review & Launch")).toBeInTheDocument();
     expect(screen.getByText("Demo mode (fake vehicles)")).toBeInTheDocument();
     expect(screen.getByText("None")).toBeInTheDocument();
-    expect(screen.getByText("Not set")).toBeInTheDocument();
+    expect(screen.getByText("Anthropic Claude (no key)")).toBeInTheDocument();
   });
 
   it("shows Launch UniClaw button when idle", async () => {
@@ -1690,7 +1690,7 @@ describe("goBack navigation", () => {
     await user.click(screen.getByRole("button", { name: /skip/i }));
 
     // Now on AI step, go back should skip channel_creds and go to channels
-    expect(screen.getByText("AI Service")).toBeInTheDocument();
+    expect(screen.getByText("AI Mode")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /back/i }));
     expect(screen.getByText("Messaging Channels")).toBeInTheDocument();
   });
@@ -1955,15 +1955,15 @@ describe("Launch step - with channels and AI", () => {
     await user.click(screen.getByRole("button", { name: /next/i }));
 
     // Fill in API key
-    const aiContainer = screen.getByText("AI Service").closest("div")!.parentElement!;
+    const aiContainer = screen.getByText("AI Mode").closest("div")!.parentElement!;
     const apiKeyInput = aiContainer.querySelector("input[type='password']") as HTMLInputElement;
     await user.type(apiKeyInput, "sk-ant-test");
 
     await user.click(screen.getByRole("button", { name: /next/i }));
 
-    // Review should show channel and AI
+    // Review should show channel and AI mode
     expect(screen.getByText("Telegram")).toBeInTheDocument();
-    expect(screen.getByText("Configured")).toBeInTheDocument();
+    expect(screen.getByText("Anthropic Claude")).toBeInTheDocument();
   });
 
   it("does not show provider_auth phase for demo mode", async () => {
@@ -2678,6 +2678,492 @@ describe("handleOtpSubmit - catch block re-trigger login authenticated", () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Setup complete/)).toBeInTheDocument();
+    });
+  });
+});
+
+// ═════════════════════════════════════════════════════════════════════
+// 27. AI mode selection
+// ═════════════════════════════════════════════════════════════════════
+
+describe("AI mode selection", () => {
+  /** Navigate to the AI step via demo mode (fastest path). */
+  async function goToAIStep(user: ReturnType<typeof userEvent.setup>) {
+    await goToProviderStep(user);
+    await user.click(screen.getByRole("button", { name: /demo mode/i }));
+    await user.click(screen.getByRole("button", { name: /next/i }));
+    await user.click(screen.getByRole("button", { name: /skip/i }));
+  }
+
+  /** Navigate to launch with a specific AI mode selected. */
+  async function navigateToLaunchWithMode(
+    user: ReturnType<typeof userEvent.setup>,
+    mode: "cloud" | "command" | "gemma",
+    apiKey?: string,
+  ) {
+    await goToAIStep(user);
+
+    // Select the requested mode
+    if (mode === "command") {
+      await user.click(screen.getByRole("button", { name: /Command Mode/i }));
+    } else if (mode === "gemma") {
+      await user.click(screen.getByRole("button", { name: /Local AI/i }));
+    }
+    // cloud is default, no click needed
+
+    // If API key provided and mode is cloud, fill it in
+    if (mode === "cloud" && apiKey) {
+      const aiContainer = screen.getByText("AI Mode").closest("div")!.parentElement!;
+      const apiKeyInput = aiContainer.querySelector("input[type='password']") as HTMLInputElement;
+      await user.type(apiKeyInput, apiKey);
+    }
+
+    // Advance to launch
+    const nextOrSkip = screen.getByRole("button", {
+      name: mode === "cloud" && !apiKey ? /skip/i : /next/i,
+    });
+    await user.click(nextOrSkip);
+  }
+
+  // ── Default mode ──────────────────────────────────────────────────
+
+  it("defaults to Cloud AI mode", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SetupWizard />);
+    await goToAIStep(user);
+
+    expect(screen.getByText("AI Mode")).toBeInTheDocument();
+    // All three mode cards should be rendered
+    expect(screen.getByRole("button", { name: /Cloud AI/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Command Mode/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Local AI/i })).toBeInTheDocument();
+
+    // Cloud AI should be visually selected (border-brand class)
+    const cloudBtn = screen.getByRole("button", { name: /Cloud AI/i });
+    expect(cloudBtn.className).toMatch(/border-brand/);
+  });
+
+  // ── Switching between modes ───────────────────────────────────────
+
+  it("switches to Command Mode and back", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SetupWizard />);
+    await goToAIStep(user);
+
+    // Switch to command
+    await user.click(screen.getByRole("button", { name: /Command Mode/i }));
+    const commandBtn = screen.getByRole("button", { name: /Command Mode/i });
+    expect(commandBtn.className).toMatch(/border-brand/);
+
+    // Cloud AI should no longer be selected
+    const cloudBtn = screen.getByRole("button", { name: /Cloud AI/i });
+    expect(cloudBtn.className).not.toMatch(/border-brand/);
+
+    // Switch back to Cloud AI
+    await user.click(screen.getByRole("button", { name: /Cloud AI/i }));
+    expect(screen.getByRole("button", { name: /Cloud AI/i }).className).toMatch(/border-brand/);
+  });
+
+  it("switches to Local AI (Gemma 2B)", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SetupWizard />);
+    await goToAIStep(user);
+
+    await user.click(screen.getByRole("button", { name: /Local AI/i }));
+    const gemmaBtn = screen.getByRole("button", { name: /Local AI/i });
+    expect(gemmaBtn.className).toMatch(/border-brand/);
+  });
+
+  // ── Conditional API key field ─────────────────────────────────────
+
+  it("shows API key field only for cloud mode", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SetupWizard />);
+    await goToAIStep(user);
+
+    // Cloud AI (default) shows the API key field
+    expect(screen.getByText(/sk-ant-/)).toBeInTheDocument();
+
+    // Switch to command mode - API key field should disappear
+    await user.click(screen.getByRole("button", { name: /Command Mode/i }));
+    expect(screen.queryByText(/sk-ant-/)).not.toBeInTheDocument();
+
+    // Switch to gemma mode - API key field should not appear
+    await user.click(screen.getByRole("button", { name: /Local AI/i }));
+    expect(screen.queryByText(/sk-ant-/)).not.toBeInTheDocument();
+
+    // Switch back to Cloud AI - API key field reappears
+    await user.click(screen.getByRole("button", { name: /Cloud AI/i }));
+    expect(screen.getByText(/sk-ant-/)).toBeInTheDocument();
+  });
+
+  it("shows Next button for command mode (no API key needed)", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SetupWizard />);
+    await goToAIStep(user);
+
+    await user.click(screen.getByRole("button", { name: /Command Mode/i }));
+    // Command mode has no API key requirement, so Next should appear
+    expect(screen.getByRole("button", { name: /next/i })).toBeInTheDocument();
+  });
+
+  it("shows Next button for gemma mode (no API key needed)", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SetupWizard />);
+    await goToAIStep(user);
+
+    await user.click(screen.getByRole("button", { name: /Local AI/i }));
+    // Gemma mode has no API key requirement, so Next should appear
+    expect(screen.getByRole("button", { name: /next/i })).toBeInTheDocument();
+  });
+
+  // ── Launch summary display per mode ───────────────────────────────
+
+  it("shows 'Anthropic Claude (no key)' in launch summary when anthropic without key", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SetupWizard />);
+    await navigateToLaunchWithMode(user, "cloud");
+
+    expect(screen.getByText("Review & Launch")).toBeInTheDocument();
+    expect(screen.getByText("Anthropic Claude (no key)")).toBeInTheDocument();
+  });
+
+  it("shows 'Anthropic Claude' in launch summary when anthropic with key", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SetupWizard />);
+    await navigateToLaunchWithMode(user, "cloud", "sk-ant-test123");
+
+    expect(screen.getByText("Anthropic Claude")).toBeInTheDocument();
+  });
+
+  it("shows 'Command Mode' in launch summary when command mode selected", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SetupWizard />);
+    await navigateToLaunchWithMode(user, "command");
+
+    expect(screen.getByText("Command Mode")).toBeInTheDocument();
+  });
+
+  it("shows 'Local AI (Gemma 2B)' in launch summary when gemma selected", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SetupWizard />);
+    await navigateToLaunchWithMode(user, "gemma");
+
+    expect(screen.getByText("Local AI (Gemma 2B)")).toBeInTheDocument();
+  });
+
+  // ── handleLaunch: AI_MODE written to env entries ──────────────────
+
+  describe("handleLaunch writes AI_MODE and profiles", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function setupLaunchMocks() {
+      mockInvoke.mockImplementation(async (cmd: string) => {
+        if (cmd === "generate_random_hex") return "a".repeat(64);
+        if (cmd === "write_env_file") return undefined;
+        if (cmd === "docker_stop") return undefined;
+        if (cmd === "api_health_check") return true;
+        if (cmd === "fetch_provider_models") return [];
+        return undefined;
+      });
+
+      useAuthStore.setState({
+        token: "test-token",
+        expiresAt: Date.now() + 3600000,
+        loading: false,
+        error: null,
+        authenticate: vi.fn(async () => {
+          useAuthStore.setState({
+            token: "test-token",
+            expiresAt: Date.now() + 3600000,
+          });
+        }),
+      });
+    }
+
+    it("writes AI_MODE=anthropic and no profiles for anthropic mode", async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      setupLaunchMocks();
+
+      renderWithProviders(<SetupWizard />);
+      await navigateToLaunchWithMode(user, "cloud");
+
+      await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/Setup complete/)).toBeInTheDocument();
+      });
+
+      // Verify write_env_file was called with AI_MODE=anthropic
+      const writeEnvCall = mockInvoke.mock.calls.find(
+        (call) => call[0] === "write_env_file",
+      );
+      expect(writeEnvCall).toBeTruthy();
+      const entries = (writeEnvCall![1] as { entries: Record<string, string> }).entries;
+      expect(entries["AI_MODE"]).toBe("anthropic");
+
+      // Verify command-router OAuth secrets are generated
+      expect(entries["OAUTH_COMMAND_ROUTER_CLIENT_ID"]).toBe("command-router");
+      expect(entries["OAUTH_COMMAND_ROUTER_CLIENT_SECRET"]).toBeTruthy();
+
+      // Anthropic mode: no profiles passed to dockerStart
+      expect(mockMutateAsync).toHaveBeenCalledWith({ build: true });
+    });
+
+    it("writes AI_MODE=command and passes command profile for command mode", async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      setupLaunchMocks();
+
+      renderWithProviders(<SetupWizard />);
+      await navigateToLaunchWithMode(user, "command");
+
+      await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/Setup complete/)).toBeInTheDocument();
+      });
+
+      // Verify write_env_file was called with AI_MODE=command
+      const writeEnvCall = mockInvoke.mock.calls.find(
+        (call) => call[0] === "write_env_file",
+      );
+      expect(writeEnvCall).toBeTruthy();
+      const entries = (writeEnvCall![1] as { entries: Record<string, string> }).entries;
+      expect(entries["AI_MODE"]).toBe("command");
+
+      // Command mode: ["command"] profile passed to dockerStart
+      expect(mockMutateAsync).toHaveBeenCalledWith({
+        build: true,
+        profiles: ["command"],
+      });
+    });
+
+    it("writes AI_MODE=gemma with OLLAMA_MODEL and passes gemma profile", async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      setupLaunchMocks();
+
+      renderWithProviders(<SetupWizard />);
+      await navigateToLaunchWithMode(user, "gemma");
+
+      await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/Setup complete/)).toBeInTheDocument();
+      });
+
+      // Verify write_env_file was called with AI_MODE=gemma and OLLAMA_MODEL
+      const writeEnvCall = mockInvoke.mock.calls.find(
+        (call) => call[0] === "write_env_file",
+      );
+      expect(writeEnvCall).toBeTruthy();
+      const entries = (writeEnvCall![1] as { entries: Record<string, string> }).entries;
+      expect(entries["AI_MODE"]).toBe("gemma");
+      expect(entries["OLLAMA_MODEL"]).toBe("gemma2:2b");
+
+      // Gemma mode: ["gemma"] profile passed to dockerStart
+      expect(mockMutateAsync).toHaveBeenCalledWith({
+        build: true,
+        profiles: ["gemma"],
+      });
+    });
+
+    it("generates command-router OAuth secrets in all modes", async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      setupLaunchMocks();
+
+      renderWithProviders(<SetupWizard />);
+      await navigateToLaunchWithMode(user, "command");
+
+      await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+      });
+
+      await waitFor(() => {
+        expect(screen.getByText(/Setup complete/)).toBeInTheDocument();
+      });
+
+      const writeEnvCall = mockInvoke.mock.calls.find(
+        (call) => call[0] === "write_env_file",
+      );
+      const entries = (writeEnvCall![1] as { entries: Record<string, string> }).entries;
+      expect(entries["OAUTH_COMMAND_ROUTER_CLIENT_ID"]).toBe("command-router");
+      expect(entries["OAUTH_COMMAND_ROUTER_CLIENT_SECRET"]).toHaveLength(64);
+    });
+
+    // ── Downloading model phase for gemma ─────────────────────────
+
+    it("shows 'Downloading Gemma 2B model' phase row for gemma mode", async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+      let healthCheckResolve: ((v: boolean) => void) | undefined;
+      mockInvoke.mockImplementation(async (cmd: string) => {
+        if (cmd === "generate_random_hex") return "a".repeat(64);
+        if (cmd === "write_env_file") return undefined;
+        if (cmd === "docker_stop") return undefined;
+        if (cmd === "fetch_provider_models") return [];
+        if (cmd === "api_health_check") {
+          return new Promise<boolean>((resolve) => {
+            healthCheckResolve = resolve;
+          });
+        }
+        return undefined;
+      });
+
+      useAuthStore.setState({
+        token: "test-token",
+        expiresAt: Date.now() + 3600000,
+        loading: false,
+        error: null,
+        authenticate: vi.fn(async () => {
+          useAuthStore.setState({
+            token: "test-token",
+            expiresAt: Date.now() + 3600000,
+          });
+        }),
+      });
+
+      renderWithProviders(<SetupWizard />);
+      await navigateToLaunchWithMode(user, "gemma");
+
+      await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
+
+      // Wait for phase progress to appear
+      await waitFor(() => {
+        expect(screen.getByText("Writing configuration")).toBeInTheDocument();
+      });
+
+      // The gemma-specific PhaseRow should be present
+      expect(screen.getByText("Downloading Gemma 2B model")).toBeInTheDocument();
+
+      // Clean up: resolve health check
+      if (healthCheckResolve) {
+        healthCheckResolve(true);
+      }
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+      });
+    });
+
+    it("does not show 'Downloading Gemma 2B model' phase for cloud mode", async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+      let healthCheckResolve: ((v: boolean) => void) | undefined;
+      mockInvoke.mockImplementation(async (cmd: string) => {
+        if (cmd === "generate_random_hex") return "a".repeat(64);
+        if (cmd === "write_env_file") return undefined;
+        if (cmd === "docker_stop") return undefined;
+        if (cmd === "fetch_provider_models") return [];
+        if (cmd === "api_health_check") {
+          return new Promise<boolean>((resolve) => {
+            healthCheckResolve = resolve;
+          });
+        }
+        return undefined;
+      });
+
+      useAuthStore.setState({
+        token: "test-token",
+        expiresAt: Date.now() + 3600000,
+        loading: false,
+        error: null,
+        authenticate: vi.fn(async () => {
+          useAuthStore.setState({
+            token: "test-token",
+            expiresAt: Date.now() + 3600000,
+          });
+        }),
+      });
+
+      renderWithProviders(<SetupWizard />);
+      await navigateToLaunchWithMode(user, "cloud");
+
+      await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText("Writing configuration")).toBeInTheDocument();
+      });
+
+      // The gemma-specific PhaseRow should NOT be present for anthropic
+      expect(screen.queryByText("Downloading Gemma 2B model")).not.toBeInTheDocument();
+
+      // Clean up
+      if (healthCheckResolve) {
+        healthCheckResolve(true);
+      }
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+      });
+    });
+
+    it("does not show 'Downloading Gemma 2B model' phase for command mode", async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+      let healthCheckResolve: ((v: boolean) => void) | undefined;
+      mockInvoke.mockImplementation(async (cmd: string) => {
+        if (cmd === "generate_random_hex") return "a".repeat(64);
+        if (cmd === "write_env_file") return undefined;
+        if (cmd === "docker_stop") return undefined;
+        if (cmd === "fetch_provider_models") return [];
+        if (cmd === "api_health_check") {
+          return new Promise<boolean>((resolve) => {
+            healthCheckResolve = resolve;
+          });
+        }
+        return undefined;
+      });
+
+      useAuthStore.setState({
+        token: "test-token",
+        expiresAt: Date.now() + 3600000,
+        loading: false,
+        error: null,
+        authenticate: vi.fn(async () => {
+          useAuthStore.setState({
+            token: "test-token",
+            expiresAt: Date.now() + 3600000,
+          });
+        }),
+      });
+
+      renderWithProviders(<SetupWizard />);
+      await navigateToLaunchWithMode(user, "command");
+
+      await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText("Writing configuration")).toBeInTheDocument();
+      });
+
+      // The gemma-specific PhaseRow should NOT be present for command mode
+      expect(screen.queryByText("Downloading Gemma 2B model")).not.toBeInTheDocument();
+
+      // Clean up
+      if (healthCheckResolve) {
+        healthCheckResolve(true);
+      }
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2500);
+      });
     });
   });
 });

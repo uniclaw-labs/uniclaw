@@ -152,6 +152,35 @@ async def test_action_status(app_client, mock_kia_client):
     assert resp.json()["finished"] is True
 
 
+# ── Vehicle delete ────────────────────────────────────────────────
+
+
+async def test_vehicle_delete(app_client):
+    resp = await app_client.delete("/vehicles/TEST123", headers=AUTH_HEADER)
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "ok"
+    # Vehicle should be gone after deletion
+    resp2 = await app_client.get("/vehicles", headers=AUTH_HEADER)
+    assert len(resp2.json()["vehicles"]) == 0
+
+
+async def test_vehicle_delete_not_found(app_client):
+    resp = await app_client.delete("/vehicles/UNKNOWN", headers=AUTH_HEADER)
+    assert resp.status_code == 404
+
+
+async def test_vehicle_delete_invalid_id(app_client):
+    # Test that invalid characters in vehicle_id are rejected (path traversal prevention)
+    # Use @ character which is invalid but won't cause path normalization
+    resp = await app_client.delete("/vehicles/test@invalid", headers=AUTH_HEADER)
+    assert resp.status_code == 400
+
+
+async def test_vehicle_delete_no_auth(app_client):
+    resp = await app_client.delete("/vehicles/TEST123")
+    assert resp.status_code == 401
+
+
 # ── Security tests ───────────────────────────────────────────────
 
 

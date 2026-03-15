@@ -10,7 +10,13 @@ async fn run_compose(
     args: &[&str],
 ) -> Result<std::process::Output, String> {
     let dir = compose_dir(app);
-    Command::new("docker")
+    // Use full path to docker to work with DMG apps that may not have /opt/homebrew/bin in PATH
+    let docker_path = if std::path::Path::new("/usr/local/bin/docker").exists() {
+        "/usr/local/bin/docker"
+    } else {
+        "docker" // Fall back to PATH lookup
+    };
+    Command::new(docker_path)
         .arg("compose")
         .args(args)
         .current_dir(&dir)
@@ -21,14 +27,21 @@ async fn run_compose(
 
 #[tauri::command]
 pub async fn docker_check() -> Result<crate::docker::DockerInfo, String> {
-    let docker_running = Command::new("docker")
+    // Use full path to docker to work with DMG apps that may not have /opt/homebrew/bin in PATH
+    let docker_path = if std::path::Path::new("/usr/local/bin/docker").exists() {
+        "/usr/local/bin/docker"
+    } else {
+        "docker" // Fall back to PATH lookup
+    };
+
+    let docker_running = Command::new(docker_path)
         .arg("info")
         .output()
         .await
         .map(|o| o.status.success())
         .unwrap_or(false);
 
-    let compose_out = Command::new("docker")
+    let compose_out = Command::new(docker_path)
         .args(["compose", "version", "--short"])
         .output()
         .await;

@@ -29,7 +29,7 @@ pub fn setup_tray(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             "start" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
-                    let _ = crate::docker_commands::docker_start(app, None, None).await;
+                    let _ = crate::docker_commands::docker_start(app, None, None, None).await;
                 });
             }
             "stop" => {

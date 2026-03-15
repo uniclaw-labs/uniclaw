@@ -123,7 +123,7 @@ Voice assistants run as standalone extension services that call the Vehicle API.
 
 - Docker and Docker Compose v2
 - A vehicle provider account (any of the 27 supported brands) — or use the demo provider for testing
-- An Anthropic API key ([console.anthropic.com](https://console.anthropic.com))
+- An Anthropic API key ([console.anthropic.com](https://console.anthropic.com)) — required for `anthropic` mode; not needed for `command` or `gemma` modes
 - At least one messaging channel or voice assistant configured
 
 ## Quick Start
@@ -191,8 +191,45 @@ See `.env.example` for the full list of all 27 providers and their required vari
 | Variable | Description |
 |----------|-------------|
 | `VEHICLE_API_TOKEN` | A random bearer token to protect the local API |
-| `ANTHROPIC_API_KEY` | Your Anthropic API key |
+| `ANTHROPIC_API_KEY` | Your Anthropic API key (required for `anthropic` mode) |
+| `AI_MODE` | AI backend: `anthropic` (default), `command`, or `gemma` |
+| `OLLAMA_MODEL` | Ollama model for `gemma` mode (default: `gemma2:2b`, alternatives: `llama3.2:3b`, `qwen2.5:3b`) |
 | `DEMO_ENABLED` | Enable demo provider with fake vehicles (`true`/`false`) |
+
+### AI Modes
+
+| Mode | `AI_MODE` | Description | Requirements |
+|------|-----------|-------------|--------------|
+| Anthropic | `anthropic` (default) | Natural language via Claude Sonnet 4.6 | `ANTHROPIC_API_KEY` |
+| Command | `command` | Numbered menu system, no LLM | None (zero cost) |
+| Gemma | `gemma` | Local AI via Ollama Gemma 2B | ~4 GB RAM, ~1.5 GB disk |
+
+#### Anthropic Mode (default)
+
+Natural language understanding powered by Claude. Set `AI_MODE=anthropic` (or leave unset) and provide your `ANTHROPIC_API_KEY`.
+
+```bash
+AI_MODE=anthropic
+ANTHROPIC_API_KEY=sk-ant-...
+```
+
+#### Command Mode
+
+A numbered menu system that requires no LLM and costs nothing. Set `AI_MODE=command` and start with the `command` Docker Compose profile:
+
+```bash
+AI_MODE=command
+docker compose --profile command up -d
+```
+
+#### Gemma Mode
+
+Local AI via Ollama running Gemma 2B. Set `AI_MODE=gemma` and start with the `gemma` Docker Compose profile. The model auto-downloads on first start (~1.5 GB):
+
+```bash
+AI_MODE=gemma
+docker compose --profile gemma up -d
+```
 
 ### Messaging Channels
 
@@ -374,13 +411,13 @@ cd desktop && npm test
 cd desktop && npm run test:coverage
 ```
 
-**3,870+ tests** across three stacks at 99%+ combined coverage:
+**4,100+ tests** across three stacks at 99%+ combined coverage:
 
 | Stack | Tests | Coverage | What's Tested |
 |-------|-------|----------|---------------|
-| Python | 3,640+ | 99% | Models, auth, 27 provider adapters, extensions, OAuth2, security, all API endpoints |
-| Rust | 67 | ~90% | Config parsing, deep link routing, Docker command building, API helpers |
-| Frontend | 160 | ~90% | Components, hooks, stores, API layer, pages, integration flows |
+| Python | ~3,875 | 99% | Models, auth, 27 provider adapters, extensions, AI modes, OAuth2, security, all API endpoints |
+| Rust | 76 | ~90% | Config parsing, deep link routing, Docker command building, API helpers |
+| Frontend | ~163 | ~90% | Components, hooks, stores, API layer, pages, integration flows |
 
 See [tests/README.md](tests/README.md) for test structure and guidelines.
 
@@ -446,11 +483,12 @@ uniclaw/
       nio/                        # NIO
       xpeng/                      # XPeng
       demo/                       # Demo provider for testing
-  tests/                          # pytest suite (3,640+ tests, 99% coverage)
-  desktop/src/**/__tests__/       # Frontend tests (160 tests, vitest + testing-library)
-  extensions/                     # Voice assistant extensions
+  tests/                          # pytest suite (~3,875 tests, 99% coverage)
+  desktop/src/**/__tests__/       # Frontend tests (~163 tests, vitest + testing-library)
+  extensions/                     # Voice assistant and AI mode extensions
     alexa/                        # Amazon Alexa skill (FastAPI + ask-sdk)
     google_home/                  # Google Home action (FastAPI + Smart Home)
+    command_router/               # Command mode: numbered menu system, no LLM
   zeroclaw/                       # ZeroClaw AI agent configuration
     config.base.toml.tmpl         # Base config template
     config.whatsapp.toml.tmpl     # WhatsApp channel fragment

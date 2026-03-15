@@ -177,7 +177,12 @@ pub const ALLOWED_ENV_KEYS: &[&str] = &[
     "UNICLAW_PUBLIC_URL",
     "ENABLE_CLI",
     // ── AI ──
+    "AI_MODE",
+    "AI_MODEL",
     "ANTHROPIC_API_KEY",
+    "OPENAI_API_KEY",
+    "GOOGLE_AI_API_KEY",
+    "OLLAMA_MODEL",
     // ── OAuth (setup-generated secrets) ──
     "OAUTH_JWT_SECRET",
     "OAUTH_ZEROCLAW_CLIENT_ID",
@@ -186,6 +191,8 @@ pub const ALLOWED_ENV_KEYS: &[&str] = &[
     "OAUTH_ALEXA_CLIENT_SECRET",
     "OAUTH_GOOGLE_HOME_CLIENT_ID",
     "OAUTH_GOOGLE_HOME_CLIENT_SECRET",
+    "OAUTH_COMMAND_ROUTER_CLIENT_ID",
+    "OAUTH_COMMAND_ROUTER_CLIENT_SECRET",
     "OAUTH_DESKTOP_CLIENT_ID",
     "OAUTH_DESKTOP_CLIENT_SECRET",
     // ── Generic provider credentials ──

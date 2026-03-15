@@ -218,6 +218,10 @@ class Settings(BaseSettings):
     oauth_google_home_client_secret: str = ""
     oauth_google_home_client_secret_encrypted: str = ""
 
+    oauth_command_router_client_id: str = ""
+    oauth_command_router_client_secret: str = ""
+    oauth_command_router_client_secret_encrypted: str = ""
+
     oauth_desktop_client_id: str = ""
     oauth_desktop_client_secret: str = ""
     oauth_desktop_client_secret_encrypted: str = ""
@@ -251,15 +255,11 @@ class Settings(BaseSettings):
 
         key_path = Path(self.secrets_key_path)
         if not key_path.exists():
-            raise ValueError(
-                f"Encrypted value set but key file not found: {self.secrets_key_path}"
-            )
+            raise ValueError(f"Encrypted value set but key file not found: {self.secrets_key_path}")
         key = load_key(key_path)
         return decrypt_value(encrypted_value, key)
 
-    def _get_or_decrypt(
-        self, plain: str, encrypted: str, name: str, required: bool = False
-    ) -> str:
+    def _get_or_decrypt(self, plain: str, encrypted: str, name: str, required: bool = False) -> str:
         if plain:
             return plain
         if encrypted:
@@ -272,31 +272,43 @@ class Settings(BaseSettings):
 
     def get_password(self) -> str:
         return self._get_or_decrypt(
-            self.kia_password, self.kia_password_encrypted,
-            "KIA_PASSWORD", required=True,
+            self.kia_password,
+            self.kia_password_encrypted,
+            "KIA_PASSWORD",
+            required=True,
         )
 
     def get_vehicle_api_token(self) -> str:
         return self._get_or_decrypt(
-            self.vehicle_api_token, self.vehicle_api_token_encrypted,
-            "VEHICLE_API_TOKEN", required=True,
+            self.vehicle_api_token,
+            self.vehicle_api_token_encrypted,
+            "VEHICLE_API_TOKEN",
+            required=True,
         )
 
     def get_kia_username(self) -> str:
         return self._get_or_decrypt(
-            self.kia_username, self.kia_username_encrypted, "KIA_USERNAME",
+            self.kia_username,
+            self.kia_username_encrypted,
+            "KIA_USERNAME",
         )
 
     def get_kia_vehicle_id(self) -> str:
         return self._get_or_decrypt(
-            self.kia_vehicle_id, self.kia_vehicle_id_encrypted, "KIA_VEHICLE_ID",
+            self.kia_vehicle_id,
+            self.kia_vehicle_id_encrypted,
+            "KIA_VEHICLE_ID",
         )
 
     def get_kia_otp_notify_type(self) -> str:
-        return self._get_or_decrypt(
-            self.kia_otp_notify_type, self.kia_otp_notify_type_encrypted,
-            "KIA_OTP_NOTIFY_TYPE",
-        ) or "EMAIL"
+        return (
+            self._get_or_decrypt(
+                self.kia_otp_notify_type,
+                self.kia_otp_notify_type_encrypted,
+                "KIA_OTP_NOTIFY_TYPE",
+            )
+            or "EMAIL"
+        )
 
     # ── Provider password getters ─────────────────────────────────
 
@@ -304,94 +316,154 @@ class Settings(BaseSettings):
         return self._get_or_decrypt(self.bmw_password, self.bmw_password_encrypted, "BMW_PASSWORD")
 
     def get_tesla_access_token(self) -> str:
-        return self._get_or_decrypt(self.tesla_access_token, self.tesla_access_token_encrypted, "TESLA_ACCESS_TOKEN")
+        return self._get_or_decrypt(
+            self.tesla_access_token, self.tesla_access_token_encrypted, "TESLA_ACCESS_TOKEN"
+        )
 
     def get_hyundai_kia_password(self) -> str:
-        return self._get_or_decrypt(self.hyundai_kia_password, self.hyundai_kia_password_encrypted, "HYUNDAI_KIA_PASSWORD")
+        return self._get_or_decrypt(
+            self.hyundai_kia_password, self.hyundai_kia_password_encrypted, "HYUNDAI_KIA_PASSWORD"
+        )
 
     def get_hyundai_kia_pin(self) -> str:
-        return self._get_or_decrypt(self.hyundai_kia_pin, self.hyundai_kia_pin_encrypted, "HYUNDAI_KIA_PIN")
+        return self._get_or_decrypt(
+            self.hyundai_kia_pin, self.hyundai_kia_pin_encrypted, "HYUNDAI_KIA_PIN"
+        )
 
     def get_renault_password(self) -> str:
-        return self._get_or_decrypt(self.renault_password, self.renault_password_encrypted, "RENAULT_PASSWORD")
+        return self._get_or_decrypt(
+            self.renault_password, self.renault_password_encrypted, "RENAULT_PASSWORD"
+        )
 
     def get_subaru_password(self) -> str:
-        return self._get_or_decrypt(self.subaru_password, self.subaru_password_encrypted, "SUBARU_PASSWORD")
+        return self._get_or_decrypt(
+            self.subaru_password, self.subaru_password_encrypted, "SUBARU_PASSWORD"
+        )
 
     def get_subaru_pin(self) -> str:
         return self._get_or_decrypt(self.subaru_pin, self.subaru_pin_encrypted, "SUBARU_PIN")
 
     def get_volkswagen_password(self) -> str:
-        return self._get_or_decrypt(self.volkswagen_password, self.volkswagen_password_encrypted, "VOLKSWAGEN_PASSWORD")
+        return self._get_or_decrypt(
+            self.volkswagen_password, self.volkswagen_password_encrypted, "VOLKSWAGEN_PASSWORD"
+        )
 
     def get_mazda_password(self) -> str:
-        return self._get_or_decrypt(self.mazda_password, self.mazda_password_encrypted, "MAZDA_PASSWORD")
+        return self._get_or_decrypt(
+            self.mazda_password, self.mazda_password_encrypted, "MAZDA_PASSWORD"
+        )
 
     def get_porsche_password(self) -> str:
-        return self._get_or_decrypt(self.porsche_password, self.porsche_password_encrypted, "PORSCHE_PASSWORD")
+        return self._get_or_decrypt(
+            self.porsche_password, self.porsche_password_encrypted, "PORSCHE_PASSWORD"
+        )
 
     def get_skoda_password(self) -> str:
-        return self._get_or_decrypt(self.skoda_password, self.skoda_password_encrypted, "SKODA_PASSWORD")
+        return self._get_or_decrypt(
+            self.skoda_password, self.skoda_password_encrypted, "SKODA_PASSWORD"
+        )
 
     def get_jlr_password(self) -> str:
         return self._get_or_decrypt(self.jlr_password, self.jlr_password_encrypted, "JLR_PASSWORD")
 
     def get_audi_password(self) -> str:
-        return self._get_or_decrypt(self.audi_password, self.audi_password_encrypted, "AUDI_PASSWORD")
+        return self._get_or_decrypt(
+            self.audi_password, self.audi_password_encrypted, "AUDI_PASSWORD"
+        )
 
     def get_audi_spin(self) -> str:
         return self._get_or_decrypt(self.audi_spin, self.audi_spin_encrypted, "AUDI_SPIN")
 
     def get_ford_password(self) -> str:
-        return self._get_or_decrypt(self.ford_password, self.ford_password_encrypted, "FORD_PASSWORD")
+        return self._get_or_decrypt(
+            self.ford_password, self.ford_password_encrypted, "FORD_PASSWORD"
+        )
 
     def get_onstar_password(self) -> str:
-        return self._get_or_decrypt(self.onstar_password, self.onstar_password_encrypted, "ONSTAR_PASSWORD")
+        return self._get_or_decrypt(
+            self.onstar_password, self.onstar_password_encrypted, "ONSTAR_PASSWORD"
+        )
 
     def get_onstar_pin(self) -> str:
         return self._get_or_decrypt(self.onstar_pin, self.onstar_pin_encrypted, "ONSTAR_PIN")
 
     def get_mercedes_client_secret(self) -> str:
-        return self._get_or_decrypt(self.mercedes_client_secret, self.mercedes_client_secret_encrypted, "MERCEDES_CLIENT_SECRET")
+        return self._get_or_decrypt(
+            self.mercedes_client_secret,
+            self.mercedes_client_secret_encrypted,
+            "MERCEDES_CLIENT_SECRET",
+        )
 
     def get_mercedes_access_token(self) -> str:
-        return self._get_or_decrypt(self.mercedes_access_token, self.mercedes_access_token_encrypted, "MERCEDES_ACCESS_TOKEN")
+        return self._get_or_decrypt(
+            self.mercedes_access_token,
+            self.mercedes_access_token_encrypted,
+            "MERCEDES_ACCESS_TOKEN",
+        )
 
     def get_mercedes_refresh_token(self) -> str:
-        return self._get_or_decrypt(self.mercedes_refresh_token, self.mercedes_refresh_token_encrypted, "MERCEDES_REFRESH_TOKEN")
+        return self._get_or_decrypt(
+            self.mercedes_refresh_token,
+            self.mercedes_refresh_token_encrypted,
+            "MERCEDES_REFRESH_TOKEN",
+        )
 
     def get_volvo_password(self) -> str:
-        return self._get_or_decrypt(self.volvo_password, self.volvo_password_encrypted, "VOLVO_PASSWORD")
+        return self._get_or_decrypt(
+            self.volvo_password, self.volvo_password_encrypted, "VOLVO_PASSWORD"
+        )
 
     def get_polestar_password(self) -> str:
-        return self._get_or_decrypt(self.polestar_password, self.polestar_password_encrypted, "POLESTAR_PASSWORD")
+        return self._get_or_decrypt(
+            self.polestar_password, self.polestar_password_encrypted, "POLESTAR_PASSWORD"
+        )
 
     def get_toyota_password(self) -> str:
-        return self._get_or_decrypt(self.toyota_password, self.toyota_password_encrypted, "TOYOTA_PASSWORD")
+        return self._get_or_decrypt(
+            self.toyota_password, self.toyota_password_encrypted, "TOYOTA_PASSWORD"
+        )
 
     def get_nissan_password(self) -> str:
-        return self._get_or_decrypt(self.nissan_password, self.nissan_password_encrypted, "NISSAN_PASSWORD")
+        return self._get_or_decrypt(
+            self.nissan_password, self.nissan_password_encrypted, "NISSAN_PASSWORD"
+        )
 
     def get_honda_password(self) -> str:
-        return self._get_or_decrypt(self.honda_password, self.honda_password_encrypted, "HONDA_PASSWORD")
+        return self._get_or_decrypt(
+            self.honda_password, self.honda_password_encrypted, "HONDA_PASSWORD"
+        )
 
     def get_stellantis_password(self) -> str:
-        return self._get_or_decrypt(self.stellantis_password, self.stellantis_password_encrypted, "STELLANTIS_PASSWORD")
+        return self._get_or_decrypt(
+            self.stellantis_password, self.stellantis_password_encrypted, "STELLANTIS_PASSWORD"
+        )
 
     def get_stellantis_client_secret(self) -> str:
-        return self._get_or_decrypt(self.stellantis_client_secret, self.stellantis_client_secret_encrypted, "STELLANTIS_CLIENT_SECRET")
+        return self._get_or_decrypt(
+            self.stellantis_client_secret,
+            self.stellantis_client_secret_encrypted,
+            "STELLANTIS_CLIENT_SECRET",
+        )
 
     def get_rivian_password(self) -> str:
-        return self._get_or_decrypt(self.rivian_password, self.rivian_password_encrypted, "RIVIAN_PASSWORD")
+        return self._get_or_decrypt(
+            self.rivian_password, self.rivian_password_encrypted, "RIVIAN_PASSWORD"
+        )
 
     def get_cupra_password(self) -> str:
-        return self._get_or_decrypt(self.cupra_password, self.cupra_password_encrypted, "CUPRA_PASSWORD")
+        return self._get_or_decrypt(
+            self.cupra_password, self.cupra_password_encrypted, "CUPRA_PASSWORD"
+        )
 
     def get_seat_password(self) -> str:
-        return self._get_or_decrypt(self.seat_password, self.seat_password_encrypted, "SEAT_PASSWORD")
+        return self._get_or_decrypt(
+            self.seat_password, self.seat_password_encrypted, "SEAT_PASSWORD"
+        )
 
     def get_lucid_password(self) -> str:
-        return self._get_or_decrypt(self.lucid_password, self.lucid_password_encrypted, "LUCID_PASSWORD")
+        return self._get_or_decrypt(
+            self.lucid_password, self.lucid_password_encrypted, "LUCID_PASSWORD"
+        )
 
     def get_byd_password(self) -> str:
         return self._get_or_decrypt(self.byd_password, self.byd_password_encrypted, "BYD_PASSWORD")
@@ -400,7 +472,9 @@ class Settings(BaseSettings):
         return self._get_or_decrypt(self.nio_password, self.nio_password_encrypted, "NIO_PASSWORD")
 
     def get_xpeng_password(self) -> str:
-        return self._get_or_decrypt(self.xpeng_password, self.xpeng_password_encrypted, "XPENG_PASSWORD")
+        return self._get_or_decrypt(
+            self.xpeng_password, self.xpeng_password_encrypted, "XPENG_PASSWORD"
+        )
 
     # ── OAuth2 getters ────────────────────────────────────────────
 
@@ -409,9 +483,7 @@ class Settings(BaseSettings):
             self.oauth_jwt_secret, self.oauth_jwt_secret_encrypted, "OAUTH_JWT_SECRET"
         )
         if secret and len(secret) < 32:
-            raise ValueError(
-                "OAUTH_JWT_SECRET must be at least 32 characters (256 bits) for HS256"
-            )
+            raise ValueError("OAUTH_JWT_SECRET must be at least 32 characters (256 bits) for HS256")
         return secret
 
     def get_oauth_zeroclaw_client_id(self) -> str:
@@ -442,6 +514,16 @@ class Settings(BaseSettings):
             self.oauth_google_home_client_secret,
             self.oauth_google_home_client_secret_encrypted,
             "OAUTH_GOOGLE_HOME_CLIENT_SECRET",
+        )
+
+    def get_oauth_command_router_client_id(self) -> str:
+        return self.oauth_command_router_client_id
+
+    def get_oauth_command_router_client_secret(self) -> str:
+        return self._get_or_decrypt(
+            self.oauth_command_router_client_secret,
+            self.oauth_command_router_client_secret_encrypted,
+            "OAUTH_COMMAND_ROUTER_CLIENT_SECRET",
         )
 
     def get_oauth_desktop_client_id(self) -> str:

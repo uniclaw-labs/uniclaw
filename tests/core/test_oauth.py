@@ -26,6 +26,8 @@ _CLIENT_ID = os.environ.get("OAUTH_ZEROCLAW_CLIENT_ID", "zeroclaw-test")
 _CLIENT_SECRET = os.environ.get("OAUTH_ZEROCLAW_CLIENT_SECRET", "zeroclaw-test-secret")
 _ALEXA_CLIENT_ID = os.environ.get("OAUTH_ALEXA_CLIENT_ID", "alexa-test")
 _ALEXA_CLIENT_SECRET = os.environ.get("OAUTH_ALEXA_CLIENT_SECRET", "alexa-test-secret")
+_COMMAND_ROUTER_CLIENT_ID = os.environ.get("OAUTH_COMMAND_ROUTER_CLIENT_ID", "command-router-test")
+_COMMAND_ROUTER_CLIENT_SECRET = os.environ.get("OAUTH_COMMAND_ROUTER_CLIENT_SECRET", "command-router-test-secret")
 _DESKTOP_CLIENT_ID = os.environ.get("OAUTH_DESKTOP_CLIENT_ID", "desktop-test")
 _DESKTOP_CLIENT_SECRET = os.environ.get("OAUTH_DESKTOP_CLIENT_SECRET", "desktop-test-secret")
 
@@ -320,6 +322,8 @@ class TestOAuthModule:
         settings.get_oauth_alexa_client_secret.return_value = "secret"
         settings.get_oauth_google_home_client_id.return_value = ""
         settings.get_oauth_google_home_client_secret.return_value = ""
+        settings.get_oauth_command_router_client_id.return_value = ""
+        settings.get_oauth_command_router_client_secret.return_value = ""
         settings.get_oauth_desktop_client_id.return_value = ""
         settings.get_oauth_desktop_client_secret.return_value = ""
 
@@ -327,6 +331,69 @@ class TestOAuthModule:
         assert registry.get("alexa") is not None
         assert registry.get("zeroclaw") is None
         assert registry.get("") is None  # desktop was skipped (empty id)
+
+    def test_build_client_registry_registers_command_router(self):
+        from unittest.mock import MagicMock
+
+        from uniclaw.oauth import build_client_registry
+
+        settings = MagicMock()
+        settings.get_oauth_zeroclaw_client_id.return_value = ""
+        settings.get_oauth_zeroclaw_client_secret.return_value = ""
+        settings.get_oauth_alexa_client_id.return_value = ""
+        settings.get_oauth_alexa_client_secret.return_value = ""
+        settings.get_oauth_google_home_client_id.return_value = ""
+        settings.get_oauth_google_home_client_secret.return_value = ""
+        settings.get_oauth_command_router_client_id.return_value = "cmd-router"
+        settings.get_oauth_command_router_client_secret.return_value = "cr-secret"
+        settings.get_oauth_desktop_client_id.return_value = ""
+        settings.get_oauth_desktop_client_secret.return_value = ""
+
+        registry = build_client_registry(settings)
+        assert registry.get("cmd-router") is not None
+        assert registry.get("cmd-router").name == "Command Router"
+
+    def test_build_client_registry_command_router_scopes(self):
+        from unittest.mock import MagicMock
+
+        from uniclaw.oauth import build_client_registry
+
+        settings = MagicMock()
+        settings.get_oauth_zeroclaw_client_id.return_value = ""
+        settings.get_oauth_zeroclaw_client_secret.return_value = ""
+        settings.get_oauth_alexa_client_id.return_value = ""
+        settings.get_oauth_alexa_client_secret.return_value = ""
+        settings.get_oauth_google_home_client_id.return_value = ""
+        settings.get_oauth_google_home_client_secret.return_value = ""
+        settings.get_oauth_command_router_client_id.return_value = "cmd-router"
+        settings.get_oauth_command_router_client_secret.return_value = "cr-secret"
+        settings.get_oauth_desktop_client_id.return_value = ""
+        settings.get_oauth_desktop_client_secret.return_value = ""
+
+        registry = build_client_registry(settings)
+        client = registry.get("cmd-router")
+        assert client.scopes == ["vehicles:read", "vehicles:write"]
+
+    def test_build_client_registry_skips_command_router_when_empty(self):
+        from unittest.mock import MagicMock
+
+        from uniclaw.oauth import build_client_registry
+
+        settings = MagicMock()
+        settings.get_oauth_zeroclaw_client_id.return_value = ""
+        settings.get_oauth_zeroclaw_client_secret.return_value = ""
+        settings.get_oauth_alexa_client_id.return_value = ""
+        settings.get_oauth_alexa_client_secret.return_value = ""
+        settings.get_oauth_google_home_client_id.return_value = ""
+        settings.get_oauth_google_home_client_secret.return_value = ""
+        settings.get_oauth_command_router_client_id.return_value = ""
+        settings.get_oauth_command_router_client_secret.return_value = ""
+        settings.get_oauth_desktop_client_id.return_value = ""
+        settings.get_oauth_desktop_client_secret.return_value = ""
+
+        registry = build_client_registry(settings)
+        assert registry.get("cmd-router") is None
+        assert registry.get("") is None
 
     def test_build_client_registry_registers_desktop(self):
         from unittest.mock import MagicMock
@@ -340,6 +407,8 @@ class TestOAuthModule:
         settings.get_oauth_alexa_client_secret.return_value = ""
         settings.get_oauth_google_home_client_id.return_value = ""
         settings.get_oauth_google_home_client_secret.return_value = ""
+        settings.get_oauth_command_router_client_id.return_value = ""
+        settings.get_oauth_command_router_client_secret.return_value = ""
         settings.get_oauth_desktop_client_id.return_value = "desktop-app"
         settings.get_oauth_desktop_client_secret.return_value = "desk-secret"
 
@@ -448,7 +517,105 @@ class TestDesktopOAuthClient:
 
 
 # ===========================================================================
-# 6. Provider OAuth2 Consent Flow
+# 6. Command Router OAuth2 Client
+# ===========================================================================
+
+
+class TestCommandRouterOAuthClient:
+    """Command Router OAuth2 client — vehicles:read/write scopes only."""
+
+    async def test_command_router_credentials_returns_token(self, app_client):
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": _COMMAND_ROUTER_CLIENT_ID,
+                "client_secret": _COMMAND_ROUTER_CLIENT_SECRET,
+            },
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert "access_token" in data
+        assert data["token_type"] == "Bearer"
+        assert data["expires_in"] == 3600
+
+    async def test_command_router_gets_vehicle_scopes_only(self, app_client):
+        """Command Router should get vehicles:read and vehicles:write but not providers scopes."""
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": _COMMAND_ROUTER_CLIENT_ID,
+                "client_secret": _COMMAND_ROUTER_CLIENT_SECRET,
+            },
+        )
+        assert resp.status_code == 200
+        granted = set(resp.json()["scope"].split())
+        assert "vehicles:read" in granted
+        assert "vehicles:write" in granted
+        assert "providers:read" not in granted
+        assert "providers:write" not in granted
+
+    async def test_command_router_token_accesses_vehicles(self, app_client):
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": _COMMAND_ROUTER_CLIENT_ID,
+                "client_secret": _COMMAND_ROUTER_CLIENT_SECRET,
+            },
+        )
+        token = resp.json()["access_token"]
+        resp = await app_client.get(
+            "/vehicles", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert resp.status_code == 200
+
+    async def test_command_router_token_denied_on_providers(self, app_client):
+        """Command Router token should be denied on provider endpoints."""
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": _COMMAND_ROUTER_CLIENT_ID,
+                "client_secret": _COMMAND_ROUTER_CLIENT_SECRET,
+            },
+        )
+        token = resp.json()["access_token"]
+        resp = await app_client.get(
+            "/providers", headers={"Authorization": f"Bearer {token}"}
+        )
+        assert resp.status_code == 403
+
+    async def test_command_router_wrong_secret_returns_401(self, app_client):
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": _COMMAND_ROUTER_CLIENT_ID,
+                "client_secret": "wrong-command-router-secret",
+            },
+        )
+        assert resp.status_code == 401
+        assert resp.json()["error"] == "invalid_client"
+
+    async def test_command_router_invalid_scope_request_returns_400(self, app_client):
+        """Requesting providers:write scope should be rejected for command router."""
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": _COMMAND_ROUTER_CLIENT_ID,
+                "client_secret": _COMMAND_ROUTER_CLIENT_SECRET,
+                "scope": "providers:write",
+            },
+        )
+        assert resp.status_code == 400
+        assert resp.json()["error"] == "invalid_scope"
+
+
+# ===========================================================================
+# 7. Provider OAuth2 Consent Flow
 # ===========================================================================
 
 

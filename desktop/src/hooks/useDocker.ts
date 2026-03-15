@@ -27,8 +27,11 @@ export function useDockerStatus() {
 export function useDockerStart() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (opts?: { services?: string[]; build?: boolean }) =>
-      dockerStart(opts?.services, opts?.build),
+    mutationFn: (opts?: {
+      services?: string[];
+      build?: boolean;
+      profiles?: string[];
+    }) => dockerStart(opts?.services, opts?.build, opts?.profiles),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["docker-status"] }),
   });
 }

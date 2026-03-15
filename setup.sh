@@ -914,9 +914,59 @@ main() {
 
     success "Selected provider: $PROVIDER_NAME"
 
-    # ── AI ─────────────────────────────────────────────────────
-    printf "\n  ${DIM}── AI service ──${NC}\n"
-    ask_secret "Anthropic API key (sk-ant-...)"; ANTHROPIC_KEY="$REPLY"
+    # ── AI mode ──────────────────────────────────────────────────
+    printf "\n  ${DIM}── AI mode ──${NC}\n"
+    printf "    ${BOLD}Cloud AI:${NC}\n"
+    printf "      1) ${BOLD}Anthropic Claude${NC}  ${DIM}(Recommended — natural language, requires API key)${NC}\n"
+    printf "      2) ${BOLD}OpenAI${NC}            ${DIM}(GPT-4o and other models, requires API key)${NC}\n"
+    printf "      3) ${BOLD}Google Gemini${NC}      ${DIM}(Gemini 2.0 Flash and other models, requires API key)${NC}\n"
+    printf "    ${BOLD}Other:${NC}\n"
+    printf "      4) ${BOLD}Command Mode${NC}      ${DIM}(Free — numbered menu, no LLM, zero cost)${NC}\n"
+    printf "      5) ${BOLD}Local AI (Gemma)${NC}  ${DIM}(Private — Ollama Gemma 2B, ~1.5 GB download, ~4 GB RAM)${NC}\n"
+    ask "Select AI mode" "1"
+    AI_MODE_CHOICE="$REPLY"
+
+    AI_MODE="anthropic"
+    AI_MODEL=""
+    ANTHROPIC_KEY=""
+    OPENAI_KEY=""
+    GOOGLE_AI_KEY=""
+    OLLAMA_MODEL="gemma2:2b"
+
+    case "$AI_MODE_CHOICE" in
+      1)
+        AI_MODE="anthropic"
+        ask_secret "Anthropic API key (sk-ant-...)"; ANTHROPIC_KEY="$REPLY"
+        ask "Model" "claude-sonnet-4-6"; AI_MODEL="$REPLY"
+        ;;
+      2)
+        AI_MODE="openai"
+        ask_secret "OpenAI API key (sk-...)"; OPENAI_KEY="$REPLY"
+        ask "Model" "gpt-4o"; AI_MODEL="$REPLY"
+        ;;
+      3)
+        AI_MODE="google"
+        ask_secret "Google AI API key"; GOOGLE_AI_KEY="$REPLY"
+        ask "Model" "gemini-2.0-flash"; AI_MODEL="$REPLY"
+        ;;
+      4)
+        AI_MODE="command"
+        success "Command mode selected — no API key needed"
+        ;;
+      5)
+        AI_MODE="gemma"
+        ask "Ollama model" "gemma2:2b"; OLLAMA_MODEL="$REPLY"
+        success "Local AI mode — model will download on first start"
+        ;;
+      *)
+        warn "Invalid choice — defaulting to Anthropic"
+        AI_MODE="anthropic"
+        ask_secret "Anthropic API key (sk-ant-...)"; ANTHROPIC_KEY="$REPLY"
+        ask "Model" "claude-sonnet-4-6"; AI_MODEL="$REPLY"
+        ;;
+    esac
+
+    success "AI mode: $AI_MODE"
 
     # ── Messaging channel selection (multi-select) ─────────────
     printf "\n  ${DIM}── Messaging channels (select multiple) ──${NC}\n"
@@ -1015,12 +1065,16 @@ main() {
       OAUTH_ZEROCLAW_SECRET=$(openssl rand -hex 32)
       OAUTH_ALEXA_SECRET=$(openssl rand -hex 32)
       OAUTH_GOOGLE_HOME_SECRET=$(openssl rand -hex 32)
+      OAUTH_COMMAND_ROUTER_SECRET=$(openssl rand -hex 32)
+      OAUTH_DESKTOP_SECRET=$(openssl rand -hex 32)
     else
       API_TOKEN=$(python3 -c "import secrets; print(secrets.token_hex(32))")
       OAUTH_JWT_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
       OAUTH_ZEROCLAW_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
       OAUTH_ALEXA_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
       OAUTH_GOOGLE_HOME_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
+      OAUTH_COMMAND_ROUTER_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
+      OAUTH_DESKTOP_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
     fi
 
     # ── Write .env ─────────────────────────────────────────────
@@ -1046,9 +1100,28 @@ main() {
       printf 'OAUTH_ALEXA_CLIENT_SECRET=%s\n' "$OAUTH_ALEXA_SECRET"
       printf 'OAUTH_GOOGLE_HOME_CLIENT_ID=google-home\n'
       printf 'OAUTH_GOOGLE_HOME_CLIENT_SECRET=%s\n' "$OAUTH_GOOGLE_HOME_SECRET"
+      printf 'OAUTH_COMMAND_ROUTER_CLIENT_ID=command-router\n'
+      printf 'OAUTH_COMMAND_ROUTER_CLIENT_SECRET=%s\n' "$OAUTH_COMMAND_ROUTER_SECRET"
+      printf 'OAUTH_DESKTOP_CLIENT_ID=desktop\n'
+      printf 'OAUTH_DESKTOP_CLIENT_SECRET=%s\n' "$OAUTH_DESKTOP_SECRET"
       printf '\n'
-      printf '# ── AI Agent ───────────────────────────────────────────────────────\n'
-      printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_KEY"
+      printf '# ── AI Mode ────────────────────────────────────────────────────────\n'
+      printf 'AI_MODE=%s\n' "$AI_MODE"
+      if [[ -n "$AI_MODEL" ]]; then
+        printf 'AI_MODEL=%s\n' "$AI_MODEL"
+      fi
+      if [[ "$AI_MODE" == "anthropic" ]]; then
+        printf 'ANTHROPIC_API_KEY=%s\n' "$ANTHROPIC_KEY"
+      fi
+      if [[ "$AI_MODE" == "openai" ]]; then
+        printf 'OPENAI_API_KEY=%s\n' "$OPENAI_KEY"
+      fi
+      if [[ "$AI_MODE" == "google" ]]; then
+        printf 'GOOGLE_AI_API_KEY=%s\n' "$GOOGLE_AI_KEY"
+      fi
+      if [[ "$AI_MODE" == "gemma" ]]; then
+        printf 'OLLAMA_MODEL=%s\n' "$OLLAMA_MODEL"
+      fi
       printf '\n'
       printf '# ── Channels ───────────────────────────────────────────────────────\n'
 
@@ -1116,13 +1189,26 @@ main() {
   # ── Step 4: Build containers ──────────────────────────────────
   step 4 "Building containers (first build takes ~20 min for ZeroClaw)"
 
-  docker compose build
+  # Determine Docker Compose profile flags from AI_MODE
+  COMPOSE_PROFILE_FLAGS=""
+  DETECTED_AI_MODE="${AI_MODE:-}"
+  if [[ -z "$DETECTED_AI_MODE" ]] && [[ -f .env ]]; then
+    DETECTED_AI_MODE=$(grep -E '^AI_MODE=' .env 2>/dev/null | cut -d= -f2 || echo "anthropic")
+  fi
+  case "${DETECTED_AI_MODE:-anthropic}" in
+    command) COMPOSE_PROFILE_FLAGS="--profile command" ;;
+    gemma)   COMPOSE_PROFILE_FLAGS="--profile gemma" ;;
+  esac
+
+  # shellcheck disable=SC2086
+  docker compose $COMPOSE_PROFILE_FLAGS build
   success "All containers built"
 
   # ── Step 5: Start services ────────────────────────────────────
   step 5 "Starting services"
 
-  docker compose up -d
+  # shellcheck disable=SC2086
+  docker compose $COMPOSE_PROFILE_FLAGS up -d
   success "Services started"
 
   # ── Step 6: Vehicle authentication ────────────────────────────

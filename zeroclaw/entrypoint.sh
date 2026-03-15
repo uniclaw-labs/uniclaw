@@ -28,9 +28,66 @@ if [ -f "/app/channel-data/channel_tokens.env" ]; then
   echo "ZeroClaw: Channel OAuth2 tokens loaded"
 fi
 
+# ── Configure LLM provider based on AI_MODE ──────────────────────────
+AI_MODE="${AI_MODE:-anthropic}"
+echo "ZeroClaw: AI mode = ${AI_MODE}"
+
+case "$AI_MODE" in
+  command) ZC_SOUL_TMPL="/templates/SOUL.command.md" ;;
+  gemma)   ZC_SOUL_TMPL="/templates/SOUL.gemma.md" ;;
+  *)       ZC_SOUL_TMPL="/templates/SOUL.md" ;;
+esac
+
 # ── Build config.toml from base + enabled channel fragments ─────────
 # Base config (substitute VEHICLE_API_TOKEN for http_request default_headers)
 envsubst '$VEHICLE_API_TOKEN' < /templates/config.base.toml > /home/zeroclaw/.zeroclaw/config.toml
+
+# Patch provider/model/temperature based on AI mode
+# Both command and gemma route through command-router (custom: provider).
+# - command: deterministic keyword matching, no LLM
+# - gemma: command-router strips tool schemas and proxies to Ollama
+case "$AI_MODE" in
+  command)
+    sed -i 's|^default_provider = .*|default_provider = "custom:http://command-router:8200/v1"|' /home/zeroclaw/.zeroclaw/config.toml
+    sed -i 's/^default_model = .*/default_model = "command-router"/' /home/zeroclaw/.zeroclaw/config.toml
+    sed -i 's/^default_temperature = .*/default_temperature = 0.0/' /home/zeroclaw/.zeroclaw/config.toml
+    sed -i '/^default_temperature/a api_key = "not-needed"' /home/zeroclaw/.zeroclaw/config.toml
+    export ZEROCLAW_API_KEY="not-needed"
+    echo "ZeroClaw: LLM endpoint = command-router (deterministic)"
+    ;;
+  gemma)
+    OLLAMA_MODEL="${OLLAMA_MODEL:-gemma2:2b}"
+    sed -i 's|^default_provider = .*|default_provider = "custom:http://command-router:8200/v1"|' /home/zeroclaw/.zeroclaw/config.toml
+    sed -i "s/^default_model = .*/default_model = \"${OLLAMA_MODEL}\"/" /home/zeroclaw/.zeroclaw/config.toml
+    sed -i 's/^default_temperature = .*/default_temperature = 0.1/' /home/zeroclaw/.zeroclaw/config.toml
+    sed -i '/^default_temperature/a api_key = "not-needed"' /home/zeroclaw/.zeroclaw/config.toml
+    export ZEROCLAW_API_KEY="not-needed"
+    echo "ZeroClaw: LLM endpoint = command-router → ollama (tool-schema proxy)"
+    ;;
+  openai)
+    AI_MODEL="${AI_MODEL:-gpt-4o}"
+    sed -i 's|^default_provider = .*|default_provider = "custom:https://api.openai.com/v1"|' /home/zeroclaw/.zeroclaw/config.toml
+    sed -i "s/^default_model = .*/default_model = \"${AI_MODEL}\"/" /home/zeroclaw/.zeroclaw/config.toml
+    sed -i '/^default_temperature/a api_key = "'"${OPENAI_API_KEY}"'"' /home/zeroclaw/.zeroclaw/config.toml
+    export ZEROCLAW_API_KEY="${OPENAI_API_KEY}"
+    echo "ZeroClaw: LLM endpoint = OpenAI (${AI_MODEL})"
+    ;;
+  google)
+    AI_MODEL="${AI_MODEL:-gemini-2.0-flash}"
+    sed -i 's|^default_provider = .*|default_provider = "custom:https://generativelanguage.googleapis.com/v1beta/openai"|' /home/zeroclaw/.zeroclaw/config.toml
+    sed -i "s/^default_model = .*/default_model = \"${AI_MODEL}\"/" /home/zeroclaw/.zeroclaw/config.toml
+    sed -i '/^default_temperature/a api_key = "'"${GOOGLE_AI_API_KEY}"'"' /home/zeroclaw/.zeroclaw/config.toml
+    export ZEROCLAW_API_KEY="${GOOGLE_AI_API_KEY}"
+    echo "ZeroClaw: LLM endpoint = Google Gemini (${AI_MODEL})"
+    ;;
+  *)
+    # Default: Anthropic (native provider, reads ANTHROPIC_API_KEY env var)
+    if [ -n "${AI_MODEL:-}" ]; then
+      sed -i "s/^default_model = .*/default_model = \"${AI_MODEL}\"/" /home/zeroclaw/.zeroclaw/config.toml
+    fi
+    echo "ZeroClaw: LLM endpoint = Anthropic (${AI_MODEL:-claude-sonnet-4-6})"
+    ;;
+esac
 
 # CLI channel (toggle in base config)
 if [ "${ENABLE_CLI:-false}" = "true" ]; then
@@ -94,7 +151,7 @@ if [ "${ENABLE_LARK:-false}" = "true" ]; then
 fi
 
 # ── Render agent personality and tool reference ──────────────────────
-envsubst '$VEHICLE_API_TOKEN' < /templates/SOUL.md > /home/zeroclaw/.zeroclaw/workspace/SOUL.md
+envsubst '$VEHICLE_API_TOKEN' < "$ZC_SOUL_TMPL" > /home/zeroclaw/.zeroclaw/workspace/SOUL.md
 
 cp /templates/AGENTS.md /home/zeroclaw/.zeroclaw/workspace/AGENTS.md
 
