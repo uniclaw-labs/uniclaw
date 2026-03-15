@@ -1,6 +1,7 @@
 """Kia Connect provider — wraps AuthManager + KiaClient into VehicleProvider."""
 
-from typing import Callable, TypeVar
+from collections.abc import Callable
+from typing import TypeVar
 
 from uniclaw.errors import AuthError
 from uniclaw.logging import get_logger
