@@ -22,8 +22,14 @@ class Settings(BaseSettings):
     bmw_region: str = "NORTH_AMERICA"
 
     # ── Tesla ─────────────────────────────────────────────────────
+    # Fleet API (Business accounts — official)
     tesla_access_token: str = ""
     tesla_access_token_encrypted: str = ""
+    # Personal Account (TeslaPy — reverse-engineered)
+    tesla_username: str = ""
+    tesla_username_encrypted: str = ""
+    tesla_password: str = ""
+    tesla_password_encrypted: str = ""
 
     # ── Hyundai / Kia / Genesis (Extended) ────────────────────────
     hyundai_kia_username: str = ""
@@ -318,6 +324,16 @@ class Settings(BaseSettings):
     def get_tesla_access_token(self) -> str:
         return self._get_or_decrypt(
             self.tesla_access_token, self.tesla_access_token_encrypted, "TESLA_ACCESS_TOKEN"
+        )
+
+    def get_tesla_username(self) -> str:
+        return self._get_or_decrypt(
+            self.tesla_username, self.tesla_username_encrypted, "TESLA_USERNAME"
+        )
+
+    def get_tesla_password(self) -> str:
+        return self._get_or_decrypt(
+            self.tesla_password, self.tesla_password_encrypted, "TESLA_PASSWORD"
         )
 
     def get_hyundai_kia_password(self) -> str:

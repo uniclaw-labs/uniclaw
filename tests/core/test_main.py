@@ -77,7 +77,8 @@ def _build_mock_settings(**overrides):
         "polestar_username", "toyota_username", "nissan_username", "honda_username",
         "stellantis_username", "cupra_username", "seat_username", "lucid_username",
         "byd_username", "nio_username", "xpeng_username",
-        "kia_username", "kia_username_encrypted", "tesla_access_token",
+        "kia_username", "kia_username_encrypted", "tesla_access_token", "tesla_username",
+        "acura_username", "acura_username_encrypted",
         "bmw_region", "hyundai_kia_brand", "hyundai_kia_region",
         "renault_locale", "renault_account_id", "subaru_device_id",
         "subaru_device_name", "mazda_region", "audi_country", "ford_vin",
@@ -93,7 +94,8 @@ def _build_mock_settings(**overrides):
     # All getter methods return "fake-password" by default
     getter_methods = [
         "get_kia_username", "get_password", "get_kia_otp_notify_type",
-        "get_kia_vehicle_id", "get_tesla_access_token",
+        "get_kia_vehicle_id", "get_tesla_access_token", "get_tesla_username",
+        "get_tesla_password", "get_acura_username", "get_acura_password",
         "get_bmw_password", "get_hyundai_kia_password", "get_hyundai_kia_pin",
         "get_renault_password", "get_subaru_password", "get_subaru_pin",
         "get_volkswagen_password", "get_mazda_password", "get_porsche_password",
@@ -110,9 +112,11 @@ def _build_mock_settings(**overrides):
     for method in getter_methods:
         setattr(mock_settings, method, MagicMock(return_value="fake-password"))
 
-    # By default, kia_username getter returns "" to skip kia registration
+    # By default, these getters return "" to skip registration
     mock_settings.get_kia_username.return_value = ""
     mock_settings.get_tesla_access_token.return_value = ""
+    mock_settings.get_tesla_username.return_value = ""
+    mock_settings.get_acura_username.return_value = ""
 
     # Apply caller overrides
     for key, value in overrides.items():
@@ -207,7 +211,11 @@ async def test_provider_registration(
 
             # Check that the provider was registered
             assert main_mod.registry is not None
-            assert provider_name in main_mod.registry._providers
+            # Tesla Fleet API is registered as "tesla_fleet"
+            if provider_name == "tesla":
+                assert "tesla_fleet" in main_mod.registry._providers
+            else:
+                assert provider_name in main_mod.registry._providers
         finally:
             # Clean up the mock module
             sys.modules.pop(adapter_module, None)

@@ -132,11 +132,21 @@ async def startup():
         ))
 
     # ── Tesla ───────────────────────────────────────────────────
+    # Fleet API (Business accounts — official)
     tesla_token = settings.get_tesla_access_token()
     if tesla_token:
         from providers.tesla.adapter import TeslaProvider
-        registry.register_provider("tesla", TeslaProvider(
+        registry.register_provider("tesla_fleet", TeslaProvider(
             access_token=tesla_token,
+        ))
+
+    # Personal Account (TeslaPy — reverse-engineered)
+    tesla_username = settings.get_tesla_username()
+    if tesla_username:
+        from providers.tesla.teslapy_adapter import TeslaPyProvider
+        registry.register_provider("tesla_personal", TeslaPyProvider(
+            username=tesla_username,
+            password=settings.get_tesla_password(),
         ))
 
     # ── Hyundai / Kia / Genesis (Extended) ──────────────────────

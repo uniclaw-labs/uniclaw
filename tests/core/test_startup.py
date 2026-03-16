@@ -18,7 +18,7 @@ pytestmark = pytest.mark.asyncio
 # provider_type is "hyundai" because brand=2 defaults to Hyundai).
 _PROVIDER_CREDENTIALS = [
     ("BMW_USERNAME", "test@bmw.com", "bmw", "bmw"),
-    ("TESLA_ACCESS_TOKEN", "test-tesla-token", "tesla", "tesla"),
+    ("TESLA_ACCESS_TOKEN", "test-tesla-token", "tesla_fleet", "tesla"),
     ("HYUNDAI_KIA_USERNAME", "test@hyundai.com", "hyundai_kia", "hyundai"),
     ("RENAULT_USERNAME", "test@renault.com", "renault", "renault"),
     ("SUBARU_USERNAME", "test@subaru.com", "subaru", "subaru"),
@@ -83,6 +83,12 @@ async def test_startup_registers_provider(env_key, env_val, reg_id, ptype):
     env_patch.setdefault("BYD_PASSWORD", "pass")
     env_patch.setdefault("NIO_PASSWORD", "pass")
     env_patch.setdefault("XPENG_PASSWORD", "pass")
+    # Acura and Telegram creds (clear encrypted versions that don't have keys in tests)
+    # These are set by the real .env file and cause decryption errors in tests
+    env_patch["ACURA_USERNAME_ENCRYPTED"] = ""
+    env_patch["ACURA_PASSWORD_ENCRYPTED"] = ""
+    env_patch["TELEGRAM_BOT_TOKEN_ENCRYPTED"] = ""
+    env_patch["TELEGRAM_ALLOWED_USER_ENCRYPTED"] = ""
 
     with patch.dict(os.environ, env_patch, clear=False):
         # Rebuild settings from fresh env
@@ -112,17 +118,27 @@ class TestStartupNoCredentials:
         from uniclaw.config import Settings
 
         orig_settings = main_mod.settings
-        main_mod.settings = Settings()
-        main_mod.registry = None
 
-        await main_mod.startup()
+        # Clear encrypted values that don't have keys in tests
+        env_patch = {
+            "ACURA_USERNAME_ENCRYPTED": "",
+            "ACURA_PASSWORD_ENCRYPTED": "",
+            "TELEGRAM_BOT_TOKEN_ENCRYPTED": "",
+            "TELEGRAM_ALLOWED_USER_ENCRYPTED": "",
+        }
 
-        # Only kia (from conftest env vars) should be present
-        assert main_mod.registry is not None
-        provider_ids = [p["id"] for p in main_mod.registry.list_providers()]
-        # No BMW, Tesla, etc.
-        for s in ("bmw", "tesla", "volkswagen", "ford"):
-            assert s not in provider_ids
+        with patch.dict(os.environ, env_patch, clear=False):
+            main_mod.settings = Settings()
+            main_mod.registry = None
 
-        await main_mod.shutdown()
-        main_mod.settings = orig_settings
+            await main_mod.startup()
+
+            # Only kia (from conftest env vars) should be present
+            assert main_mod.registry is not None
+            provider_ids = [p["id"] for p in main_mod.registry.list_providers()]
+            # No BMW, Tesla, etc.
+            for s in ("bmw", "tesla", "volkswagen", "ford"):
+                assert s not in provider_ids
+
+            await main_mod.shutdown()
+            main_mod.settings = orig_settings

@@ -20,6 +20,7 @@ weconnect>=0.60.0
 pyporscheconnectapi>=0.2.0
 skodaconnect>=1.3.0
 tesla-fleet-api>=1.4.0
+TeslaPy>=2.9.0
 jlrpy>=1.7.0
 # audiconnectpy — removed from PyPI; Audi provider uses custom client fallback
 

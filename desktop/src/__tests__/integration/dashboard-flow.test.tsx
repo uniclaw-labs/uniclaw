@@ -271,7 +271,7 @@ describe("Dashboard integration flow", () => {
 
       // Handle DELETE request
       if (init?.method === "DELETE" && url.includes("/vehicles/")) {
-        const vehicleId = url.split("/").pop();
+        const vehicleId = url.split("/").pop() || null;
         deletedVehicleId = vehicleId;
         return new Response(JSON.stringify({ status: "ok" }), {
           status: 200,
@@ -293,7 +293,7 @@ describe("Dashboard integration flow", () => {
         });
       }
 
-      return originalMockFetch(input);
+      return (originalMockFetch as any)(input);
     });
     globalThis.fetch = mockFetch as unknown as typeof fetch;
 
@@ -365,7 +365,7 @@ describe("Dashboard integration flow", () => {
         });
       }
 
-      return originalMockFetch(input);
+      return (originalMockFetch as any)(input);
     });
     globalThis.fetch = mockFetch as unknown as typeof fetch;
 

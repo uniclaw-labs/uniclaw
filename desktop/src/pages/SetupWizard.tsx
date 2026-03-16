@@ -317,15 +317,23 @@ const PROVIDER_GROUPS: { label: string; providers: ProviderDef[] }[] = [
     label: "American brands",
     providers: [
       {
-        name: "Tesla",
-        slug: "tesla",
+        name: "Tesla (Fleet API)",
+        slug: "tesla_fleet",
         fields: [
           {
             key: "TESLA_ACCESS_TOKEN",
             label: "Access token",
             type: "password",
-            hint: "Fleet API token from developer.tesla.com",
+            hint: "Fleet API token from developer.tesla.com (for business accounts)",
           },
+        ],
+      },
+      {
+        name: "Tesla (Personal Account)",
+        slug: "tesla_personal",
+        fields: [
+          { key: "TESLA_USERNAME", label: "Email", type: "text" },
+          { key: "TESLA_PASSWORD", label: "Password", type: "password" },
         ],
       },
       {
