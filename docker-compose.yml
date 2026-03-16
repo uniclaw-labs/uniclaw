@@ -25,8 +25,9 @@ services:
     env_file:
       - .env
     volumes:
-      - vehicle-session:/app/data
+      - ./.env:/app/.env:ro
       - ./secrets:/app/secrets:ro
+      - vehicle-session:/app/data
     environment:
       - TOKEN_PERSIST_PATH=/app/data/vehicle_session.json
       - SECRETS_KEY_PATH=/app/secrets/encryption.key

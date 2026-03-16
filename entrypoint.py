@@ -13,8 +13,8 @@ import os
 import sys
 from pathlib import Path
 
-# Import decryption module
-from src.uniclaw.crypto import decrypt_value, load_key
+# Import decryption module (no 'src' prefix in Docker container)
+from uniclaw.crypto import decrypt_value, load_key
 
 
 def decrypt_env():

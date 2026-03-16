@@ -27,7 +27,7 @@ EXPOSE 8100
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8100/health')"
 
-ENTRYPOINT ["python", "entrypoint.py"]
+CMD ["python", "entrypoint.py"]
 
 # ── Test runner (extends vehicle-service) ──────────────────────────────
 
