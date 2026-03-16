@@ -141,6 +141,8 @@ async def startup():
         ))
 
     # Personal Account (TeslaPy — reverse-engineered)
+    # NOTE: Credentials are set during initial setup via SetupWizard.
+    # TeslaPy requires browser-based OAuth2 which only works through the desktop app UI.
     tesla_username = settings.get_tesla_username()
     if tesla_username:
         from providers.tesla.teslapy_adapter import TeslaPyProvider

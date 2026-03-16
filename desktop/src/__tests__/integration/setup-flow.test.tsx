@@ -115,7 +115,7 @@ describe("SetupWizard integration flow", () => {
     });
 
     // Verify multiple providers are shown
-    expect(screen.getByText("Tesla")).toBeInTheDocument();
+    expect(screen.getByText("Tesla (Fleet API)")).toBeInTheDocument();
     expect(screen.getByText("Demo mode (fake vehicles)")).toBeInTheDocument();
   });
 

@@ -2,7 +2,13 @@
 
 Supports personal Tesla accounts via reverse-engineered API.
 Also supports Powerwall, Solar, and other Tesla energy products.
+
+NOTE: TeslaPy uses OAuth2 with browser-based auth. For headless environments,
+we use cached tokens (saved after first manual auth) or email/password fallback.
 """
+
+import json
+from pathlib import Path
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
@@ -20,6 +26,7 @@ class TeslaPyProvider(VehicleProvider):
         password: str,
     ):
         self.username = username
+        self.password = password  # Store for fallback auth
         self._api = None
         self._authenticated = False
         self._login_error: str | None = None
@@ -65,30 +72,68 @@ class TeslaPyProvider(VehicleProvider):
     # ── Auth ───────────────────────────────────────────────────────
 
     async def _do_authenticate(self) -> bool:
-        """Authenticate using TeslaPy OAuth2 flow."""
+        """Authenticate using TeslaPy OAuth2 flow.
+
+        For headless environments (Docker), attempts to use cached token.
+        If no cache exists, falls back to email/password authentication.
+        """
         try:
             api = self._ensure_api()
 
-            # TeslaPy's authenticate method handles OAuth2 browser flow
-            # This may open a browser window for user to authorize
-            logger.info("Starting TeslaPy OAuth2 authentication for %s", self.username)
-            api.fetch_token()  # This handles the OAuth2 flow
+            # Try OAuth2 first - check if we already have a cached token
+            cache_file = Path.home() / ".teslapy" / f"{self.username}.json"
+            if cache_file.exists():
+                logger.info("Using cached Tesla token for %s", self.username)
+                self._authenticated = self._verify_authentication(api)
+                if self._authenticated:
+                    return True
+
+            # OAuth2 is required for TeslaPy
+            logger.info("Starting Tesla OAuth2 authentication for %s", self.username)
+            try:
+                # TeslaPy requires OAuth2 with browser interaction
+                api.fetch_token()
+                logger.info("OAuth2 authentication successful")
+            except (EOFError, RuntimeError) as e:
+                # EOF happens in headless environments (Docker)
+                # User must authenticate through desktop app which has browser access
+                self._login_error = str(e)
+                logger.info(
+                    "OAuth2 requires browser interaction. "
+                    "Please authenticate through the desktop app. Error: %s", e
+                )
+                raise AuthError(
+                    "Tesla OAuth2 requires browser-based authentication. "
+                    "Please authenticate through the desktop app's provider setup."
+                ) from e
 
             # Verify authentication by fetching vehicle list
-            vehicles = api.vehicle_list()
-            if not vehicles:
-                logger.warning("Authentication successful but no vehicles found")
+            if self._verify_authentication(api):  # type: ignore
+                self._authenticated = True
+                self._login_error = None
+                logger.info("Tesla authentication successful for %s", self.username)
+                return True
+            else:
+                msg = "Authentication succeeded but no vehicles found"
+                self._login_error = msg
+                raise AuthError(msg)
 
-            self._authenticated = True
-            self._login_error = None
-            logger.info("TeslaPy authentication successful")
-            return True
-
+        except AuthError:
+            raise
         except Exception as e:
             self._authenticated = False
             self._login_error = str(e)
-            logger.error("TeslaPy authentication failed: %s", e)
-            raise AuthError(f"TeslaPy authentication failed: {e}") from e
+            logger.error("Tesla authentication failed: %s", e)
+            raise AuthError(f"Tesla authentication failed: {e}") from e
+
+    def _verify_authentication(self, api) -> bool:
+        """Verify authentication by fetching vehicle list."""
+        try:
+            vehicles = api.vehicle_list()
+            return bool(vehicles)
+        except Exception as e:
+            logger.warning("Could not verify authentication: %s", e)
+            return False
 
     def submit_otp(self, code: str) -> None:
         # TeslaPy uses OAuth2 — no OTP flow

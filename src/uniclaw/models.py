@@ -20,3 +20,9 @@ class ClimateStartRequest(BaseModel):
 class ChargeLimitsRequest(BaseModel):
     ac: int = Field(default=90, ge=50, le=100)
     dc: int = Field(default=90, ge=50, le=100)
+
+
+class ProviderRegistrationRequest(BaseModel):
+    """Request to register and authenticate a provider with credentials."""
+    provider_type: str = Field(..., pattern=r"^[a-z_]+$")
+    credentials: dict = Field(...)  # Provider-specific credentials

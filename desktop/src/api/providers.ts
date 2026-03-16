@@ -61,3 +61,33 @@ export function submitProviderOtp(
     { method: "POST", token, body: { code }, timeout: 15_000 },
   );
 }
+
+export interface RegistrationResult {
+  status: "authenticated" | string;
+  provider_id: string;
+  message?: string;
+}
+
+export function registerProvider(
+  token: string,
+  providerType: string,
+  credentials: Record<string, string>,
+): Promise<RegistrationResult> {
+  return apiFetch<RegistrationResult>(
+    "/providers/register",
+    { method: "POST", token, body: { provider_type: providerType, credentials }, timeout: 30_000 },
+  );
+}
+
+export interface AuthenticationResult {
+  status: string;
+  message: string;
+  provider_id?: string;
+}
+
+export function authenticateTeslaPersonal(token: string): Promise<AuthenticationResult> {
+  return apiFetch<AuthenticationResult>(
+    "/providers/tesla_personal/auth/authenticate",
+    { method: "POST", token, timeout: 60_000 },
+  );
+}

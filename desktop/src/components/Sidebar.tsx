@@ -4,12 +4,14 @@ import {
   Car,
   Server,
   ScrollText,
+  Zap,
   Settings,
 } from "lucide-react";
 
 const links = [
   { to: "/", icon: LayoutDashboard, label: "Dashboard" },
   { to: "/services", icon: Server, label: "Services" },
+  { to: "/providers", icon: Zap, label: "Providers" },
   { to: "/logs", icon: ScrollText, label: "Logs" },
   { to: "/settings", icon: Settings, label: "Settings" },
 ];

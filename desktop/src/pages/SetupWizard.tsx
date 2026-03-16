@@ -24,6 +24,7 @@ import {
   fetchProviderAuthStatus,
   triggerProviderLogin,
   submitProviderOtp,
+  registerProvider,
 } from "../api/providers";
 import { ApiError } from "../api/client";
 
@@ -766,6 +767,12 @@ export default function SetupWizard() {
         entries[envKey] = selectedChannels.has(ch.slug) ? "true" : "false";
       }
 
+      // Save provider credentials if Tesla Personal Account is selected
+      if (selectedProvider === "tesla_personal") {
+        entries["TESLA_USERNAME"] = formValues.TESLA_USERNAME || "";
+        entries["TESLA_PASSWORD"] = formValues.TESLA_PASSWORD || "";
+      }
+
       // Write .env
       await invoke("write_env_file", { entries });
 
@@ -812,6 +819,13 @@ export default function SetupWizard() {
 
       setLaunchPhase("provider_auth");
       const providerId = selectedProvider!;
+
+      // Skip provider auth for Tesla Personal (requires browser-based OAuth)
+      if (providerId === "tesla_personal") {
+        setLaunchPhase("done");
+        await finalizeLaunch(desktopSecret);
+        return;
+      }
 
       // Backend auto-triggers login on startup — poll status first
       for (let poll = 0; poll < 15; poll++) {
@@ -1124,7 +1138,27 @@ export default function SetupWizard() {
                   />
                 ))}
               </div>
-              <NavButtons onBack={goBack} onNext={() => setStep("channels")} />
+              <NavButtons
+                onBack={goBack}
+                onNext={async () => {
+                  // For Tesla Personal Account, submit credentials to register endpoint
+                  if (selectedProvider === "tesla_personal") {
+                    try {
+                      // No token needed during initial setup - endpoint is unauthenticated
+                      await registerProvider("", "tesla_personal", {
+                        username: formValues.TESLA_USERNAME || "",
+                        password: formValues.TESLA_PASSWORD || "",
+                      });
+                    } catch (e) {
+                      setError(
+                        `Provider setup failed: ${e instanceof ApiError ? e.message : String(e)}`,
+                      );
+                      return;
+                    }
+                  }
+                  setStep("channels");
+                }}
+              />
             </StepCard>
           )}
 

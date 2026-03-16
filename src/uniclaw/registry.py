@@ -87,8 +87,18 @@ class VehicleRegistry:
             logger.error("Vehicle discovery failed for %s: %s", provider_id, e)
 
     async def authenticate_all(self) -> None:
-        """Authenticate all providers and discover their vehicles."""
+        """Authenticate all providers and discover their vehicles.
+
+        Skips providers that require interactive authentication (e.g., TeslaPy).
+        """
         for pid, provider in self._providers.items():
+            # Skip TeslaPy - requires browser-based OAuth2 which must be done manually
+            if provider.provider_type == "tesla_personal":
+                logger.info(
+                    "Skipping TeslaPy auto-authentication - use desktop app to authenticate manually"
+                )
+                continue
+
             try:
                 success = await provider.authenticate()
                 if success:

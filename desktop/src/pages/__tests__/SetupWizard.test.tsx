@@ -362,7 +362,7 @@ describe("Provider Selection step", () => {
     renderWithProviders(<SetupWizard />);
     await goToProviderStep(user);
 
-    await user.click(screen.getByRole("button", { name: "Tesla" }));
+    await user.click(screen.getByRole("button", { name: "Tesla (Fleet API)" }));
     const nextBtn = screen.getByRole("button", { name: /next/i });
     expect(nextBtn).not.toBeDisabled();
   });
@@ -444,7 +444,7 @@ describe("Provider Credentials step", () => {
     const user = userEvent.setup();
     renderWithProviders(<SetupWizard />);
     await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Tesla" }));
+    await user.click(screen.getByRole("button", { name: "Tesla (Fleet API)" }));
     await user.click(screen.getByRole("button", { name: /next/i }));
     // Now on creds step for Tesla
     await user.click(screen.getByRole("button", { name: /next/i }));
@@ -1715,7 +1715,7 @@ describe("goBack navigation", () => {
     renderWithProviders(<SetupWizard />);
 
     await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Tesla" }));
+    await user.click(screen.getByRole("button", { name: "Tesla (Fleet API)" }));
     await user.click(screen.getByRole("button", { name: /next/i }));
     // Now on provider_creds
     await user.click(screen.getByRole("button", { name: /next/i }));
@@ -1723,7 +1723,7 @@ describe("goBack navigation", () => {
     expect(screen.getByText("Messaging Channels")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /back/i }));
     // Should go to provider_creds
-    expect(screen.getByText("Tesla Credentials")).toBeInTheDocument();
+    expect(screen.getByText("Tesla (Fleet API) Credentials")).toBeInTheDocument();
   });
 });
 

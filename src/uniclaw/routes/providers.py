@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..deps import _VALID_PROVIDER_ID, _providers_read_dep, _providers_write_dep, limiter
 from ..logging import get_logger
-from ..models import OtpSubmit
+from ..models import OtpSubmit, ProviderRegistrationRequest
 from ..registry import VehicleRegistry
 
 logger = get_logger(__name__)
@@ -89,6 +89,135 @@ async def provider_auth_otp(
                 "message": "OTP verified, login complete",
             }
     return {"status": "processing", "message": "OTP submitted, login in progress"}
+
+
+# ── Dynamic Provider Registration ──────────────────────────────────
+
+
+@router.post("/providers/register")
+@limiter.limit("5/minute")
+async def register_provider(
+    request: Request,
+    body: ProviderRegistrationRequest,
+):
+    """Dynamically register and authenticate a provider with the given credentials.
+
+    Used by SetupWizard to register providers like Tesla (Personal Account) that
+    require browser-based OAuth2 authentication.
+    """
+    provider_type = body.provider_type
+    credentials = body.credentials
+    reg = request.app.state.registry
+
+    try:
+        if provider_type == "tesla_personal":
+            from providers.tesla.teslapy_adapter import TeslaPyProvider
+
+            username = credentials.get("username", "")
+            password = credentials.get("password", "")
+
+            if not username or not password:
+                raise HTTPException(
+                    status_code=400, detail="Tesla credentials require username and password"
+                )
+
+            # Register the provider with credentials
+            provider = TeslaPyProvider(username=username, password=password)
+            reg.register_provider("tesla_personal", provider)
+
+            # For Tesla Personal Account, we don't authenticate immediately here because:
+            # 1. TeslaPy requires browser-based OAuth which won't work in headless Docker
+            # 2. The credentials are already set on the provider instance
+            # 3. When the app is fully running, the user can authenticate through the UI
+
+            return {
+                "status": "registered",
+                "provider_id": "tesla_personal",
+                "message": "Credentials saved. Full authentication will happen when app completes setup."
+            }
+
+        else:
+            raise HTTPException(status_code=400, detail=f"Unknown provider type: {provider_type}")
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Provider registration failed for %s: %s", provider_type, e)
+        raise HTTPException(status_code=500, detail=f"Provider registration failed: {e}") from e
+
+
+@router.post("/providers/tesla_personal/auth/authenticate")
+@limiter.limit("5/minute")
+async def authenticate_tesla(
+    request: Request,
+):
+    """Trigger Tesla Personal (TeslaPy) authentication.
+
+    This endpoint attempts to authenticate the Tesla Personal provider.
+    TeslaPy's OAuth2 flow requires browser interaction, so it will fail
+    in headless environments (Docker). Use this endpoint from the desktop
+    app where browser access is available.
+    """
+    reg = request.app.state.registry
+
+    try:
+        from pathlib import Path
+
+        provider = reg.get_provider("tesla_personal")
+        if not provider:
+            raise HTTPException(status_code=404, detail="Tesla Personal provider not found")
+
+        logger.info("Triggering Tesla Personal authentication...")
+
+        try:
+            # Attempt authentication
+            success = await provider.authenticate()
+
+            if success:
+                logger.info("Tesla Personal authentication successful")
+                # Discover vehicles now that we're authenticated
+                await reg.discover_vehicles("tesla_personal")
+                return {
+                    "status": "authenticated",
+                    "message": "Tesla authentication successful",
+                    "provider_id": "tesla_personal"
+                }
+            else:
+                error_msg = provider.login_error or "Authentication failed"
+                logger.warning("Tesla authentication failed: %s", error_msg)
+                raise HTTPException(status_code=401, detail=error_msg)
+
+        except EOFError:
+            # In headless environment, TeslaPy can't open a browser
+            # Check if we already have a cached token from a previous auth
+            cache_file = Path.home() / ".teslapy" / f"{provider.username}.json"
+
+            if cache_file.exists():
+                logger.info("Found cached Tesla token, attempting with cache...")
+                success = await provider.authenticate()
+                if success:
+                    logger.info("Tesla authenticated using cached token")
+                    await reg.discover_vehicles("tesla_personal")
+                    return {
+                        "status": "authenticated",
+                        "message": "Tesla authenticated using cached token",
+                        "provider_id": "tesla_personal"
+                    }
+
+            # No cached token available
+            logger.warning("Tesla OAuth requires browser - no cached token found")
+            raise HTTPException(
+                status_code=503,
+                detail="Tesla OAuth2 authentication requires browser interaction. "
+                       "To authenticate: 1) Run 'python -m teslapy --username <email>' locally to complete OAuth, "
+                       "2) The token will be cached in ~/.teslapy/, 3) Then authentication will work in the app."
+            )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Tesla authentication error: %s", e)
+        raise HTTPException(status_code=500, detail=f"Authentication failed: {str(e)}") from e
 
 
 # ── Provider OAuth2 Consent Flow ──────────────────────────────────

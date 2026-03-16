@@ -1442,6 +1442,37 @@ for i, v in enumerate(vehicles, 1):
     fi
   fi
 
+  # ── Tesla Personal Account Authentication (Optional) ──────────
+  if grep -qE '^TESLA_USERNAME=' .env 2>/dev/null; then
+    info "Tesla Personal Account credentials detected in .env"
+    ask "Authenticate Tesla Personal Account now? (requires browser)" "y"
+    if [[ "${REPLY:-y}" =~ ^[Yy]$ ]]; then
+      info "Opening browser for Tesla OAuth2 authentication..."
+
+      # Get vehicle service URL and token
+      VEHICLE_URL="http://localhost:8100"
+      TOKEN=$(grep '^VEHICLE_API_TOKEN=' .env 2>/dev/null | cut -d= -f2-)
+
+      if [[ -z "$TOKEN" ]]; then
+        warn "VEHICLE_API_TOKEN not found in .env — cannot authenticate"
+      else
+        # Trigger Tesla authentication
+        AUTH_RESPONSE=$(curl -s -X POST "$VEHICLE_URL/providers/tesla_personal/auth/authenticate" \
+          -H "Content-Type: application/json" \
+          -H "Authorization: Bearer $TOKEN" 2>/dev/null || echo "{}")
+
+        if echo "$AUTH_RESPONSE" | grep -q '"status":"authenticated"'; then
+          success "Tesla authentication successful!"
+        elif echo "$AUTH_RESPONSE" | grep -q '"detail"'; then
+          ERROR=$(echo "$AUTH_RESPONSE" | grep -o '"detail":"[^"]*"' | cut -d'"' -f4)
+          warn "Tesla authentication: $ERROR"
+        else
+          info "Tesla authentication in progress — watch the logs for completion"
+        fi
+      fi
+    fi
+  fi
+
   # ── Done ──────────────────────────────────────────────────────
   printf "\n"
   printf "  ${GREEN}${BOLD}UniClaw is running!${NC}\n"

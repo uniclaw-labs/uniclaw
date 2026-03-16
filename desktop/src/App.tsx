@@ -6,6 +6,7 @@ import Dashboard from "./pages/Dashboard";
 import VehicleDetail from "./pages/VehicleDetail";
 import Services from "./pages/Services";
 import Logs from "./pages/Logs";
+import Providers from "./pages/Providers";
 import Settings from "./pages/Settings";
 import SetupWizard from "./pages/SetupWizard";
 import { useSetupCheck } from "./hooks/useSetupCheck";
@@ -77,6 +78,7 @@ export default function App() {
         <Route path="/vehicles/:id" element={<VehicleDetail />} />
         <Route path="/services" element={<Services />} />
         <Route path="/logs" element={<Logs />} />
+        <Route path="/providers" element={<Providers />} />
         <Route path="/settings" element={<Settings />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
