@@ -29,6 +29,47 @@ export interface VehicleStatus {
   odometer: string | null;
   battery_12v_percent: number | null;
   last_synced: string | null;
+  power?: {
+    home_load_kw: number | null;
+    solar_kw: number | null;
+    battery_kw: number | null;
+    grid_kw: number | null;
+    battery_flow: string;
+    grid_flow: string;
+  } | null;
+  impact?: {
+    self_powered_percent_estimate: number | null;
+    operation_mode: string | null;
+    storm_mode_active: boolean;
+  } | null;
+  energy?: {
+    periods: {
+      today: {
+        generated_kwh: number | null;
+        home_used_kwh: number | null;
+        battery_charged_kwh: number | null;
+        battery_discharged_kwh: number | null;
+        grid_imported_kwh: number | null;
+        grid_exported_kwh: number | null;
+      };
+      week: {
+        generated_kwh: number | null;
+        home_used_kwh: number | null;
+        battery_charged_kwh: number | null;
+        battery_discharged_kwh: number | null;
+        grid_imported_kwh: number | null;
+        grid_exported_kwh: number | null;
+      };
+      month: {
+        generated_kwh: number | null;
+        home_used_kwh: number | null;
+        battery_charged_kwh: number | null;
+        battery_discharged_kwh: number | null;
+        grid_imported_kwh: number | null;
+        grid_exported_kwh: number | null;
+      };
+    };
+  } | null;
 }
 
 /** Combined summary + status for UI consumption */

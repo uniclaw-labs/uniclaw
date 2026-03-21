@@ -15,6 +15,17 @@ services:
     networks:
       - internal
 
+  teslapy-cache-init:
+    build:
+      context: .
+      target: vehicle-service
+    user: "0:0"
+    volumes:
+      - teslapy-cache:/app/.teslapy
+    command: sh -c "mkdir -p /app/.teslapy && chown -R vehicle:vehicle /app/.teslapy"
+    networks:
+      - internal
+
   vehicle-service:
     build:
       context: .
@@ -28,11 +39,14 @@ services:
       - ./.env:/app/.env:ro
       - ./secrets:/app/secrets:ro
       - vehicle-session:/app/data
+      - teslapy-cache:/app/.teslapy
     environment:
       - TOKEN_PERSIST_PATH=/app/data/vehicle_session.json
       - SECRETS_KEY_PATH=/app/secrets/encryption.key
     depends_on:
       encrypt-decrypt:
+        condition: service_completed_successfully
+      teslapy-cache-init:
         condition: service_completed_successfully
     restart: unless-stopped
     security_opt:
@@ -327,5 +341,6 @@ networks:
 
 volumes:
   vehicle-session:
+  teslapy-cache:
   zeroclaw-state:
   ollama-models:

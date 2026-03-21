@@ -59,7 +59,9 @@ export default function VehicleCard({ vehicle: v, onDelete }: Props) {
               {Math.round(s.ev_range_miles)} mi
             </span>
           )}
-          {s?.location && (
+          {s?.location &&
+            typeof s.location.lat === "number" &&
+            typeof s.location.lon === "number" && (
             <span className="flex items-center gap-1">
               <MapPin className="h-3 w-3" />
               {s.location.lat.toFixed(3)}, {s.location.lon.toFixed(3)}

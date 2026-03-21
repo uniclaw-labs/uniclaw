@@ -198,11 +198,26 @@ def _get_vehicle_meta(session: dict) -> dict:
     return {}
 
 
+def _is_powerwall_session(session: dict) -> bool:
+    """Return True when selected vehicle appears to be a Tesla Powerwall."""
+    vehicle_id = str(session.get("vehicle_id") or "")
+    if vehicle_id.startswith("tesla_pw_"):
+        return True
+    vehicle_meta = _get_vehicle_meta(session)
+    model = str(vehicle_meta.get("model") or "").lower()
+    return "powerwall" in model
+
+
+def _menu_text_for_session(session: dict) -> str:
+    return router.get_menu_text(powerwall_mode=_is_powerwall_session(session))
+
+
 def _handle_tool_result(messages: list[dict], command: str, session: dict) -> dict:
     """Process the tool result and format a human-readable response."""
     tool_results = _extract_tool_results(messages)
+    menu_text = _menu_text_for_session(session)
     if not tool_results:
-        return _make_text_response("No result received. " + router.MENU_TEXT)
+        return _make_text_response("No result received. " + menu_text)
 
     last_result = tool_results[-1]
     content = last_result.get("content", "")
@@ -210,7 +225,7 @@ def _handle_tool_result(messages: list[dict], command: str, session: dict) -> di
 
     if data is None:
         return _make_text_response(
-            formatter.format_command_result(command, False) + "\n\n" + router.MENU_TEXT
+            formatter.format_command_result(command, False) + "\n\n" + menu_text
         )
 
     # Check if the API returned an error
@@ -218,13 +233,24 @@ def _handle_tool_result(messages: list[dict], command: str, session: dict) -> di
         text = formatter.format_command_result(command, False)
     elif command == router.STATUS:
         vehicle_name = session.get("vehicle_name", "Your car")
-        vehicle_meta = _get_vehicle_meta(session)
-        text = formatter.format_status(
-            data,
-            vehicle_name,
-            vehicle_year=vehicle_meta.get("year"),
-            vehicle_model=vehicle_meta.get("model"),
-        )
+        if _is_powerwall_session(session):
+            text = formatter.format_powerwall_status(data, vehicle_name)
+        else:
+            vehicle_meta = _get_vehicle_meta(session)
+            text = formatter.format_status(
+                data,
+                vehicle_name,
+                vehicle_year=vehicle_meta.get("year"),
+                vehicle_model=vehicle_meta.get("model"),
+            )
+    elif command == router.ENERGY_TODAY:
+        text = formatter.format_powerwall_energy_period(data, "today")
+    elif command == router.ENERGY_WEEK:
+        text = formatter.format_powerwall_energy_period(data, "week")
+    elif command == router.ENERGY_MONTH:
+        text = formatter.format_powerwall_energy_period(data, "month")
+    elif command == router.IMPACT:
+        text = formatter.format_powerwall_impact(data)
     elif command == router.LOCATION:
         text = formatter.format_location(data)
     elif command in (
@@ -240,7 +266,7 @@ def _handle_tool_result(messages: list[dict], command: str, session: dict) -> di
     else:
         text = "Done."
 
-    return _make_text_response(text + "\n\n" + router.MENU_TEXT)
+    return _make_text_response(text + "\n\n" + menu_text)
 
 
 def _handle_vehicle_selection(text: str, session: dict, vehicles: list[dict]) -> dict | None:
@@ -259,7 +285,9 @@ def _handle_vehicle_selection(text: str, session: dict, vehicles: list[dict]) ->
             session["vehicle_id"] = v["id"]
             session["vehicle_name"] = v.get("name") or v.get("model") or "Your car"
             session["awaiting_vehicle_selection"] = False
-            return _make_text_response(f"Selected: {session['vehicle_name']}\n\n{router.MENU_TEXT}")
+            return _make_text_response(
+                f"Selected: {session['vehicle_name']}\n\n{_menu_text_for_session(session)}"
+            )
     except (ValueError, TypeError):
         pass
 
@@ -283,14 +311,15 @@ def _handle_first_interaction(session: dict) -> dict:
 def _handle_discovery_result(messages: list[dict], session: dict) -> dict:
     """Process the vehicle discovery result."""
     tool_results = _extract_tool_results(messages)
+    menu_text = _menu_text_for_session(session)
     if not tool_results:
-        return _make_text_response("Failed to discover vehicles. " + router.MENU_TEXT)
+        return _make_text_response("Failed to discover vehicles. " + menu_text)
 
     raw_content = tool_results[-1].get("content", "{}")
     data = _extract_json_body(raw_content) if isinstance(raw_content, str) else raw_content
 
     if data is None:
-        return _make_text_response("Failed to discover vehicles. " + router.MENU_TEXT)
+        return _make_text_response("Failed to discover vehicles. " + menu_text)
 
     vehicles = data.get("vehicles", []) if isinstance(data, dict) else []
 
@@ -304,9 +333,73 @@ def _handle_discovery_result(messages: list[dict], session: dict) -> dict:
         v = vehicles[0]
         session["vehicle_id"] = v["id"]
         session["vehicle_name"] = v.get("name") or v.get("model") or "Your car"
-        return _make_text_response(f"Connected to {session['vehicle_name']}.\n\n{router.MENU_TEXT}")
+        return _make_text_response(
+            f"Connected to {session['vehicle_name']}.\n\n{_menu_text_for_session(session)}"
+        )
 
     # Multiple vehicles — ask user to choose
+    session["awaiting_vehicle_selection"] = True
+    return _make_text_response(formatter.format_vehicle_menu(vehicles))
+
+
+def _handle_start_over(session: dict) -> dict:
+    """Return user to start/menu without losing discovered vehicles."""
+    session.pop("pending_command", None)
+    if session.get("awaiting_vehicle_selection") and session.get("vehicles"):
+        return _make_text_response(formatter.format_vehicle_menu(session["vehicles"]))
+
+    if session.get("vehicle_id"):
+        return _make_text_response(_menu_text_for_session(session))
+
+    if session.get("vehicles"):
+        vehicles = session["vehicles"]
+        if len(vehicles) == 1:
+            v = vehicles[0]
+            session["vehicle_id"] = v["id"]
+            session["vehicle_name"] = v.get("name") or v.get("model") or "Your car"
+            session["awaiting_vehicle_selection"] = False
+            return _make_text_response(
+                f"Connected to {session['vehicle_name']}.\n\n{_menu_text_for_session(session)}"
+            )
+        session["awaiting_vehicle_selection"] = True
+        return _make_text_response(formatter.format_vehicle_menu(vehicles))
+
+    return _handle_first_interaction(session)
+
+
+def _handle_switch_vehicle(session: dict) -> dict:
+    """Clear current vehicle selection and prompt user to choose a different one."""
+    session.pop("pending_command", None)
+    session.pop("vehicle_id", None)
+    session.pop("vehicle_name", None)
+
+    vehicles = session.get("vehicles", [])
+    if not vehicles:
+        return _handle_first_interaction(session)
+
+    if len(vehicles) == 1:
+        v = vehicles[0]
+        session["vehicle_id"] = v["id"]
+        session["vehicle_name"] = v.get("name") or v.get("model") or "Your car"
+        session["awaiting_vehicle_selection"] = False
+        return _make_text_response(
+            f"Connected to {session['vehicle_name']}.\n\n{_menu_text_for_session(session)}"
+        )
+
+    session["awaiting_vehicle_selection"] = True
+    return _make_text_response("Let's pick a different vehicle.\n\n" + formatter.format_vehicle_menu(vehicles))
+
+
+def _handle_main_menu(session: dict) -> dict:
+    """Return to the top-level vehicle selection menu."""
+    session.pop("pending_command", None)
+    session.pop("vehicle_id", None)
+    session.pop("vehicle_name", None)
+
+    vehicles = session.get("vehicles", [])
+    if not vehicles:
+        return _handle_first_interaction(session)
+
     session["awaiting_vehicle_selection"] = True
     return _make_text_response(formatter.format_vehicle_menu(vehicles))
 
@@ -429,9 +522,11 @@ async def _handle_gemma_hybrid(body: dict) -> Response | dict:
         return _handle_first_interaction(session)
 
     # Try deterministic command matching first
-    command = router.parse_command(user_text)
+    command = router.parse_command(user_text, powerwall_mode=_is_powerwall_session(session))
+    if command == router.MAIN_MENU:
+        return _handle_main_menu(session)
     if command == router.HELP:
-        return _make_text_response(router.MENU_TEXT)
+        return _make_text_response(_menu_text_for_session(session))
 
     if command is not None:
         # Recognized vehicle command — handle deterministically
@@ -482,9 +577,11 @@ def _handle_command_mode(body: dict) -> dict:
         return _handle_first_interaction(session)
 
     # Step 5: Parse command
-    command = router.parse_command(user_text)
+    command = router.parse_command(user_text, powerwall_mode=_is_powerwall_session(session))
+    if command == router.MAIN_MENU:
+        return _handle_main_menu(session)
     if command is None or command == router.HELP:
-        return _make_text_response(router.MENU_TEXT)
+        return _make_text_response(_menu_text_for_session(session))
 
     # Step 6: Build API call and return tool_call
     vehicle_id = session["vehicle_id"]

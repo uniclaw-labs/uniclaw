@@ -26,3 +26,8 @@ class ProviderRegistrationRequest(BaseModel):
     """Request to register and authenticate a provider with credentials."""
     provider_type: str = Field(..., pattern=r"^[a-z_]+$")
     credentials: dict = Field(...)  # Provider-specific credentials
+
+
+class TeslaAuthRequest(BaseModel):
+    callback_url: str | None = Field(default=None, max_length=4096)
+    force_oauth: bool = False

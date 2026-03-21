@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { load } from "@tauri-apps/plugin-store";
@@ -24,9 +24,10 @@ import {
   fetchProviderAuthStatus,
   triggerProviderLogin,
   submitProviderOtp,
-  registerProvider,
+  authenticateTeslaPersonal,
 } from "../api/providers";
 import { ApiError } from "../api/client";
+import { authenticateTeslaPersonalAutomated } from "../utils/teslaOAuth";
 
 // ═══════════════════════════════════════════════════════════════════
 // Provider & Channel definitions (mirroring setup.sh)
@@ -125,6 +126,14 @@ const PROVIDER_GROUPS: { label: string; providers: ProviderDef[] }[] = [
             options: ["NA", "EU"],
             default: "NA",
           },
+        ],
+      },
+      {
+        name: "Acura",
+        slug: "acura",
+        fields: [
+          { key: "ACURA_USERNAME", label: "Email", type: "text" },
+          { key: "ACURA_PASSWORD", label: "Password", type: "password" },
         ],
       },
       {
@@ -332,10 +341,7 @@ const PROVIDER_GROUPS: { label: string; providers: ProviderDef[] }[] = [
       {
         name: "Tesla (Personal Account)",
         slug: "tesla_personal",
-        fields: [
-          { key: "TESLA_USERNAME", label: "Email", type: "text" },
-          { key: "TESLA_PASSWORD", label: "Password", type: "password" },
-        ],
+        fields: [],
       },
       {
         name: "Ford",
@@ -610,6 +616,7 @@ export default function SetupWizard() {
   const [step, setStep] = useState<Step>("docker");
   const [selectedProvider, setSelectedProvider] = useState<string | null>(null);
   const [selectedChannels, setSelectedChannels] = useState<Set<string>>(new Set());
+  const [channelsNeedingCreds, setChannelsNeedingCreds] = useState<string[]>([]);
   const [channelCredIndex, setChannelCredIndex] = useState(0);
   const [formValues, setFormValues] = useState<Record<string, string>>({});
   const [aiMode, setAiMode] = useState<AiMode>("cloud");
@@ -626,17 +633,33 @@ export default function SetupWizard() {
   const [otpAttempts, setOtpAttempts] = useState(0);
   const [otpError, setOtpError] = useState<string | null>(null);
   const [otpTimeoutAt, setOtpTimeoutAt] = useState<number | null>(null);
+  const [teslaAuthCompletedInSetup, setTeslaAuthCompletedInSetup] = useState(false);
+  const [providerConfiguredInSetup, setProviderConfiguredInSetup] = useState(false);
   const desktopSecretRef = useRef("");
 
   const dockerCheck = useDockerCheck();
   const dockerStart = useDockerStart();
   const auth = useAuthStore();
 
-  const provider = ALL_PROVIDERS.find((p) => p.slug === selectedProvider);
-  const channelList = Array.from(selectedChannels)
-    .map((slug) => ALL_CHANNELS.find((c) => c.slug === slug))
-    .filter(Boolean) as ChannelDef[];
-  const currentChannelCred = channelList[channelCredIndex];
+  const provider = useMemo(
+    () => ALL_PROVIDERS.find((p) => p.slug === selectedProvider),
+    [selectedProvider],
+  );
+  const channelList = useMemo(
+    () =>
+      Array.from(selectedChannels)
+        .map((slug) => ALL_CHANNELS.find((c) => c.slug === slug))
+        .filter(Boolean) as ChannelDef[],
+    [selectedChannels],
+  );
+  const channelCredList = useMemo(
+    () =>
+      channelsNeedingCreds
+        .map((slug) => ALL_CHANNELS.find((c) => c.slug === slug))
+        .filter(Boolean) as ChannelDef[],
+    [channelsNeedingCreds],
+  );
+  const currentChannelCred = channelCredList[channelCredIndex];
 
   const setField = (key: string, value: string) => {
     setFormValues((prev) => ({ ...prev, [key]: value }));
@@ -653,6 +676,35 @@ export default function SetupWizard() {
 
   const cloudProviderDef = CLOUD_PROVIDERS.find((p) => p.id === cloudProvider)!;
   const cloudApiKey = formValues[cloudProviderDef.envKey] ?? "";
+
+  const isOptionalField = (field: FieldDef): boolean => {
+    const text = `${field.label} ${field.hint ?? ""}`.toLowerCase();
+    return text.includes("optional");
+  };
+
+  const hasExistingFieldValue = (
+    field: FieldDef,
+    existingValues: Record<string, string>,
+  ): boolean => {
+    const current = (formValues[field.key] ?? "").trim();
+    const plain = (existingValues[field.key] ?? "").trim();
+    const encrypted = (existingValues[`${field.key}_ENCRYPTED`] ?? "").trim();
+    const fallback = (field.default ?? "").trim();
+
+    return Boolean(current || plain || encrypted || fallback);
+  };
+
+  const hasRequiredProviderCredentials = useMemo(() => {
+    if (!selectedProvider || selectedProvider === "demo") return true;
+    if (!provider) return false;
+    if (selectedProvider === "tesla_personal") return teslaAuthCompletedInSetup;
+
+    const requiredFields = provider.fields.filter((field) => !isOptionalField(field));
+    return requiredFields.every((field) => {
+      const value = (formValues[field.key] ?? field.default ?? "").trim();
+      return value.length > 0;
+    });
+  }, [selectedProvider, provider, teslaAuthCompletedInSetup, formValues]);
 
   // Clear setup-complete when entering wizard (allows re-running setup)
   useEffect(() => {
@@ -686,19 +738,66 @@ export default function SetupWizard() {
     return () => clearTimeout(timer);
   }, [cloudProvider, cloudApiKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const stepIndex = STEP_LABELS.findIndex((s) => s.step === step);
+  // Pre-fill form with existing credentials when provider is selected
+  useEffect(() => {
+    const prefillProvider = async () => {
+      if (!selectedProvider || selectedProvider === "demo") return;
+      const prov = provider;
+      if (!prov) return;
+
+      const keys = prov.fields.map((f) => f.key);
+      if (keys.length === 0) return;
+
+      try {
+        const existingValues = await invoke<Record<string, string>>(
+          "read_env_values",
+          { keys }
+        );
+        setFormValues((prev) => ({ ...prev, ...existingValues }));
+      } catch {
+        // Silently fail if .env doesn't exist yet
+      }
+    };
+    prefillProvider();
+  }, [selectedProvider, provider]);
+
+  // Pre-fill form with existing credentials when channels are selected
+  useEffect(() => {
+    const prefillChannels = async () => {
+      if (channelList.length === 0) return;
+
+      const keys = channelList.flatMap((ch) => ch.fields.map((f) => f.key));
+      if (keys.length === 0) return;
+
+      try {
+        const existingValues = await invoke<Record<string, string>>(
+          "read_env_values",
+          { keys }
+        );
+        setFormValues((prev) => ({ ...prev, ...existingValues }));
+      } catch {
+        // Silently fail if .env doesn't exist yet
+      }
+    };
+    prefillChannels();
+  }, [channelList]);
+
+  const showProviderCredentialsStep =
+    selectedProvider !== "demo" && (provider?.fields.length ?? 0) > 0;
+  const visibleStepLabels = STEP_LABELS.filter(
+    (s) => s.step !== "provider_creds" || showProviderCredentialsStep,
+  );
+  const stepIndex = visibleStepLabels.findIndex((s) => s.step === step);
 
   const goBack = () => {
     if (step === "channel_creds" && channelCredIndex > 0) {
       setChannelCredIndex(channelCredIndex - 1);
       return;
     }
-    const steps: Step[] = STEP_LABELS.map((s) => s.step);
+    const steps: Step[] = visibleStepLabels.map((s) => s.step);
     let prevIdx = stepIndex - 1;
     // Skip channel_creds if no channels selected
-    if (steps[prevIdx] === "channel_creds" && channelList.length === 0) prevIdx--;
-    // Skip provider_creds if demo
-    if (steps[prevIdx] === "provider_creds" && selectedProvider === "demo") prevIdx--;
+    if (steps[prevIdx] === "channel_creds" && channelCredList.length === 0) prevIdx--;
     if (prevIdx >= 0) setStep(steps[prevIdx]);
   };
 
@@ -767,11 +866,7 @@ export default function SetupWizard() {
         entries[envKey] = selectedChannels.has(ch.slug) ? "true" : "false";
       }
 
-      // Save provider credentials if Tesla Personal Account is selected
-      if (selectedProvider === "tesla_personal") {
-        entries["TESLA_USERNAME"] = formValues.TESLA_USERNAME || "";
-        entries["TESLA_PASSWORD"] = formValues.TESLA_PASSWORD || "";
-      }
+      // Tesla Personal Account uses cached token - no credentials needed
 
       // Write .env
       await invoke("write_env_file", { entries });
@@ -820,11 +915,34 @@ export default function SetupWizard() {
       setLaunchPhase("provider_auth");
       const providerId = selectedProvider!;
 
-      // Skip provider auth for Tesla Personal (requires browser-based OAuth)
+      // Tesla Personal: authenticate from setup flow using in-app Tesla OAuth
       if (providerId === "tesla_personal") {
-        setLaunchPhase("done");
-        await finalizeLaunch(desktopSecret);
-        return;
+        try {
+          const teslaStatus = await fetchProviderAuthStatus(token, providerId).catch(() => null);
+          if (!teslaStatus?.authenticated) {
+            if (teslaAuthCompletedInSetup) {
+              const launchTeslaAuth = await authenticateTeslaPersonal(token).catch(() => null);
+              if (launchTeslaAuth?.status !== "authenticated") {
+                await authenticateTeslaPersonalAutomated(token);
+              }
+            } else {
+              await authenticateTeslaPersonalAutomated(token);
+            }
+          }
+
+          const postAuthStatus = await fetchProviderAuthStatus(token, providerId).catch(() => null);
+          if (!postAuthStatus?.authenticated) {
+            throw new Error("Tesla authentication did not complete. Please retry sign-in.");
+          }
+
+          setLaunchPhase("done");
+          await finalizeLaunch(desktopSecret);
+          return;
+        } catch (e) {
+          throw new Error(
+            `Tesla authentication failed: ${e instanceof ApiError ? e.message : String(e)}`,
+          );
+        }
       }
 
       // Backend auto-triggers login on startup — poll status first
@@ -874,7 +992,7 @@ export default function SetupWizard() {
       setLaunchPhase("done");
       await finalizeLaunch(desktopSecret);
     } catch (e) {
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e));
       setLaunchPhase("error");
     }
   };
@@ -989,7 +1107,7 @@ export default function SetupWizard() {
           <span className="text-lg font-semibold">UniClaw Setup</span>
         </div>
         <nav className="space-y-1">
-          {STEP_LABELS.map((s, i) => {
+          {visibleStepLabels.map((s, i) => {
             const isCurrent = s.step === step;
             const isDone = i < stepIndex;
             return (
@@ -1103,8 +1221,63 @@ export default function SetupWizard() {
               </div>
               <NavButtons
                 onBack={goBack}
-                onNext={() => {
-                  if (selectedProvider === "demo") {
+                onNext={async () => {
+                  if (selectedProvider === "demo" || provider?.fields.length === 0) {
+                    if (selectedProvider === "tesla_personal") {
+                      try {
+                        let apiReady = await invoke<boolean>("api_health_check").catch(() => false);
+                        if (!apiReady) {
+                          await dockerStart.mutateAsync({ build: false });
+                          for (let attempt = 0; attempt < 20; attempt++) {
+                            await new Promise((r) => setTimeout(r, 1000));
+                            apiReady = await invoke<boolean>("api_health_check").catch(() => false);
+                            if (apiReady) break;
+                          }
+                        }
+                        if (apiReady) {
+                          let token = useAuthStore.getState().getToken();
+                          if (!token) {
+                            const store = await load("app-state.json");
+                            const savedClientId = (await store.get("oauth_client_id")) as string | null;
+                            const savedClientSecret = (await store.get("oauth_client_secret")) as string | null;
+                            if (savedClientId && savedClientSecret) {
+                              await useAuthStore.getState().authenticate(savedClientId, savedClientSecret);
+                              token = useAuthStore.getState().getToken();
+                            }
+                          }
+
+                          if (!token) {
+                            try {
+                              const envValues = await invoke<Record<string, string>>(
+                                "read_env_values",
+                                {
+                                  keys: ["OAUTH_DESKTOP_CLIENT_ID", "OAUTH_DESKTOP_CLIENT_SECRET"],
+                                },
+                              );
+                              const envClientId = (envValues["OAUTH_DESKTOP_CLIENT_ID"] || "").trim();
+                              const envClientSecret = (envValues["OAUTH_DESKTOP_CLIENT_SECRET"] || "").trim();
+                              if (envClientId && envClientSecret) {
+                                await useAuthStore.getState().authenticate(envClientId, envClientSecret);
+                                token = useAuthStore.getState().getToken();
+                              }
+                            } catch {
+                              // Continue without blocking; Tesla auth will run during Launch.
+                            }
+                          }
+
+                          await authenticateTeslaPersonalAutomated(token || undefined, true);
+                          setTeslaAuthCompletedInSetup(true);
+                          setProviderConfiguredInSetup(true);
+                        } else {
+                          throw new Error("Vehicle service is not ready yet. Please retry in a few seconds.");
+                        }
+                      } catch (e) {
+                        setError(e instanceof Error ? e.message : String(e));
+                        return;
+                      }
+                    } else {
+                      setProviderConfiguredInSetup(true);
+                    }
                     setStep("channels");
                   } else {
                     if (provider) {
@@ -1141,21 +1314,18 @@ export default function SetupWizard() {
               <NavButtons
                 onBack={goBack}
                 onNext={async () => {
-                  // For Tesla Personal Account, submit credentials to register endpoint
-                  if (selectedProvider === "tesla_personal") {
-                    try {
-                      // No token needed during initial setup - endpoint is unauthenticated
-                      await registerProvider("", "tesla_personal", {
-                        username: formValues.TESLA_USERNAME || "",
-                        password: formValues.TESLA_PASSWORD || "",
-                      });
-                    } catch (e) {
-                      setError(
-                        `Provider setup failed: ${e instanceof ApiError ? e.message : String(e)}`,
-                      );
-                      return;
-                    }
+                  const missingRequired = provider.fields.filter((field) => {
+                    if (isOptionalField(field)) return false;
+                    const value = (formValues[field.key] ?? field.default ?? "").trim();
+                    return value.length === 0;
+                  });
+
+                  if (missingRequired.length > 0) {
+                    setError(`Please fill required provider fields: ${missingRequired.map((f) => f.label).join(", ")}`);
+                    return;
                   }
+
+                  setProviderConfiguredInSetup(true);
                   setStep("channels");
                 }}
               />
@@ -1194,7 +1364,7 @@ export default function SetupWizard() {
               </div>
               <NavButtons
                 onBack={goBack}
-                onNext={() => {
+                onNext={async () => {
                   if (channelList.length > 0) {
                     for (const ch of channelList) {
                       for (const f of ch.fields) {
@@ -1203,14 +1373,67 @@ export default function SetupWizard() {
                         }
                       }
                     }
-                    setChannelCredIndex(0);
-                    setStep("channel_creds");
+
+                    try {
+                      const envKeys = new Set<string>();
+                      for (const ch of channelList) {
+                        for (const field of ch.fields) {
+                          envKeys.add(field.key);
+                          envKeys.add(`${field.key}_ENCRYPTED`);
+                        }
+                      }
+
+                      const existingValues = await invoke<Record<string, string>>(
+                        "read_env_values",
+                        { keys: Array.from(envKeys) },
+                      );
+
+                      const needingCreds = channelList
+                        .filter((ch) =>
+                          ch.fields.some(
+                            (field) => !isOptionalField(field) && !hasExistingFieldValue(field, existingValues),
+                          ),
+                        )
+                        .map((ch) => ch.slug);
+
+                      setChannelsNeedingCreds(needingCreds);
+
+                      if (needingCreds.length > 0) {
+                        setChannelCredIndex(0);
+                        setStep("channel_creds");
+                      } else {
+                        setStep("ai");
+                      }
+                    } catch {
+                      setChannelsNeedingCreds(channelList.map((ch) => ch.slug));
+                      setChannelCredIndex(0);
+                      setStep("channel_creds");
+                    }
                   } else {
+                    setChannelsNeedingCreds([]);
                     setStep("ai");
                   }
                 }}
-                nextLabel={channelList.length === 0 ? "Skip" : "Next"}
+                nextLabel={
+                  channelList.length === 0 && providerConfiguredInSetup && hasRequiredProviderCredentials
+                    ? "Skip"
+                    : "Next"
+                }
+                nextDisabled={
+                  channelList.length === 0 && (!providerConfiguredInSetup || !hasRequiredProviderCredentials)
+                }
               />
+              {selectedChannels.has("telegram") ? (
+                <p className="text-xs text-gray-500">
+                  Telegram credentials are reused automatically. If your bot token and allowed user are already
+                  configured, Telegram config is skipped.
+                </p>
+              ) : (
+                <p className="text-xs text-gray-500">
+                  Saved channel credentials are reused automatically. If required values are already configured,
+                  channel config is skipped.
+                </p>
+              )}
             </StepCard>
           )}
 
@@ -1233,7 +1456,7 @@ export default function SetupWizard() {
               <NavButtons
                 onBack={goBack}
                 onNext={() => {
-                  if (channelCredIndex < channelList.length - 1) {
+                  if (channelCredIndex < channelCredList.length - 1) {
                     setChannelCredIndex(channelCredIndex + 1);
                   } else {
                     setStep("ai");
@@ -1341,7 +1564,12 @@ export default function SetupWizard() {
                 onBack={goBack}
                 onNext={() => setStep("launch")}
                 nextLabel={
-                  aiMode === "cloud" && !cloudApiKey ? "Skip" : "Next"
+                  aiMode === "cloud" && !cloudApiKey && providerConfiguredInSetup && hasRequiredProviderCredentials
+                    ? "Skip"
+                    : "Next"
+                }
+                nextDisabled={
+                  aiMode === "cloud" && !cloudApiKey && (!providerConfiguredInSetup || !hasRequiredProviderCredentials)
                 }
               />
             </StepCard>

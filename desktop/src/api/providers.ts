@@ -83,11 +83,25 @@ export interface AuthenticationResult {
   status: string;
   message: string;
   provider_id?: string;
+  authorization_url?: string;
 }
 
-export function authenticateTeslaPersonal(token: string): Promise<AuthenticationResult> {
+export function authenticateTeslaPersonal(
+  token: string,
+  callbackUrl?: string,
+  forceOAuth = false,
+): Promise<AuthenticationResult> {
+  const body: Record<string, unknown> = {};
+  if (callbackUrl) body.callback_url = callbackUrl;
+  if (forceOAuth) body.force_oauth = true;
+
   return apiFetch<AuthenticationResult>(
     "/providers/tesla_personal/auth/authenticate",
-    { method: "POST", token, timeout: 60_000 },
+    {
+      method: "POST",
+      token,
+      body: Object.keys(body).length ? body : undefined,
+      timeout: 60_000,
+    },
   );
 }

@@ -97,6 +97,7 @@ pub const ALLOWED_ENV_KEYS: &[&str] = &[
     "TESLA_VIN",
     "TESLA_USERNAME",
     "TESLA_PASSWORD",
+    "TESLA_ACCOUNT_TYPE",
     // ── Ford ──
     "FORD_USERNAME",
     "FORD_PASSWORD",

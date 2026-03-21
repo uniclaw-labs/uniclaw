@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useAuthStore } from "../stores/authStore";
-import { fetchProviders, authenticateTeslaPersonal, type Provider } from "../api/providers";
+import { fetchProviders, type Provider } from "../api/providers";
+import { authenticateTeslaPersonalAutomated } from "../utils/teslaOAuth";
 
 export default function Providers() {
   const auth = useAuthStore();
@@ -26,11 +27,12 @@ export default function Providers() {
     }
   }
 
-  async function handleTeslaAuth() {
+  async function handleTeslaAuth(forceOAuth = false) {
     try {
       setAuthenticating("tesla_personal");
       setError(null);
-      await authenticateTeslaPersonal(auth.token || "");
+      await authenticateTeslaPersonalAutomated(auth.token || "", forceOAuth);
+
       // Reload providers to show updated status
       await loadProviders();
     } catch (e) {
@@ -89,15 +91,17 @@ export default function Providers() {
                 </div>
 
                 {/* Tesla Personal Auth Button */}
-                {provider.id === "tesla_personal" && !provider.authenticated && (
+                {provider.id === "tesla_personal" && (
                   <button
-                    onClick={handleTeslaAuth}
+                    onClick={() => handleTeslaAuth(true)}
                     disabled={authenticating === "tesla_personal"}
                     className="ml-4 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
                   >
                     {authenticating === "tesla_personal"
                       ? "Authenticating..."
-                      : "Authenticate"}
+                      : provider.authenticated
+                        ? "Re-authenticate"
+                        : "Authenticate"}
                   </button>
                 )}
               </div>

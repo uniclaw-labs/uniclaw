@@ -17,9 +17,24 @@ MENU_TEXT = (
     "7. Stop charging\n"
     "8. Find my car\n"
     "9. Refresh data\n"
-    "0. Help\n"
+    "0. Main menu\n"
     "\n"
-    "Reply with a number or keyword."
+    "Reply with a number or keyword.\n"
+    "Reply 0 anytime to show this menu."
+)
+
+POWERWALL_MENU_TEXT = (
+    "Powerwall Commands:\n"
+    "1. Current power status\n"
+    "2. Energy generated today\n"
+    "3. Energy generated this week\n"
+    "4. Energy generated this month\n"
+    "5. Impact summary\n"
+    "6. Refresh data\n"
+    "0. Main menu\n"
+    "\n"
+    "Reply with a number or keyword.\n"
+    "Reply 0 to return to the main menu."
 )
 
 # Canonical command names
@@ -33,6 +48,21 @@ CHARGE_STOP = "charge_stop"
 LOCATION = "location"
 REFRESH = "refresh"
 HELP = "help"
+MAIN_MENU = "main_menu"
+ENERGY_TODAY = "energy_today"
+ENERGY_WEEK = "energy_week"
+ENERGY_MONTH = "energy_month"
+IMPACT = "impact"
+
+_START_OVER_PATTERNS: list[re.Pattern[str]] = [
+    re.compile(r"^/start$", re.I),
+    re.compile(r"\b(start over|restart|home|main menu|go back|back to start)\b", re.I),
+]
+
+_SWITCH_VEHICLE_PATTERNS: list[re.Pattern[str]] = [
+    re.compile(r"\b(switch|change|select)\s+(car|vehicle)\b", re.I),
+    re.compile(r"\b(other|different)\s+(car|vehicle)\b", re.I),
+]
 
 # Number → command mapping
 _NUMBER_MAP: dict[str, str] = {
@@ -45,7 +75,17 @@ _NUMBER_MAP: dict[str, str] = {
     "7": CHARGE_STOP,
     "8": LOCATION,
     "9": REFRESH,
-    "0": HELP,
+    "0": MAIN_MENU,
+}
+
+_POWERWALL_NUMBER_MAP: dict[str, str] = {
+    "1": STATUS,
+    "2": ENERGY_TODAY,
+    "3": ENERGY_WEEK,
+    "4": ENERGY_MONTH,
+    "5": IMPACT,
+    "6": REFRESH,
+    "0": MAIN_MENU,
 }
 
 # Keyword patterns → command mapping (checked in order)
@@ -65,8 +105,36 @@ _KEYWORD_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\b(help|menu|commands|options|\?)\b", re.I), HELP),
 ]
 
+_POWERWALL_KEYWORD_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\b(status|power|current power|battery)\b", re.I), STATUS),
+    (
+        re.compile(
+            r"\b(energy|generated|solar generation)\b.*\b(today|daily)\b|\b(today|daily)\b.*\b(energy|generated)\b",
+            re.I,
+        ),
+        ENERGY_TODAY,
+    ),
+    (
+        re.compile(
+            r"\b(energy|generated|solar generation)\b.*\b(week|weekly)\b|\b(week|weekly)\b.*\b(energy|generated)\b",
+            re.I,
+        ),
+        ENERGY_WEEK,
+    ),
+    (
+        re.compile(
+            r"\b(energy|generated|solar generation)\b.*\b(month|monthly)\b|\b(month|monthly)\b.*\b(energy|generated)\b",
+            re.I,
+        ),
+        ENERGY_MONTH,
+    ),
+    (re.compile(r"\b(impact|self[- ]powered|storm watch|mode)\b", re.I), IMPACT),
+    (re.compile(r"\b(refresh|sync|update)\b", re.I), REFRESH),
+    (re.compile(r"\b(help|menu|commands|options|\?)\b", re.I), HELP),
+]
 
-def parse_command(text: str) -> str | None:
+
+def parse_command(text: str, *, powerwall_mode: bool = False) -> str | None:
     """Parse user text into a canonical command name.
 
     Returns None if no command is recognized.
@@ -76,15 +144,32 @@ def parse_command(text: str) -> str | None:
         return None
 
     # Try exact number match first
-    if stripped in _NUMBER_MAP:
-        return _NUMBER_MAP[stripped]
+    number_map = _POWERWALL_NUMBER_MAP if powerwall_mode else _NUMBER_MAP
+    if stripped in number_map:
+        return number_map[stripped]
 
     # Try keyword patterns
-    for pattern, command in _KEYWORD_PATTERNS:
+    keyword_patterns = _POWERWALL_KEYWORD_PATTERNS if powerwall_mode else _KEYWORD_PATTERNS
+    for pattern, command in keyword_patterns:
         if pattern.search(stripped):
             return command
 
     return None
+
+
+def get_menu_text(*, powerwall_mode: bool = False) -> str:
+    """Return menu text appropriate for the selected vehicle type."""
+    return POWERWALL_MENU_TEXT if powerwall_mode else MENU_TEXT
+
+
+def is_start_over_request(text: str) -> bool:
+    """Legacy helper retained for compatibility; start-over phrases are disabled."""
+    return False
+
+
+def is_switch_vehicle_request(text: str) -> bool:
+    """Legacy helper retained for compatibility; switch phrases are disabled."""
+    return False
 
 
 def build_api_call(
@@ -111,6 +196,10 @@ def build_api_call(
         CHARGE_STOP: ("POST", f"{prefix}/charge/stop", None),
         LOCATION: ("GET", f"{prefix}/status", None),
         REFRESH: ("POST", f"{prefix}/refresh", None),
+        ENERGY_TODAY: ("GET", f"{prefix}/status", None),
+        ENERGY_WEEK: ("GET", f"{prefix}/status", None),
+        ENERGY_MONTH: ("GET", f"{prefix}/status", None),
+        IMPACT: ("GET", f"{prefix}/status", None),
     }
     if command not in calls:
         raise ValueError(f"No API call for command: {command}")

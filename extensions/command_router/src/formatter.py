@@ -167,6 +167,99 @@ def format_status(
     return "\n".join(lines)
 
 
+def format_powerwall_energy_period(status: dict, period: str) -> str:
+    """Format Powerwall energy summary for a selected period."""
+    energy = status.get("energy") or {}
+    periods = energy.get("periods") or {}
+    period_data = periods.get(period) or {}
+
+    label = {
+        "today": "Today",
+        "week": "This Week",
+        "month": "This Month",
+    }.get(period, period.title())
+
+    generated = period_data.get("generated_kwh")
+    home_used = period_data.get("home_used_kwh")
+    battery_charged = period_data.get("battery_charged_kwh")
+    battery_discharged = period_data.get("battery_discharged_kwh")
+    grid_imported = period_data.get("grid_imported_kwh")
+    grid_exported = period_data.get("grid_exported_kwh")
+
+    def _fmt(value: float | int | None) -> str:
+        if value is None:
+            return "n/a"
+        return f"{float(value):.2f} kWh"
+
+    lines = [f"⚡ Powerwall Energy — {label}", ""]
+    lines.append(f"☀️ Generated: {_fmt(generated)}")
+    lines.append(f"🏠 Home used: {_fmt(home_used)}")
+    lines.append(f"🔋 Battery charged: {_fmt(battery_charged)}")
+    lines.append(f"🔋 Battery discharged: {_fmt(battery_discharged)}")
+    lines.append(f"⬇️ Grid import: {_fmt(grid_imported)}")
+    lines.append(f"⬆️ Grid export: {_fmt(grid_exported)}")
+    return "\n".join(lines)
+
+
+def format_powerwall_impact(status: dict) -> str:
+    """Format Powerwall impact summary."""
+    impact = status.get("impact") or {}
+    operation_mode = impact.get("operation_mode") or "unknown"
+    storm_mode_active = bool(impact.get("storm_mode_active"))
+    self_powered = impact.get("self_powered_percent_estimate")
+
+    lines = ["🌱 Powerwall Impact", ""]
+    lines.append(f"Mode: {operation_mode}")
+    lines.append(f"Storm Watch: {'active' if storm_mode_active else 'off'}")
+    if self_powered is None:
+        lines.append("Self-powered (est.): n/a")
+    else:
+        lines.append(f"Self-powered (est.): {float(self_powered):.1f}%")
+    return "\n".join(lines)
+
+
+def format_powerwall_status(status: dict, vehicle_name: str = "Your home") -> str:
+    """Format a concise Powerwall status summary for chat channels."""
+    power = status.get("power") or {}
+    impact = status.get("impact") or {}
+    today = ((status.get("energy") or {}).get("periods") or {}).get("today") or {}
+
+    battery_percent = status.get("battery_percent")
+    home_load_kw = power.get("home_load_kw")
+    solar_kw = power.get("solar_kw")
+    battery_kw = power.get("battery_kw")
+    grid_kw = power.get("grid_kw")
+    self_powered = impact.get("self_powered_percent_estimate")
+    generated_today = today.get("generated_kwh")
+    grid_import_today = today.get("grid_imported_kwh")
+
+    def _fmt_pct(value: float | int | None, decimals: int = 1) -> str:
+        if value is None:
+            return "n/a"
+        return f"{float(value):.{decimals}f}%"
+
+    def _fmt_kw(value: float | int | None) -> str:
+        if value is None:
+            return "n/a"
+        return f"{float(value):.2f} kW"
+
+    def _fmt_kwh(value: float | int | None) -> str:
+        if value is None:
+            return "n/a"
+        return f"{float(value):.2f} kWh"
+
+    lines = [f"⚡ {vehicle_name} — Powerwall Status", ""]
+    lines.append(f"🔋 Current battery: {_fmt_pct(battery_percent, 2)}")
+    lines.append(f"🏠 Home load: {_fmt_kw(home_load_kw)}")
+    lines.append(f"☀️ Solar generation: {_fmt_kw(solar_kw)}")
+    lines.append(f"🔋 Battery power: {_fmt_kw(battery_kw)}")
+    lines.append(f"🔌 Grid power: {_fmt_kw(grid_kw)}")
+    lines.append(f"🌱 Self-powered (est.): {_fmt_pct(self_powered, 1)}")
+    lines.append(f"📈 Generated today: {_fmt_kwh(generated_today)}")
+    lines.append(f"⬇️ Grid import (today): {_fmt_kwh(grid_import_today)}")
+    return "\n".join(lines)
+
+
 def format_location(status: dict) -> str:
     """Extract location from status and format as a maps link."""
     loc = status.get("location", {})

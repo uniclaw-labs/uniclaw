@@ -3,13 +3,14 @@
 import asyncio
 import secrets
 import time
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ..deps import _VALID_PROVIDER_ID, _providers_read_dep, _providers_write_dep, limiter
 from ..logging import get_logger
-from ..models import OtpSubmit, ProviderRegistrationRequest
-from ..registry import VehicleRegistry
+from ..models import OtpSubmit, ProviderRegistrationRequest, TeslaAuthRequest
+from ..registry import ProviderNotFoundError, VehicleRegistry
 
 logger = get_logger(__name__)
 
@@ -150,6 +151,7 @@ async def register_provider(
 @limiter.limit("5/minute")
 async def authenticate_tesla(
     request: Request,
+    body: TeslaAuthRequest | None = None,
 ):
     """Trigger Tesla Personal (TeslaPy) authentication.
 
@@ -159,33 +161,138 @@ async def authenticate_tesla(
     app where browser access is available.
     """
     reg = request.app.state.registry
+    settings = request.app.state.settings
 
     try:
         from pathlib import Path
 
-        provider = reg.get_provider("tesla_personal")
-        if not provider:
-            raise HTTPException(status_code=404, detail="Tesla Personal provider not found")
+        try:
+            provider = reg.get_provider("tesla_personal")
+        except ProviderNotFoundError:
+            from providers.tesla.teslapy_adapter import TeslaPyProvider
+
+            bootstrap_username = ""
+            try:
+                bootstrap_username = (settings.get_tesla_username() or "").strip()
+            except Exception:
+                bootstrap_username = ""
+
+            if not bootstrap_username:
+                cache_dir = Path.home() / ".teslapy"
+                cache_files = sorted(cache_dir.glob("*.json")) if cache_dir.exists() else []
+                if cache_files:
+                    bootstrap_username = cache_files[0].stem
+
+            if not bootstrap_username:
+                bootstrap_username = "desktop@uniclaw.local"
+
+            bootstrap_password = ""
+            try:
+                bootstrap_password = settings.get_tesla_password() or ""
+            except Exception:
+                bootstrap_password = ""
+
+            provider = TeslaPyProvider(username=bootstrap_username, password=bootstrap_password)
+            reg.register_provider("tesla_personal", provider)
+            logger.info(
+                "Auto-registered tesla_personal provider for clean-start auth flow (username=%s)",
+                bootstrap_username,
+            )
 
         logger.info("Triggering Tesla Personal authentication...")
+        force_oauth = bool(body.force_oauth) if body else False
+
+        def _fresh_tesla_authorization_url() -> str:
+            try:
+                return provider.get_oauth_authorization_url()
+            except Exception:
+                from pathlib import Path
+
+                username = str(getattr(provider, "username", "") or "").strip()
+                if username:
+                    cache_file = Path.home() / ".teslapy" / f"{username}.json"
+                    cache_file.unlink(missing_ok=True)
+                try:
+                    provider.invalidate()
+                except Exception:
+                    pass
+                return provider.get_oauth_authorization_url()
+
+        def _force_login_prompt(authorization_url: str) -> str:
+            parts = urlsplit(authorization_url)
+            query = dict(parse_qsl(parts.query, keep_blank_values=True))
+            query["prompt"] = "login"
+            query["max_age"] = "0"
+            return urlunsplit(
+                (parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment)
+            )
 
         try:
-            # Attempt authentication
+            # Callback submission flow: desktop app pastes full callback URL
+            if body and body.callback_url:
+                try:
+                    success = await provider.complete_oauth_callback(body.callback_url)
+                except Exception as callback_error:
+                    callback_error_text = str(callback_error).lower()
+                    if "mismatching_state" in callback_error_text or "csrf" in callback_error_text:
+                        logger.warning(
+                            "Tesla OAuth callback state mismatch detected; issuing fresh authorization URL"
+                        )
+                        authorization_url = provider.get_oauth_authorization_url()
+                        return {
+                            "status": "oauth_required",
+                            "message": (
+                                "Tesla OAuth session expired or callback state mismatched. "
+                                "Please retry sign-in with the fresh authorization URL."
+                            ),
+                            "authorization_url": authorization_url,
+                            "provider_id": "tesla_personal",
+                        }
+                    raise
+
+                if success:
+                    logger.info("Tesla Personal OAuth callback exchange successful")
+                    await reg.discover_vehicles("tesla_personal")
+                    return {
+                        "status": "authenticated",
+                        "message": "Tesla authentication successful",
+                        "provider_id": "tesla_personal"
+                    }
+
+            # Optional explicit re-auth flow
+            if force_oauth:
+                authorization_url = _force_login_prompt(_fresh_tesla_authorization_url())
+                return {
+                    "status": "oauth_required",
+                    "message": "Open authorization_url in browser, sign in to Tesla, then submit the full callback URL.",
+                    "authorization_url": authorization_url,
+                    "provider_id": "tesla_personal",
+                }
+
+            # Default flow: reuse existing cached token/session when available
             success = await provider.authenticate()
 
             if success:
                 logger.info("Tesla Personal authentication successful")
-                # Discover vehicles now that we're authenticated
                 await reg.discover_vehicles("tesla_personal")
                 return {
                     "status": "authenticated",
                     "message": "Tesla authentication successful",
-                    "provider_id": "tesla_personal"
+                    "provider_id": "tesla_personal",
                 }
-            else:
-                error_msg = provider.login_error or "Authentication failed"
-                logger.warning("Tesla authentication failed: %s", error_msg)
-                raise HTTPException(status_code=401, detail=error_msg)
+
+            error_msg = provider.login_error or "Authentication failed"
+            if "EOF when reading a line" in error_msg or "browser-based authentication" in error_msg:
+                authorization_url = provider.get_oauth_authorization_url()
+                return {
+                    "status": "oauth_required",
+                    "message": "Open authorization_url in browser, sign in to Tesla, then submit the full callback URL.",
+                    "authorization_url": authorization_url,
+                    "provider_id": "tesla_personal",
+                }
+
+            logger.warning("Tesla authentication failed: %s", error_msg)
+            raise HTTPException(status_code=401, detail=error_msg)
 
         except EOFError:
             # In headless environment, TeslaPy can't open a browser

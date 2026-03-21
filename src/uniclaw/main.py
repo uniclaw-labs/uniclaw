@@ -141,15 +141,32 @@ async def startup():
         ))
 
     # Personal Account (TeslaPy — reverse-engineered)
-    # NOTE: Credentials are set during initial setup via SetupWizard.
-    # TeslaPy requires browser-based OAuth2 which only works through the desktop app UI.
-    tesla_username = settings.get_tesla_username()
-    if tesla_username:
-        from providers.tesla.teslapy_adapter import TeslaPyProvider
-        registry.register_provider("tesla_personal", TeslaPyProvider(
-            username=tesla_username,
-            password=settings.get_tesla_password(),
-        ))
+    # TeslaPy uses cached tokens from local OAuth2 authentication (~/.teslapy/)
+    # Check if a cached token exists; if so, register the provider
+    from pathlib import Path
+    teslapy_cache_dir = Path.home() / ".teslapy"
+    tesla_registered = False
+    if teslapy_cache_dir.exists():
+        # Find first .json file (username.json) in .teslapy directory
+        cache_files = list(teslapy_cache_dir.glob("*.json"))
+        if cache_files:
+            cached_email = cache_files[0].stem  # filename without .json
+            from providers.tesla.teslapy_adapter import TeslaPyProvider
+            registry.register_provider("tesla_personal", TeslaPyProvider(
+                username=cached_email,
+                password="",  # Not needed when token is cached
+            ))
+            tesla_registered = True
+
+    # Fallback: check environment variables when no cache-based provider was registered
+    if not tesla_registered:
+        tesla_username = settings.get_tesla_username()
+        if tesla_username:
+            from providers.tesla.teslapy_adapter import TeslaPyProvider
+            registry.register_provider("tesla_personal", TeslaPyProvider(
+                username=tesla_username,
+                password=settings.get_tesla_password(),
+            ))
 
     # ── Hyundai / Kia / Genesis (Extended) ──────────────────────
     if settings.hyundai_kia_username:

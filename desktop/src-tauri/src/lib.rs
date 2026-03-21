@@ -10,6 +10,7 @@ mod deep_link;
 mod deep_link_commands;
 mod docker;
 mod docker_commands;
+mod tesla_oauth_commands;
 mod tray;
 
 pub fn run() {
@@ -39,6 +40,7 @@ pub fn run() {
             // API + auth
             api_commands::api_health_check,
             api_commands::acquire_oauth_token,
+            tesla_oauth_commands::start_tesla_oauth_window,
             // AI model discovery
             ai_commands::fetch_provider_models,
         ])

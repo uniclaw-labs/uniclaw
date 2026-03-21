@@ -1,4 +1,5 @@
 import { useParams, Link } from "react-router-dom";
+import { useState } from "react";
 import {
   ArrowLeft,
   Lock,
@@ -17,12 +18,22 @@ import CommandButton from "../components/CommandButton";
 export default function VehicleDetail() {
   const { id } = useParams<{ id: string }>();
   const { data: v, isLoading, error } = useVehicle(id ?? "");
+  const [energyPeriod, setEnergyPeriod] = useState<"today" | "week" | "month">("today");
 
   if (isLoading) return <p className="text-gray-400">Loading...</p>;
   if (error) return <p className="text-danger">Error: {String(error)}</p>;
   if (!v) return <p className="text-gray-400">Vehicle not found</p>;
 
   const s = v.status;
+  const isPowerwall = v.id.startsWith("tesla_pw_") || v.model.toLowerCase().includes("powerwall");
+  const selectedEnergy = s?.energy?.periods?.[energyPeriod] ?? null;
+
+  const energyLabel = energyPeriod === "today" ? "Today" : energyPeriod === "week" ? "This Week" : "This Month";
+
+  const renderKwh = (value: number | null | undefined) => {
+    if (value == null) return "n/a";
+    return `${value.toFixed(2)} kWh`;
+  };
 
   return (
     <div className="space-y-6">
@@ -76,7 +87,9 @@ export default function VehicleDetail() {
           </div>
         )}
 
-        {s?.location && (
+        {s?.location &&
+          typeof s.location.lat === "number" &&
+          typeof s.location.lon === "number" && (
           <div className="rounded-xl border border-gray-800 bg-gray-900 p-5">
             <div className="flex items-center gap-2 text-sm text-gray-400">
               <MapPin className="h-4 w-4" />
@@ -100,19 +113,143 @@ export default function VehicleDetail() {
             </p>
           </div>
         )}
+
+        {s?.power?.home_load_kw != null && (
+          <div className="rounded-xl border border-gray-800 bg-gray-900 p-5">
+            <div className="text-sm text-gray-400">Home Load</div>
+            <p className="mt-1 text-2xl font-semibold">
+              {s.power.home_load_kw.toFixed(2)} <span className="text-sm text-gray-400">kW</span>
+            </p>
+          </div>
+        )}
+
+        {s?.power?.solar_kw != null && (
+          <div className="rounded-xl border border-gray-800 bg-gray-900 p-5">
+            <div className="text-sm text-gray-400">Solar Generation</div>
+            <p className="mt-1 text-2xl font-semibold">
+              {s.power.solar_kw.toFixed(2)} <span className="text-sm text-gray-400">kW</span>
+            </p>
+          </div>
+        )}
+
+        {s?.power?.battery_kw != null && (
+          <div className="rounded-xl border border-gray-800 bg-gray-900 p-5">
+            <div className="text-sm text-gray-400">Battery Power</div>
+            <p className="mt-1 text-2xl font-semibold">
+              {s.power.battery_kw.toFixed(2)} <span className="text-sm text-gray-400">kW</span>
+            </p>
+            <p className="mt-1 text-xs uppercase tracking-wide text-gray-500">
+              {s.power.battery_flow}
+            </p>
+          </div>
+        )}
+
+        {s?.power?.grid_kw != null && (
+          <div className="rounded-xl border border-gray-800 bg-gray-900 p-5">
+            <div className="text-sm text-gray-400">Grid Power</div>
+            <p className="mt-1 text-2xl font-semibold">
+              {s.power.grid_kw.toFixed(2)} <span className="text-sm text-gray-400">kW</span>
+            </p>
+            <p className="mt-1 text-xs uppercase tracking-wide text-gray-500">
+              {s.power.grid_flow}
+            </p>
+          </div>
+        )}
+
+        {s?.impact?.self_powered_percent_estimate != null && (
+          <div className="rounded-xl border border-gray-800 bg-gray-900 p-5">
+            <div className="text-sm text-gray-400">Self-Powered (Est.)</div>
+            <p className="mt-1 text-2xl font-semibold">
+              {s.impact.self_powered_percent_estimate.toFixed(1)}
+              <span className="text-sm text-gray-400">%</span>
+            </p>
+          </div>
+        )}
+
+        {(s?.impact?.operation_mode || s?.impact?.storm_mode_active) && (
+          <div className="rounded-xl border border-gray-800 bg-gray-900 p-5">
+            <div className="text-sm text-gray-400">Energy Mode</div>
+            <p className="mt-1 text-sm font-medium text-gray-200">
+              {s?.impact?.operation_mode || "unknown"}
+            </p>
+            {s?.impact?.storm_mode_active && (
+              <p className="mt-1 text-xs uppercase tracking-wide text-amber-400">Storm Watch Active</p>
+            )}
+          </div>
+        )}
       </div>
+
+      {isPowerwall && (
+        <section className="space-y-4">
+          <h2 className="text-lg font-semibold">Energy & Impact</h2>
+          <div className="flex flex-wrap gap-2">
+            {(["today", "week", "month"] as const).map((period) => (
+              <button
+                key={period}
+                type="button"
+                onClick={() => setEnergyPeriod(period)}
+                className={`rounded-lg border px-3 py-1.5 text-sm transition-colors ${
+                  energyPeriod === period
+                    ? "border-brand bg-brand/10 text-brand"
+                    : "border-gray-700 text-gray-300 hover:border-gray-600 hover:bg-gray-800/50"
+                }`}
+              >
+                {period === "today" ? "Today" : period === "week" ? "Week" : "Month"}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="rounded-xl border border-gray-800 bg-gray-900 p-5">
+              <div className="text-sm text-gray-400">Generated ({energyLabel})</div>
+              <p className="mt-1 text-xl font-semibold">{renderKwh(selectedEnergy?.generated_kwh)}</p>
+            </div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900 p-5">
+              <div className="text-sm text-gray-400">Home Used ({energyLabel})</div>
+              <p className="mt-1 text-xl font-semibold">{renderKwh(selectedEnergy?.home_used_kwh)}</p>
+            </div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900 p-5">
+              <div className="text-sm text-gray-400">Grid Import ({energyLabel})</div>
+              <p className="mt-1 text-xl font-semibold">{renderKwh(selectedEnergy?.grid_imported_kwh)}</p>
+            </div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900 p-5">
+              <div className="text-sm text-gray-400">Grid Export ({energyLabel})</div>
+              <p className="mt-1 text-xl font-semibold">{renderKwh(selectedEnergy?.grid_exported_kwh)}</p>
+            </div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900 p-5">
+              <div className="text-sm text-gray-400">Battery Charged ({energyLabel})</div>
+              <p className="mt-1 text-xl font-semibold">{renderKwh(selectedEnergy?.battery_charged_kwh)}</p>
+            </div>
+            <div className="rounded-xl border border-gray-800 bg-gray-900 p-5">
+              <div className="text-sm text-gray-400">Battery Discharged ({energyLabel})</div>
+              <p className="mt-1 text-xl font-semibold">{renderKwh(selectedEnergy?.battery_discharged_kwh)}</p>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Commands */}
       <section>
         <h2 className="mb-3 text-lg font-semibold">Commands</h2>
         <div className="flex flex-wrap gap-3">
-          <CommandButton vehicleId={v.id} command="lock" label="Lock" icon={Lock} />
-          <CommandButton vehicleId={v.id} command="unlock" label="Unlock" icon={Unlock} variant="danger" />
-          <CommandButton vehicleId={v.id} command="climate/start" label="Climate On" icon={Thermometer} />
-          <CommandButton vehicleId={v.id} command="climate/stop" label="Climate Off" icon={Thermometer} />
-          <CommandButton vehicleId={v.id} command="charge/start" label="Start Charge" icon={Zap} />
-          <CommandButton vehicleId={v.id} command="charge/stop" label="Stop Charge" icon={Zap} />
-          <CommandButton vehicleId={v.id} command="refresh" label="Refresh" icon={RefreshCw} />
+          {isPowerwall ? (
+            <>
+              <CommandButton vehicleId={v.id} command="refresh" label="Refresh" icon={RefreshCw} />
+              <div className="rounded-lg border border-gray-800 bg-gray-900 px-3 py-2 text-sm text-gray-400">
+                Telegram: "energy today", "energy week", "energy month", "impact"
+              </div>
+            </>
+          ) : (
+            <>
+              <CommandButton vehicleId={v.id} command="lock" label="Lock" icon={Lock} />
+              <CommandButton vehicleId={v.id} command="unlock" label="Unlock" icon={Unlock} variant="danger" />
+              <CommandButton vehicleId={v.id} command="climate/start" label="Climate On" icon={Thermometer} />
+              <CommandButton vehicleId={v.id} command="climate/stop" label="Climate Off" icon={Thermometer} />
+              <CommandButton vehicleId={v.id} command="charge/start" label="Start Charge" icon={Zap} />
+              <CommandButton vehicleId={v.id} command="charge/stop" label="Stop Charge" icon={Zap} />
+              <CommandButton vehicleId={v.id} command="refresh" label="Refresh" icon={RefreshCw} />
+            </>
+          )}
         </div>
       </section>
     </div>
