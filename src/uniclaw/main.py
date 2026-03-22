@@ -106,8 +106,10 @@ async def startup():
     app.state.registry = registry
     app.state.oauth_client_registry = _oauth_client_registry
     app.state.oauth_states = {}
+    app.state.oauth_states_lock = asyncio.Lock()
     app.state.channel_oauth_registry = _channel_oauth_registry
     app.state.channel_oauth_states = {}
+    app.state.channel_oauth_states_lock = asyncio.Lock()
     app.state.channel_tokens_path = _CHANNEL_TOKENS_PATH
 
     # ── Kia Connect USA ─────────────────────────────────────────

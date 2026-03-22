@@ -116,18 +116,19 @@ async def channel_oauth_authorize(
         }
 
     # Slack / WhatsApp Business: full OAuth2 with CSRF state
-    channel_oauth_states = request.app.state.channel_oauth_states
     state = secrets.token_urlsafe(32)
-    channel_oauth_states[state] = (channel_id, time.time() + 600)
-    # Purge expired states and enforce hard cap to prevent memory exhaustion
-    now = time.time()
-    expired = [s for s, (_, exp) in channel_oauth_states.items() if now > exp]
-    for s in expired:
-        del channel_oauth_states[s]
-    if len(channel_oauth_states) > 100:
-        oldest = sorted(channel_oauth_states, key=lambda s: channel_oauth_states[s][1])
-        for s in oldest[: len(channel_oauth_states) - 100]:
+    async with request.app.state.channel_oauth_states_lock:
+        channel_oauth_states = request.app.state.channel_oauth_states
+        channel_oauth_states[state] = (channel_id, time.time() + 600)
+        # Purge expired states and enforce hard cap to prevent memory exhaustion
+        now = time.time()
+        expired = [s for s, (_, exp) in channel_oauth_states.items() if now > exp]
+        for s in expired:
             del channel_oauth_states[s]
+        if len(channel_oauth_states) > 100:
+            oldest = sorted(channel_oauth_states, key=lambda s: channel_oauth_states[s][1])
+            for s in oldest[: len(channel_oauth_states) - 100]:
+                del channel_oauth_states[s]
 
     auth_url = channel.get_authorization_url(redirect_uri, state)
     return {
@@ -197,8 +198,8 @@ async def _process_channel_callback(request: Request, channel_id: str, code: str
 
     # Validate CSRF state (required for channels with code exchange, except Lark)
     if state:
-        channel_oauth_states = request.app.state.channel_oauth_states
-        stored = channel_oauth_states.pop(state, None)
+        async with request.app.state.channel_oauth_states_lock:
+            stored = request.app.state.channel_oauth_states.pop(state, None)
         if stored is None or time.time() > stored[1]:
             raise HTTPException(status_code=400, detail="Invalid or expired state token")
         if stored[0] != channel_id:

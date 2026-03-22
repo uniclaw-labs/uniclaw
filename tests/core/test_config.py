@@ -206,15 +206,13 @@ class TestConfigGettersSpecial:
         s = _make_settings(kia_password="kia-pass")
         assert s.get_password() == "kia-pass"
 
-    def test_get_vehicle_api_token_raises_when_missing(self):
-        """get_vehicle_api_token() is required=True -- must raise ValueError."""
-        # Must clear env vars because pydantic-settings uses env > init kwargs
+    def test_get_vehicle_api_token_returns_empty_when_missing(self):
+        """get_vehicle_api_token() is optional (OAuth2-only mode) -- returns '' when absent."""
         env = {k: v for k, v in os.environ.items()
                if k not in ("VEHICLE_API_TOKEN", "VEHICLE_API_TOKEN_ENCRYPTED")}
         with patch.dict(os.environ, env, clear=True):
             s = _make_settings(vehicle_api_token="", vehicle_api_token_encrypted="")
-            with pytest.raises(ValueError, match="VEHICLE_API_TOKEN"):
-                s.get_vehicle_api_token()
+            assert s.get_vehicle_api_token() == ""
 
     def test_get_vehicle_api_token_returns_plain(self):
         # Use model_construct to bypass pydantic-settings env var reading

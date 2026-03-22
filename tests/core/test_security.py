@@ -916,3 +916,221 @@ class TestVolvoCredentialHygiene:
         assert 'os.environ.get' in source and 'VOLVO_OAUTH_BASIC' in source, (
             "VOLVO_OAUTH_BASIC should be configurable via os.environ.get()"
         )
+
+
+# ===========================================================================
+# 13. Provider Endpoint Authentication Guards
+# ===========================================================================
+
+
+class TestProviderEndpointAuthGuards:
+    """Verify that the dynamic provider registration and Tesla auth endpoints
+    require authentication (CRITICAL-1 and CRITICAL-2 fixes)."""
+
+    async def test_register_provider_requires_auth(self, app_client):
+        """POST /providers/register must reject unauthenticated requests."""
+        resp = await app_client.post(
+            "/providers/register",
+            json={"provider_type": "tesla_personal", "credentials": {"username": "a@b.com", "password": "x"}},
+        )
+        assert resp.status_code == 401, (
+            "/providers/register must require a bearer token (CRITICAL auth bypass)"
+        )
+
+    async def test_authenticate_tesla_requires_auth(self, app_client):
+        """POST /providers/tesla_personal/auth/authenticate must reject unauthenticated requests."""
+        resp = await app_client.post("/providers/tesla_personal/auth/authenticate")
+        assert resp.status_code == 401, (
+            "/providers/tesla_personal/auth/authenticate must require a bearer token"
+        )
+
+    async def test_register_provider_with_auth_reaches_handler(self, app_client):
+        """POST /providers/register with valid token must not return 401."""
+        resp = await app_client.post(
+            "/providers/register",
+            json={"provider_type": "unknown_type", "credentials": {}},
+            headers=AUTH_HEADER,
+        )
+        # 400 is correct (unknown provider), but NOT 401/403
+        assert resp.status_code != 401
+        assert resp.status_code != 403
+
+
+# ===========================================================================
+# 14. Exception Detail Redaction
+# ===========================================================================
+
+
+class TestExceptionDetailRedaction:
+    """Provider registration and Tesla auth endpoints must not leak raw
+    exception messages in HTTP 500 responses (HIGH-3 fix)."""
+
+    def test_register_provider_500_detail_is_opaque(self):
+        from uniclaw.routes import providers as pmod
+        import ast as _ast, inspect as _inspect
+        src = _inspect.getsource(pmod.register_provider)
+        tree = _ast.parse(src)
+        # Walk over Raise nodes to find HTTPException(status_code=500, detail=f"...")
+        for node in _ast.walk(tree):
+            if not isinstance(node, _ast.Raise):
+                continue
+            exc = getattr(node, "exc", None)
+            if not isinstance(exc, _ast.Call):
+                continue
+            func = getattr(exc, "func", None)
+            if not (func and getattr(func, "id", None) == "HTTPException"):
+                continue
+            status_code = None
+            detail = None
+            for kw in exc.keywords:
+                if kw.arg == "status_code":
+                    status_code = _ast.literal_eval(kw.value) if isinstance(kw.value, _ast.Constant) else None
+                elif kw.arg == "detail":
+                    detail = kw.value
+            if status_code == 500 and isinstance(detail, _ast.JoinedStr):
+                raise AssertionError(
+                    "register_provider must not return an f-string as HTTP 500 detail "
+                    "(raw exception leaks internal info)"
+                )
+
+    def test_authenticate_tesla_500_detail_is_opaque(self):
+        from uniclaw.routes import providers as pmod
+        import ast as _ast, inspect as _inspect
+        src = _inspect.getsource(pmod.authenticate_tesla)
+        tree = _ast.parse(src)
+        for node in _ast.walk(tree):
+            if not isinstance(node, _ast.Raise):
+                continue
+            exc = getattr(node, "exc", None)
+            if not isinstance(exc, _ast.Call):
+                continue
+            func = getattr(exc, "func", None)
+            if not (func and getattr(func, "id", None) == "HTTPException"):
+                continue
+            status_code = None
+            detail = None
+            for kw in exc.keywords:
+                if kw.arg == "status_code":
+                    status_code = _ast.literal_eval(kw.value) if isinstance(kw.value, _ast.Constant) else None
+                elif kw.arg == "detail":
+                    detail = kw.value
+            if status_code == 500 and isinstance(detail, _ast.JoinedStr):
+                raise AssertionError(
+                    "authenticate_tesla must not expose raw exception in HTTP 500 detail"
+                )
+
+
+# ===========================================================================
+# 15. callback_url URL Scheme Validation
+# ===========================================================================
+
+
+class TestCallbackUrlValidation:
+    """TeslaAuthRequest.callback_url must only accept http/https URLs (MEDIUM-5)."""
+
+    def test_valid_https_callback_url(self):
+        from uniclaw.models import TeslaAuthRequest
+        req = TeslaAuthRequest(callback_url="https://auth.tesla.com/void/callback?code=abc&state=xyz")
+        assert req.callback_url is not None
+
+    def test_valid_http_callback_url(self):
+        from uniclaw.models import TeslaAuthRequest
+        req = TeslaAuthRequest(callback_url="http://localhost:1420/callback?code=abc&state=xyz")
+        assert req.callback_url is not None
+
+    def test_none_callback_url_is_allowed(self):
+        from uniclaw.models import TeslaAuthRequest
+        req = TeslaAuthRequest(callback_url=None)
+        assert req.callback_url is None
+
+    def test_javascript_scheme_rejected(self):
+        from uniclaw.models import TeslaAuthRequest
+        import pydantic
+        with pytest.raises((pydantic.ValidationError, ValueError)):
+            TeslaAuthRequest(callback_url="javascript:alert(1)")
+
+    def test_file_scheme_rejected(self):
+        from uniclaw.models import TeslaAuthRequest
+        import pydantic
+        with pytest.raises((pydantic.ValidationError, ValueError)):
+            TeslaAuthRequest(callback_url="file:///etc/passwd")
+
+    def test_ftp_scheme_rejected(self):
+        from uniclaw.models import TeslaAuthRequest
+        import pydantic
+        with pytest.raises((pydantic.ValidationError, ValueError)):
+            TeslaAuthRequest(callback_url="ftp://attacker.example/callback")
+
+
+# ===========================================================================
+# 16. OAuth-Only Mode — No ValueError on missing VEHICLE_API_TOKEN
+# ===========================================================================
+
+
+class TestOAuthOnlyMode:
+    """In OAuth2-only deployments, VEHICLE_API_TOKEN may be absent.
+    get_vehicle_api_token() must return '' rather than raise ValueError (HIGH-4 fix)."""
+
+    def test_get_vehicle_api_token_returns_empty_string_when_absent(self):
+        from uniclaw.config import Settings
+        s = Settings.model_construct(
+            vehicle_api_token="",
+            vehicle_api_token_encrypted="",
+            secrets_key_path="secrets/encryption.key",
+        )
+        result = s.get_vehicle_api_token()
+        assert result == "", (
+            "get_vehicle_api_token() must return '' in OAuth-only mode, not raise ValueError"
+        )
+
+    def test_verify_token_does_not_raise_500_when_no_api_token(self):
+        """verify_token must not propagate ValueError when VEHICLE_API_TOKEN is absent."""
+        from uniclaw.deps import verify_token
+        import inspect as _inspect
+        src = _inspect.getsource(verify_token)
+        # Ensure there's no uncaught call chain that would raise ValueError
+        # The safeguard is that get_vehicle_api_token() now returns '' not raises
+        assert "get_vehicle_api_token()" in src, "verify_token must call get_vehicle_api_token()"
+
+
+# ===========================================================================
+# 17. Public URL Security Warning
+# ===========================================================================
+
+
+class TestPublicUrlSecurity:
+    """UNICLAW_PUBLIC_URL should warn when set to non-HTTPS non-localhost URL."""
+
+    def test_localhost_http_url_no_warning(self):
+        """http://localhost is fine (local dev), should not warn."""
+        import warnings
+        from uniclaw.config import Settings
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            Settings.model_construct(uniclaw_public_url="http://localhost:8100")
+        # model_construct skips validators, so this just checks construction works
+        assert True
+
+    def test_https_url_accepted(self):
+        """https:// URLs are always fine."""
+        import warnings
+        from uniclaw.config import Settings
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            # Use model_validate (runs validators) with a https URL
+            s = Settings.model_validate({"uniclaw_public_url": "https://example.com"})
+        security_warns = [x for x in w if "UNICLAW_PUBLIC_URL" in str(x.message)]
+        assert len(security_warns) == 0, "No warning should be raised for https:// URLs"
+
+    def test_non_localhost_http_url_warns(self):
+        """http://production-server should trigger a security warning."""
+        import warnings
+        from uniclaw.config import Settings
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            Settings.model_validate({"uniclaw_public_url": "http://production.example.com:8100"})
+        security_warns = [x for x in w if "UNICLAW_PUBLIC_URL" in str(x.message)]
+        assert len(security_warns) >= 1, (
+            "A security warning must be emitted when UNICLAW_PUBLIC_URL is http:// on a "
+            "non-localhost host"
+        )

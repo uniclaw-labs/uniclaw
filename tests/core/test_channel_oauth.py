@@ -9,6 +9,7 @@ Covers:
   - Unconfigured channel returns 404
 """
 
+import asyncio
 import os
 import time
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -68,8 +69,12 @@ async def channel_client(mock_registry, tmp_path):
     app.state.channel_oauth_registry = main_mod._channel_oauth_registry
     if not hasattr(app.state, "channel_oauth_states"):
         app.state.channel_oauth_states = {}
+    if not hasattr(app.state, "channel_oauth_states_lock"):
+        app.state.channel_oauth_states_lock = asyncio.Lock()
     if not hasattr(app.state, "oauth_states"):
         app.state.oauth_states = {}
+    if not hasattr(app.state, "oauth_states_lock"):
+        app.state.oauth_states_lock = asyncio.Lock()
 
     # Use tmp_path for token storage so tests don't pollute real files
     orig_path = getattr(app.state, "channel_tokens_path", main_mod._CHANNEL_TOKENS_PATH)

@@ -1,6 +1,7 @@
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings
 
 
@@ -256,6 +257,20 @@ class Settings(BaseSettings):
 
     model_config = {"env_file": ".env", "extra": "ignore"}
 
+    @model_validator(mode="after")
+    def _warn_insecure_public_url(self) -> "Settings":
+        url = self.uniclaw_public_url or ""
+        if url.startswith("http://"):
+            host = urlsplit(url).hostname or ""
+            if host not in ("localhost", "127.0.0.1", "::1"):
+                import warnings
+                warnings.warn(
+                    f"UNICLAW_PUBLIC_URL is set to a non-HTTPS URL '{url}'. "
+                    "Use HTTPS in production to protect OAuth2 redirect URIs.",
+                    stacklevel=2,
+                )
+        return self
+
     def _decrypt(self, encrypted_value: str) -> str:
         from .crypto import decrypt_value, load_key
 
@@ -289,7 +304,7 @@ class Settings(BaseSettings):
             self.vehicle_api_token,
             self.vehicle_api_token_encrypted,
             "VEHICLE_API_TOKEN",
-            required=True,
+            required=False,
         )
 
     def get_kia_username(self) -> str:

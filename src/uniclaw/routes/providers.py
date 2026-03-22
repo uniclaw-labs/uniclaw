@@ -100,6 +100,7 @@ async def provider_auth_otp(
 async def register_provider(
     request: Request,
     body: ProviderRegistrationRequest,
+    reg: VehicleRegistry = Depends(_providers_write_dep()),
 ):
     """Dynamically register and authenticate a provider with the given credentials.
 
@@ -108,7 +109,6 @@ async def register_provider(
     """
     provider_type = body.provider_type
     credentials = body.credentials
-    reg = request.app.state.registry
 
     try:
         if provider_type == "tesla_personal":
@@ -144,7 +144,7 @@ async def register_provider(
         raise
     except Exception as e:
         logger.error("Provider registration failed for %s: %s", provider_type, e)
-        raise HTTPException(status_code=500, detail=f"Provider registration failed: {e}") from e
+        raise HTTPException(status_code=500, detail="Provider registration failed — see server logs") from e
 
 
 @router.post("/providers/tesla_personal/auth/authenticate")
@@ -152,6 +152,7 @@ async def register_provider(
 async def authenticate_tesla(
     request: Request,
     body: TeslaAuthRequest | None = None,
+    reg: VehicleRegistry = Depends(_providers_write_dep()),
 ):
     """Trigger Tesla Personal (TeslaPy) authentication.
 
@@ -160,7 +161,6 @@ async def authenticate_tesla(
     in headless environments (Docker). Use this endpoint from the desktop
     app where browser access is available.
     """
-    reg = request.app.state.registry
     settings = request.app.state.settings
 
     try:
@@ -324,7 +324,7 @@ async def authenticate_tesla(
         raise
     except Exception as e:
         logger.error("Tesla authentication error: %s", e)
-        raise HTTPException(status_code=500, detail=f"Authentication failed: {str(e)}") from e
+        raise HTTPException(status_code=500, detail="Authentication failed — see server logs") from e
 
 
 # ── Provider OAuth2 Consent Flow ──────────────────────────────────
@@ -346,18 +346,19 @@ async def provider_oauth_authorize(
             detail=f"Provider '{provider_id}' does not support OAuth2 authorization code flow",
         )
     # Generate a CSRF state token, store with 10-min expiry
-    oauth_states = request.app.state.oauth_states
     state = secrets.token_urlsafe(32)
-    oauth_states[state] = (provider_id, time.time() + 600)
-    # Purge expired states and enforce hard cap to prevent memory exhaustion
-    now = time.time()
-    expired = [s for s, (_, exp) in oauth_states.items() if now > exp]
-    for s in expired:
-        del oauth_states[s]
-    if len(oauth_states) > 100:
-        oldest = sorted(oauth_states, key=lambda s: oauth_states[s][1])
-        for s in oldest[: len(oauth_states) - 100]:
+    async with request.app.state.oauth_states_lock:
+        oauth_states = request.app.state.oauth_states
+        oauth_states[state] = (provider_id, time.time() + 600)
+        # Purge expired states and enforce hard cap to prevent memory exhaustion
+        now = time.time()
+        expired = [s for s, (_, exp) in oauth_states.items() if now > exp]
+        for s in expired:
             del oauth_states[s]
+        if len(oauth_states) > 100:
+            oldest = sorted(oauth_states, key=lambda s: oauth_states[s][1])
+            for s in oldest[: len(oauth_states) - 100]:
+                del oauth_states[s]
 
     auth_url = provider.get_authorization_url(state=state)
     return {
@@ -393,8 +394,8 @@ async def provider_oauth_callback(
         raise HTTPException(status_code=400, detail="Missing 'state' in request body (CSRF protection)")
 
     # Validate state token (CSRF protection)
-    oauth_states = request.app.state.oauth_states
-    stored = oauth_states.pop(state, None)
+    async with request.app.state.oauth_states_lock:
+        stored = request.app.state.oauth_states.pop(state, None)
     if stored is None or time.time() > stored[1]:
         raise HTTPException(status_code=400, detail="Invalid or expired state token")
     if stored[0] != provider_id:

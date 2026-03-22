@@ -1,4 +1,6 @@
-from pydantic import BaseModel, Field
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, Field, field_validator
 
 
 class OtpSubmit(BaseModel):
@@ -31,3 +33,13 @@ class ProviderRegistrationRequest(BaseModel):
 class TeslaAuthRequest(BaseModel):
     callback_url: str | None = Field(default=None, max_length=4096)
     force_oauth: bool = False
+
+    @field_validator("callback_url")
+    @classmethod
+    def validate_callback_url_scheme(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        scheme = urlsplit(v).scheme
+        if scheme not in ("http", "https"):
+            raise ValueError("callback_url must be an http or https URL")
+        return v
