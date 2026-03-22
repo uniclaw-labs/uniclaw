@@ -105,7 +105,7 @@ class TestParseCommand:
             ("7", "charge_stop"),
             ("8", "location"),
             ("9", "refresh"),
-            ("0", "help"),
+            ("0", "main_menu"),
         ],
     )
     def test_number_mapping(self, input_text, expected):
@@ -287,6 +287,48 @@ class TestParseCommand:
         # This should not match the number map, but might match no keyword
         # depending on content. Just verify it does not crash.
         assert result is None or isinstance(result, str)
+
+
+class TestNavigationIntents:
+    """Router phrase intents are intentionally disabled in favor of numeric flow."""
+
+    def test_start_over_intents(self):
+        from extensions.command_router.src.router import is_start_over_request
+
+        assert is_start_over_request("/start") is False
+        assert is_start_over_request("start over") is False
+        assert is_start_over_request("go back") is False
+        assert is_start_over_request("home") is False
+        assert is_start_over_request("status") is False
+
+    def test_switch_vehicle_intents(self):
+        from extensions.command_router.src.router import is_switch_vehicle_request
+
+        assert is_switch_vehicle_request("switch vehicle") is False
+        assert is_switch_vehicle_request("change car") is False
+        assert is_switch_vehicle_request("different vehicle") is False
+        assert is_switch_vehicle_request("other car") is False
+        assert is_switch_vehicle_request("/start") is False
+
+
+class TestPowerwallCommands:
+    """Powerwall-specific command parsing/menu behavior."""
+
+    def test_powerwall_number_mapping(self):
+        from extensions.command_router.src.router import parse_command
+
+        assert parse_command("2", powerwall_mode=True) == "energy_today"
+        assert parse_command("3", powerwall_mode=True) == "energy_week"
+        assert parse_command("4", powerwall_mode=True) == "energy_month"
+        assert parse_command("5", powerwall_mode=True) == "impact"
+
+    def test_powerwall_keywords(self):
+        from extensions.command_router.src.router import parse_command
+
+        assert parse_command("energy today", powerwall_mode=True) == "energy_today"
+        assert parse_command("energy this week", powerwall_mode=True) == "energy_week"
+        assert parse_command("energy this month", powerwall_mode=True) == "energy_month"
+        assert parse_command("impact", powerwall_mode=True) == "impact"
 
 
 # =========================================================================
@@ -864,6 +906,41 @@ class TestHandleToolResult:
         assert "My EV9" in content
         assert "Battery: 78%" in content
 
+    def test_powerwall_status_command_formats_compact_powerwall_status(self):
+        status = json.dumps(
+            {
+                "battery_percent": 71.234,
+                "power": {
+                    "home_load_kw": 1.97,
+                    "solar_kw": 0.85,
+                    "battery_kw": 0.42,
+                    "grid_kw": 0.30,
+                },
+                "impact": {"self_powered_percent_estimate": 84.3},
+                "energy": {
+                    "periods": {
+                        "today": {
+                            "generated_kwh": 36.5,
+                            "grid_imported_kwh": 1.94,
+                        }
+                    }
+                },
+            }
+        )
+        messages = [_tool_msg(status)]
+        session = {
+            "vehicle_name": "My Home",
+            "vehicle_id": "tesla_pw_1",
+            "vehicles": [{"id": "tesla_pw_1", "name": "My Home", "model": "Powerwall"}],
+        }
+        resp = self._handle(messages, "status", session)
+        content = resp["choices"][0]["message"]["content"]
+        assert "Powerwall Status" in content
+        assert "Current battery: 71.23%" in content
+        assert "Home load: 1.97 kW" in content
+        assert "Generated today: 36.50 kWh" in content
+        assert "Grid import (today): 1.94 kWh" in content
+
     def test_location_command_formats_location(self):
         status = json.dumps({"location": {"lat": 37.5, "lon": -122.3}})
         messages = [_tool_msg(status)]
@@ -1218,7 +1295,7 @@ class TestChatCompletionsEndpoint:
             "vehicle_name": "Test EV9",
         }
 
-        body = _chat_request([sys_msg, _user_msg("0")])
+        body = _chat_request([sys_msg, _user_msg("help")])
         resp = await client.post("/v1/chat/completions", json=body)
         data = resp.json()
         content = data["choices"][0]["message"]["content"]
@@ -1878,6 +1955,98 @@ class TestEdgeCases:
         resp2 = await client.post("/v1/chat/completions", json=body2)
         content = resp2.json()["choices"][0]["message"]["content"]
         assert "Refresh requested" in content
+
+    async def test_powerwall_energy_today_command_routes_to_status(self, client):
+        """For Powerwall, command '2' should map to energy_today and call /status."""
+        from extensions.command_router.src.main import _session_key_from_messages, _sessions
+
+        sys_msg = _system_msg()
+        key = _session_key_from_messages([sys_msg])
+        _sessions[key] = {
+            "_ts": time.time(),
+            "vehicle_id": "tesla_pw_1",
+            "vehicle_name": "Home Energy",
+            "vehicles": [{"id": "tesla_pw_1", "name": "Home Energy", "model": "Powerwall"}],
+        }
+
+        body = _chat_request([sys_msg, _user_msg("2")])
+        resp = await client.post("/v1/chat/completions", json=body)
+        data = resp.json()
+        tc = data["choices"][0]["message"]["tool_calls"][0]
+        args = json.loads(tc["function"]["arguments"])
+        assert args["method"] == "GET"
+        assert "/vehicles/tesla_pw_1/status" in args["url"]
+        assert _sessions[key]["pending_command"] == "energy_today"
+
+    async def test_powerwall_energy_today_formats_period_output(self, client):
+        """Powerwall energy_today command should format today's period summary."""
+        from extensions.command_router.src.main import _session_key_from_messages, _sessions
+
+        sys_msg = _system_msg()
+        key = _session_key_from_messages([sys_msg])
+        _sessions[key] = {
+            "_ts": time.time(),
+            "vehicle_id": "tesla_pw_1",
+            "vehicle_name": "Home Energy",
+            "vehicles": [{"id": "tesla_pw_1", "name": "Home Energy", "model": "Powerwall"}],
+            "pending_command": "energy_today",
+        }
+
+        status_payload = {
+            "energy": {
+                "periods": {
+                    "today": {
+                        "generated_kwh": 18.5,
+                        "home_used_kwh": 21.0,
+                        "battery_charged_kwh": 5.0,
+                        "battery_discharged_kwh": 6.0,
+                        "grid_imported_kwh": 2.0,
+                        "grid_exported_kwh": 1.5,
+                    }
+                }
+            }
+        }
+        body = _chat_request(
+            [
+                sys_msg,
+                _user_msg("2"),
+                _assistant_msg(
+                    tool_calls=[
+                        {
+                            "id": "c1",
+                            "type": "function",
+                            "function": {"name": "http_request", "arguments": "{}"},
+                        }
+                    ]
+                ),
+                _tool_msg(json.dumps(status_payload), "c1"),
+            ]
+        )
+        resp = await client.post("/v1/chat/completions", json=body)
+        content = resp.json()["choices"][0]["message"]["content"]
+        assert "Powerwall Energy — Today" in content
+        assert "Generated: 18.50 kWh" in content
+
+    async def test_zero_command_returns_menu_when_vehicle_selected(self, client):
+        """Numeric command 0 should return to the main command menu."""
+        from extensions.command_router.src.main import _session_key_from_messages, _sessions
+
+        sys_msg = _system_msg()
+        key = _session_key_from_messages([sys_msg])
+        _sessions[key] = {
+            "_ts": time.time(),
+            "vehicle_id": "v1",
+            "vehicle_name": "Test EV9",
+            "vehicles": _sample_multi_vehicles(),
+        }
+
+        body = _chat_request([sys_msg, _user_msg("0")])
+        resp = await client.post("/v1/chat/completions", json=body)
+        data = resp.json()
+        content = data["choices"][0]["message"]["content"]
+        assert "Which vehicle?" in content
+        assert "vehicle_id" not in _sessions[key]
+        assert _sessions[key].get("awaiting_vehicle_selection") is True
 
 
 # =========================================================================

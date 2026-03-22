@@ -695,6 +695,177 @@ async def test_provider_otp_not_found(app_client, mock_registry):
     assert data["error"] == "provider_not_found"
 
 
+async def test_tesla_authenticate_oauth_required(app_client, mock_registry):
+    """POST /providers/tesla_personal/auth/authenticate returns oauth_required when stdin flow fails."""
+    tesla_provider = MagicMock()
+    tesla_provider.authenticate = AsyncMock(return_value=False)
+    tesla_provider.login_error = "EOF when reading a line"
+    tesla_provider.get_oauth_authorization_url = MagicMock(
+        return_value="https://auth.tesla.com/oauth2/v3/authorize?client_id=ownerapi"
+    )
+    mock_registry.register_provider("tesla_personal", tesla_provider)
+
+    resp = await app_client.post(
+        "/providers/tesla_personal/auth/authenticate",
+        headers=AUTH_HEADER,
+    )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "oauth_required"
+    assert data["provider_id"] == "tesla_personal"
+    assert data["authorization_url"].startswith("https://auth.tesla.com/")
+
+
+async def test_tesla_authenticate_callback_success(app_client, mock_registry):
+    """POST /providers/tesla_personal/auth/authenticate completes with callback URL."""
+    tesla_provider = MagicMock()
+    tesla_provider.complete_oauth_callback = AsyncMock(return_value=True)
+    tesla_provider.authenticate = AsyncMock(return_value=False)
+    tesla_provider.login_error = None
+    mock_registry.register_provider("tesla_personal", tesla_provider)
+
+    with patch.object(
+        mock_registry, "discover_vehicles", new_callable=AsyncMock
+    ) as mock_discover:
+        resp = await app_client.post(
+            "/providers/tesla_personal/auth/authenticate",
+            headers=AUTH_HEADER,
+            json={
+                "callback_url": "https://auth.tesla.com/void/callback?code=test-code"
+            },
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "authenticated"
+    assert data["provider_id"] == "tesla_personal"
+    tesla_provider.complete_oauth_callback.assert_called_once()
+    tesla_provider.authenticate.assert_not_called()
+    mock_discover.assert_called_once_with("tesla_personal")
+
+
+async def test_tesla_authenticate_callback_state_mismatch_returns_oauth_required(
+    app_client, mock_registry
+):
+    """State mismatch during callback should return a fresh OAuth URL for retry."""
+    tesla_provider = MagicMock()
+    tesla_provider.complete_oauth_callback = AsyncMock(
+        side_effect=Exception("(mismatching_state) CSRF Warning! State not equal in request and response.")
+    )
+    tesla_provider.get_oauth_authorization_url = MagicMock(
+        return_value="https://auth.tesla.com/oauth2/v3/authorize?client_id=ownerapi"
+    )
+    tesla_provider.authenticate = AsyncMock(return_value=False)
+    tesla_provider.login_error = None
+    mock_registry.register_provider("tesla_personal", tesla_provider)
+
+    resp = await app_client.post(
+        "/providers/tesla_personal/auth/authenticate",
+        headers=AUTH_HEADER,
+        json={
+            "callback_url": "https://auth.tesla.com/void/callback?code=test-code&state=stale-state"
+        },
+    )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "oauth_required"
+    assert data["provider_id"] == "tesla_personal"
+    assert data["authorization_url"].startswith("https://auth.tesla.com/")
+    tesla_provider.get_oauth_authorization_url.assert_called_once()
+
+
+async def test_tesla_authenticate_force_oauth_includes_login_prompt(app_client, mock_registry):
+    """force_oauth should return an authorization URL that forces Tesla login prompt."""
+    tesla_provider = MagicMock()
+    tesla_provider.get_oauth_authorization_url = MagicMock(
+        return_value="https://auth.tesla.com/oauth2/v3/authorize?client_id=ownerapi&state=test"
+    )
+    tesla_provider.authenticate = AsyncMock(return_value=True)
+    tesla_provider.login_error = None
+    mock_registry.register_provider("tesla_personal", tesla_provider)
+
+    resp = await app_client.post(
+        "/providers/tesla_personal/auth/authenticate",
+        headers=AUTH_HEADER,
+        json={"force_oauth": True},
+    )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "oauth_required"
+    assert "prompt=login" in data["authorization_url"]
+    assert "max_age=0" in data["authorization_url"]
+    tesla_provider.authenticate.assert_not_called()
+
+
+async def test_tesla_authenticate_autoregisters_when_missing(app_client, mock_registry):
+    """Tesla auth endpoint should auto-register tesla_personal in clean-start state."""
+    tesla_provider = MagicMock()
+    tesla_provider.authenticate = AsyncMock(return_value=False)
+    tesla_provider.login_error = "EOF when reading a line"
+    tesla_provider.get_oauth_authorization_url = MagicMock(
+        return_value="https://auth.tesla.com/oauth2/v3/authorize?client_id=ownerapi"
+    )
+
+    with patch("providers.tesla.teslapy_adapter.TeslaPyProvider", return_value=tesla_provider):
+        resp = await app_client.post(
+            "/providers/tesla_personal/auth/authenticate",
+            headers=AUTH_HEADER,
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "oauth_required"
+    assert data["provider_id"] == "tesla_personal"
+    assert data["authorization_url"].startswith("https://auth.tesla.com/")
+
+
+async def test_tesla_authenticate_callback_failure_returns_500(app_client, mock_registry):
+    """Non-state callback failures should bubble as server error for visibility."""
+    tesla_provider = MagicMock()
+    tesla_provider.complete_oauth_callback = AsyncMock(
+        side_effect=Exception("token exchange failed")
+    )
+    tesla_provider.authenticate = AsyncMock(return_value=False)
+    tesla_provider.login_error = None
+    mock_registry.register_provider("tesla_personal", tesla_provider)
+
+    resp = await app_client.post(
+        "/providers/tesla_personal/auth/authenticate",
+        headers=AUTH_HEADER,
+        json={
+            "callback_url": "https://auth.tesla.com/void/callback?code=test-code&state=ok"
+        },
+    )
+
+    assert resp.status_code == 500
+    assert "Authentication failed" in resp.json()["detail"]
+
+
+async def test_tesla_authenticate_success_discovers_vehicles(app_client, mock_registry):
+    """Successful default authenticate flow should trigger discovery."""
+    tesla_provider = MagicMock()
+    tesla_provider.authenticate = AsyncMock(return_value=True)
+    tesla_provider.login_error = None
+    mock_registry.register_provider("tesla_personal", tesla_provider)
+
+    with patch.object(
+        mock_registry, "discover_vehicles", new_callable=AsyncMock
+    ) as mock_discover:
+        resp = await app_client.post(
+            "/providers/tesla_personal/auth/authenticate",
+            headers=AUTH_HEADER,
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "authenticated"
+    assert data["provider_id"] == "tesla_personal"
+    mock_discover.assert_called_once_with("tesla_personal")
+
+
 # ====================================================================
 # 5E — Background auth + shutdown
 # ====================================================================

@@ -28,7 +28,7 @@ test.describe("Setup Wizard", () => {
     // Select Demo Mode
     await mockPage.getByRole("button", { name: /demo mode/i }).click();
     // Should skip to Channels (no provider_creds step for demo)
-    await expect(mockPage.getByText("Channels")).toBeVisible();
+    await expect(mockPage.getByRole("heading", { name: /messaging channels/i })).toBeVisible();
   });
 
   test("full wizard flow reaches Launch step", async ({ mockPage }) => {
@@ -53,7 +53,7 @@ test.describe("Setup Wizard", () => {
 
     // Verify summary
     await expect(mockPage.getByText("Demo mode")).toBeVisible();
-    await expect(mockPage.getByText("AI Mode")).toBeVisible();
+    await expect(mockPage.getByRole("heading", { name: /ai mode/i })).toBeVisible();
     await expect(mockPage.getByText("Launch UniClaw")).toBeVisible();
   });
 
@@ -64,5 +64,66 @@ test.describe("Setup Wizard", () => {
     // Back → Docker
     await mockPage.getByRole("button", { name: /back/i }).click();
     await expect(mockPage.getByText("Docker")).toBeVisible();
+  });
+
+  test("tesla personal complete setup flow authenticates in setup and launches without oauth prompt at launch", async ({ mockPage }) => {
+    const teslaAuthRequests: Array<Record<string, unknown>> = [];
+
+    await mockPage.route("**/providers/tesla_personal/auth/authenticate", async (route) => {
+      const rawBody = route.request().postData();
+      let body: Record<string, unknown> = {};
+      if (rawBody) {
+        try {
+          body = JSON.parse(rawBody) as Record<string, unknown>;
+        } catch {
+          body = {};
+        }
+      }
+      teslaAuthRequests.push(body);
+
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          status: "authenticated",
+          message: "ok",
+          provider_id: "tesla_personal",
+        }),
+      });
+    });
+
+    await mockPage.route("**/providers/tesla_personal/auth/status", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          authenticated: true,
+          otp_pending: false,
+          otp_destination: null,
+          login_error: null,
+        }),
+      });
+    });
+
+    await mockPage.getByRole("button", { name: /next/i }).click();
+    await mockPage.getByRole("button", { name: /tesla \(personal account\)/i }).click();
+    await mockPage.getByRole("button", { name: /next/i }).click();
+
+    await expect(mockPage.getByRole("heading", { name: /messaging channels/i })).toBeVisible();
+    await mockPage.getByRole("button", { name: /next|skip/i }).click();
+
+    await expect(mockPage.getByRole("heading", { name: /ai mode/i })).toBeVisible();
+    await mockPage.getByRole("button", { name: /next|skip/i }).click();
+
+    await expect(mockPage.getByRole("heading", { name: /review & launch/i })).toBeVisible();
+    await mockPage.getByRole("button", { name: /launch uniclaw/i }).click();
+
+    await expect(mockPage.getByRole("heading", { name: /vehicles/i })).toBeVisible();
+
+    expect(teslaAuthRequests.length).toBeGreaterThanOrEqual(1);
+    expect(teslaAuthRequests[0]).toMatchObject({ force_oauth: true });
+    for (const req of teslaAuthRequests.slice(1)) {
+      expect(req).not.toHaveProperty("force_oauth");
+    }
   });
 });
