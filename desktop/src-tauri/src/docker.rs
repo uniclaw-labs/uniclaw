@@ -61,6 +61,7 @@ pub fn build_start_args(
     }
     args.push("up".to_string());
     args.push("-d".to_string());
+    args.push("--force-recreate".to_string());
     if build {
         args.push("--build".to_string());
     }
@@ -237,41 +238,41 @@ mod tests {
     #[test]
     fn start_args_default() {
         let args = build_start_args(None, false, None);
-        assert_eq!(args, vec!["up", "-d"]);
+        assert_eq!(args, vec!["up", "-d", "--force-recreate"]);
     }
 
     #[test]
     fn start_args_with_build() {
         let args = build_start_args(None, true, None);
-        assert_eq!(args, vec!["up", "-d", "--build"]);
+        assert_eq!(args, vec!["up", "-d", "--force-recreate", "--build"]);
     }
 
     #[test]
     fn start_args_with_services() {
         let svcs = vec!["vehicle-service".to_string(), "zeroclaw".to_string()];
         let args = build_start_args(Some(&svcs), false, None);
-        assert_eq!(args, vec!["up", "-d", "vehicle-service", "zeroclaw"]);
+        assert_eq!(args, vec!["up", "-d", "--force-recreate", "vehicle-service", "zeroclaw"]);
     }
 
     #[test]
     fn start_args_with_build_and_services() {
         let svcs = vec!["vehicle-service".to_string()];
         let args = build_start_args(Some(&svcs), true, None);
-        assert_eq!(args, vec!["up", "-d", "--build", "vehicle-service"]);
+        assert_eq!(args, vec!["up", "-d", "--force-recreate", "--build", "vehicle-service"]);
     }
 
     #[test]
     fn start_args_with_command_profile() {
         let profiles = vec!["command".to_string()];
         let args = build_start_args(None, false, Some(&profiles));
-        assert_eq!(args, vec!["--profile", "command", "up", "-d"]);
+        assert_eq!(args, vec!["--profile", "command", "up", "-d", "--force-recreate"]);
     }
 
     #[test]
     fn start_args_with_gemma_profile_and_build() {
         let profiles = vec!["gemma".to_string()];
         let args = build_start_args(None, true, Some(&profiles));
-        assert_eq!(args, vec!["--profile", "gemma", "up", "-d", "--build"]);
+        assert_eq!(args, vec!["--profile", "gemma", "up", "-d", "--force-recreate", "--build"]);
     }
 
     #[test]
@@ -280,7 +281,7 @@ mod tests {
         let args = build_start_args(None, false, Some(&profiles));
         assert_eq!(
             args,
-            vec!["--profile", "command", "--profile", "test", "up", "-d"]
+            vec!["--profile", "command", "--profile", "test", "up", "-d", "--force-recreate"]
         );
     }
 
@@ -288,7 +289,7 @@ mod tests {
     fn start_args_empty_profiles() {
         let profiles: Vec<String> = vec![];
         let args = build_start_args(None, false, Some(&profiles));
-        assert_eq!(args, vec!["up", "-d"]);
+        assert_eq!(args, vec!["up", "-d", "--force-recreate"]);
     }
 
     // ── profiles_for_ai_mode ─────────────────────────────────────
