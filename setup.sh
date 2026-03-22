@@ -403,6 +403,21 @@ write_tesla_env() {
   printf 'TESLA_ACCESS_TOKEN=%s\n' "$TESLA_ACCESS_TOKEN"
 }
 
+# ── Tesla Personal Account ────────────────────────────────────────────
+
+configure_tesla_personal() {
+  printf "\n  ${DIM}── Tesla Personal Account credentials ──${NC}\n"
+  info "Uses your tesla.com account — enables Powerwall and vehicle control"
+  ask "Email (tesla.com account)"; TESLA_USERNAME="$REPLY"
+  ask_secret "Password"; TESLA_PASSWORD="$REPLY"
+}
+
+write_tesla_personal_env() {
+  printf '# ── Vehicle Provider: Tesla Personal Account ───────────────────────\n'
+  printf 'TESLA_USERNAME=%s\n' "$TESLA_USERNAME"
+  printf 'TESLA_PASSWORD=%s\n' "$TESLA_PASSWORD"
+}
+
 # ── Ford ─────────────────────────────────────────────────────────────
 
 configure_ford() {
@@ -721,6 +736,7 @@ provider_slug_for() {
     27) echo "xpeng" ;;
     28) echo "jlr" ;;
     29) echo "demo" ;;
+    30) echo "tesla_personal" ;;
      *) echo "" ;;
   esac
 }
@@ -757,6 +773,7 @@ provider_name_for() {
     27) echo "XPeng" ;;
     28) echo "Jaguar/Land Rover" ;;
     29) echo "Demo mode" ;;
+    30) echo "Tesla Personal Account" ;;
      *) echo "Unknown" ;;
   esac
 }
@@ -887,7 +904,7 @@ main() {
     printf "    ${BOLD}American brands:${NC}\n"
     printf "     20) Tesla               21) Ford\n"
     printf "     22) Chevrolet/GM        23) Rivian\n"
-    printf "     24) Lucid\n"
+    printf "     24) Lucid               30) Tesla Personal (Powerwall)\n"
     printf "    ${BOLD}Chinese brands:${NC}\n"
     printf "     25) BYD                 26) NIO\n"
     printf "     27) XPeng\n"
@@ -1229,6 +1246,11 @@ main() {
         break
       fi
     done
+    # Tesla Personal Account uses TESLA_USERNAME (not TESLA_PERSONAL_* prefix)
+    if [[ -z "$PROVIDER_SLUG" ]] && grep -qE '^TESLA_USERNAME=.+' .env 2>/dev/null; then
+      PROVIDER_SLUG="tesla_personal"
+      PROVIDER_NAME="Tesla Personal Account"
+    fi
   fi
 
   # Skip auth if demo-only mode

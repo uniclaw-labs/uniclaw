@@ -95,14 +95,14 @@ class TestMainSetupStructure:
     def test_sets_secrets_dir_permissions(self, script_text):
         assert "chmod 700 secrets" in script_text
 
-    def test_all_27_providers_present(self, script_text):
+    def test_all_providers_present(self, script_text):
         """Every provider should have a configure function."""
         expected_providers = [
             "kia", "hyundai_kia", "toyota", "honda", "nissan", "mazda",
             "subaru", "bmw", "mercedes", "audi", "volkswagen", "porsche",
             "volvo", "renault", "polestar", "skoda", "seat", "cupra",
-            "stellantis", "tesla", "ford", "onstar", "rivian", "lucid",
-            "byd", "nio", "xpeng", "jlr",
+            "stellantis", "tesla", "tesla_personal", "ford", "onstar",
+            "rivian", "lucid", "byd", "nio", "xpeng", "jlr",
         ]
         for provider in expected_providers:
             assert f"configure_{provider}()" in script_text, (
@@ -132,6 +132,72 @@ class TestMainSetupStructure:
         assert "gAAAAAB" not in script_text
         # Password fields should be prompted, not hardcoded
         assert re.search(r'PASSWORD="[^"$]', script_text) is None
+
+
+# ── Tesla Personal Account ────────────────────────────────────────
+
+
+class TestTeslaPersonalProvider:
+    """Verify Tesla Personal Account (option 30) is fully integrated."""
+
+    @pytest.fixture
+    def script_text(self):
+        return (REPO_ROOT / "setup.sh").read_text()
+
+    def test_configure_function_exists(self, script_text):
+        assert "configure_tesla_personal()" in script_text
+
+    def test_write_env_function_exists(self, script_text):
+        assert "write_tesla_personal_env()" in script_text
+
+    def test_menu_option_30_present(self, script_text):
+        assert "30)" in script_text
+        assert "Tesla Personal" in script_text
+
+    def test_slug_table_entry(self, script_text):
+        assert '30) echo "tesla_personal"' in script_text
+
+    def test_name_table_entry(self, script_text):
+        assert '30) echo "Tesla Personal Account"' in script_text
+
+    def test_prompts_for_email(self, script_text):
+        # configure_tesla_personal should ask for email address
+        assert "TESLA_USERNAME" in script_text
+
+    def test_prompts_for_password(self, script_text):
+        # configure_tesla_personal should ask for password
+        assert "TESLA_PASSWORD" in script_text
+
+    def test_write_env_writes_username(self, script_text):
+        assert 'TESLA_USERNAME=%s' in script_text
+
+    def test_write_env_writes_password(self, script_text):
+        assert 'TESLA_PASSWORD=%s' in script_text
+
+    def test_auth_trigger_detects_tesla_personal(self, script_text):
+        # Slug detection fallback must handle TESLA_USERNAME env var
+        assert "TESLA_USERNAME=.+" in script_text or "TESLA_USERNAME=" in script_text
+        assert "tesla_personal" in script_text
+
+    def test_slug_detection_special_case(self, script_text):
+        # Existing-config detection must find tesla_personal via TESLA_USERNAME
+        assert "PROVIDER_SLUG" in script_text
+        # The fallback check for tesla_personal must come after the main loop
+        idx_loop_end = script_text.rfind(
+            "Tesla Personal Account uses TESLA_USERNAME"
+        )
+        assert idx_loop_end != -1, (
+            "Missing tesla_personal fallback in slug detection"
+        )
+
+    def test_auth_section_fires_for_tesla_personal(self, script_text):
+        # The Tesla Personal auth section triggers on TESLA_USERNAME in .env
+        assert "tesla_personal/auth/authenticate" in script_text
+        assert "TESLA_USERNAME" in script_text
+
+    def test_no_hardcoded_tesla_credentials(self, script_text):
+        assert re.search(r'TESLA_PASSWORD="[^"$]', script_text) is None
+        assert re.search(r'TESLA_USERNAME="[^"$]', script_text) is None
 
 
 # ── Alexa setup.sh structure ──────────────────────────────────────
