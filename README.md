@@ -186,6 +186,8 @@ DEMO_ENABLED=true
 
 See `.env.example` for the full list of all 27 providers and their required variables.
 
+Note for Tesla personal accounts (`tesla_personal`): telemetry/status endpoints can work with cached OAuth, but lock/unlock and other command endpoints may require Tesla Vehicle Command Protocol (VCP) enablement on the Tesla side.
+
 ### Framework
 
 | Variable | Description |

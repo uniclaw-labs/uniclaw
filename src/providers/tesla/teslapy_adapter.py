@@ -252,6 +252,38 @@ class TeslaPyProvider(VehicleProvider):
 
         return status_payload
 
+    def _get_vehicle_section(
+        self,
+        vehicle: Any,
+        section: str,
+        vehicle_data: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        data_request = getattr(vehicle, "data_request", None)
+        if callable(data_request):
+            try:
+                result = data_request(section)
+                if isinstance(result, dict):
+                    return result
+            except Exception:
+                pass
+
+        if isinstance(vehicle_data, dict):
+            response_payload = vehicle_data.get("response")
+            if isinstance(response_payload, dict):
+                response_section = response_payload.get(section)
+                if isinstance(response_section, dict):
+                    return response_section
+
+            direct_section = vehicle_data.get(section)
+            if isinstance(direct_section, dict):
+                return direct_section
+
+        cached_section = self._safe_get(vehicle, section)
+        if isinstance(cached_section, dict):
+            return cached_section
+
+        return {}
+
     @staticmethod
     def _to_float(value: Any) -> float | None:
         if value is None:
@@ -882,11 +914,36 @@ class TeslaPyProvider(VehicleProvider):
                 raise VehicleApiError(f"Vehicle {vehicle_id} not found")
 
             vehicle.sync_wake_up()
+            vehicle_data: dict[str, Any] = {}
+            get_vehicle_data = getattr(vehicle, "get_vehicle_data", None)
+            if callable(get_vehicle_data):
+                try:
+                    payload = get_vehicle_data()
+                    if isinstance(payload, dict):
+                        vehicle_data = payload
+                except Exception:
+                    vehicle_data = {}
 
-            charge_state = vehicle.data_request("charge_state") or {}
-            vehicle_state = vehicle.data_request("vehicle_state") or {}
-            drive_state = vehicle.data_request("drive_state") or {}
-            climate_state = vehicle.data_request("climate_state") or {}
+            charge_state = self._get_vehicle_section(
+                vehicle,
+                "charge_state",
+                vehicle_data=vehicle_data,
+            )
+            vehicle_state = self._get_vehicle_section(
+                vehicle,
+                "vehicle_state",
+                vehicle_data=vehicle_data,
+            )
+            drive_state = self._get_vehicle_section(
+                vehicle,
+                "drive_state",
+                vehicle_data=vehicle_data,
+            )
+            climate_state = self._get_vehicle_section(
+                vehicle,
+                "climate_state",
+                vehicle_data=vehicle_data,
+            )
 
             is_charging = charge_state.get("charging_state") == "Charging"
             is_plugged_in = (
@@ -967,7 +1024,7 @@ class TeslaPyProvider(VehicleProvider):
             if not vehicle:
                 raise VehicleApiError(f"Vehicle {vehicle_id} not found")
 
-            vehicle.command("door_lock")
+            vehicle.command("LOCK")
             logger.info("Tesla lock command sent for %s", vehicle_id)
 
         except Exception as e:
@@ -987,7 +1044,7 @@ class TeslaPyProvider(VehicleProvider):
             if not vehicle:
                 raise VehicleApiError(f"Vehicle {vehicle_id} not found")
 
-            vehicle.command("door_unlock")
+            vehicle.command("UNLOCK")
             logger.info("Tesla unlock command sent for %s", vehicle_id)
 
         except Exception as e:
@@ -1021,8 +1078,12 @@ class TeslaPyProvider(VehicleProvider):
             if not vehicle:
                 raise VehicleApiError(f"Vehicle {vehicle_id} not found")
 
-            vehicle.command("set_temps", driver_temp=temp, passenger_temp=temp)
-            vehicle.command("auto_conditioning_start")
+            vehicle.command(
+                "CHANGE_CLIMATE_TEMPERATURE_SETTING",
+                driver_temp=temp,
+                passenger_temp=temp,
+            )
+            vehicle.command("CLIMATE_ON")
             logger.info("Tesla climate start sent for %s (temp=%d F)", vehicle_id, temp)
 
         except Exception as e:
@@ -1044,7 +1105,7 @@ class TeslaPyProvider(VehicleProvider):
             if not vehicle:
                 raise VehicleApiError(f"Vehicle {vehicle_id} not found")
 
-            vehicle.command("auto_conditioning_stop")
+            vehicle.command("CLIMATE_OFF")
             logger.info("Tesla climate stop sent for %s", vehicle_id)
 
         except Exception as e:
@@ -1066,7 +1127,7 @@ class TeslaPyProvider(VehicleProvider):
             if not vehicle:
                 raise VehicleApiError(f"Vehicle {vehicle_id} not found")
 
-            vehicle.command("charge_start")
+            vehicle.command("START_CHARGE")
             logger.info("Tesla start charge sent for %s", vehicle_id)
 
         except Exception as e:
@@ -1088,7 +1149,7 @@ class TeslaPyProvider(VehicleProvider):
             if not vehicle:
                 raise VehicleApiError(f"Vehicle {vehicle_id} not found")
 
-            vehicle.command("charge_stop")
+            vehicle.command("STOP_CHARGE")
             logger.info("Tesla stop charge sent for %s", vehicle_id)
 
         except Exception as e:
@@ -1111,7 +1172,7 @@ class TeslaPyProvider(VehicleProvider):
                 raise VehicleApiError(f"Vehicle {vehicle_id} not found")
 
             # TeslaPy uses charge_limit_soc (State of Charge) as percentage
-            vehicle.command("set_charge_limit", percent=ac)
+            vehicle.command("CHANGE_CHARGE_LIMIT", percent=ac)
             logger.info("Tesla set charge limit sent for %s (limit=%d%%)", vehicle_id, ac)
 
         except Exception as e:

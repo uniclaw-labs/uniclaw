@@ -10,6 +10,39 @@ interface Props {
   label: string;
   icon: LucideIcon;
   variant?: "default" | "danger";
+  disabled?: boolean;
+  onCommandBlocked?: (reason: string) => void;
+}
+
+const TESLA_VCP_FALLBACK_MESSAGE =
+  "Tesla commands are unavailable for this vehicle. Tesla Vehicle Command Protocol setup is required.";
+
+function parseErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const jsonStart = raw.indexOf("{");
+  const jsonEnd = raw.lastIndexOf("}");
+
+  if (jsonStart >= 0 && jsonEnd > jsonStart) {
+    const maybeJson = raw.slice(jsonStart, jsonEnd + 1);
+    try {
+      const parsed = JSON.parse(maybeJson) as { message?: string };
+      if (typeof parsed.message === "string" && parsed.message.trim()) {
+        return parsed.message;
+      }
+    } catch {
+      return raw;
+    }
+  }
+
+  return raw;
+}
+
+function isTeslaVcpRequiredError(message: string): boolean {
+  const lower = message.toLowerCase();
+  return (
+    lower.includes("vehicle command protocol required") ||
+    lower.includes("endpoint-deprecation-warning")
+  );
 }
 
 export default function CommandButton({
@@ -18,6 +51,8 @@ export default function CommandButton({
   label,
   icon: Icon,
   variant = "default",
+  disabled = false,
+  onCommandBlocked,
 }: Props) {
   const token = useAuthStore((s) => s.getToken)();
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -29,7 +64,13 @@ export default function CommandButton({
       setTimeout(() => setFeedback(null), 3000);
     },
     onError: (err) => {
-      setFeedback(String(err));
+      const message = parseErrorMessage(err);
+      if (isTeslaVcpRequiredError(message)) {
+        setFeedback(TESLA_VCP_FALLBACK_MESSAGE);
+        onCommandBlocked?.(TESLA_VCP_FALLBACK_MESSAGE);
+      } else {
+        setFeedback(message);
+      }
       setTimeout(() => setFeedback(null), 5000);
     },
   });
@@ -43,7 +84,7 @@ export default function CommandButton({
     <div className="space-y-1">
       <button
         onClick={() => mutation.mutate()}
-        disabled={mutation.isPending || !token}
+        disabled={mutation.isPending || !token || disabled}
         className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors disabled:opacity-50 ${base}`}
       >
         <Icon className="h-4 w-4" />

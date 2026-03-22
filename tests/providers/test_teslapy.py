@@ -296,7 +296,7 @@ class TestTeslaPyAdapterCommands:
             authenticated_provider._api = mock_api
 
             await authenticated_provider.lock("vehicle-1")
-            mock_vehicle.command.assert_called_once_with("door_lock")
+            mock_vehicle.command.assert_called_once_with("LOCK")
 
     @pytest.mark.asyncio
     async def test_unlock_success(self, authenticated_provider):
@@ -309,7 +309,7 @@ class TestTeslaPyAdapterCommands:
             authenticated_provider._api = mock_api
 
             await authenticated_provider.unlock("vehicle-1")
-            mock_vehicle.command.assert_called_once_with("door_unlock")
+            mock_vehicle.command.assert_called_once_with("UNLOCK")
 
     @pytest.mark.asyncio
     async def test_start_climate_success(self, authenticated_provider):
@@ -324,9 +324,9 @@ class TestTeslaPyAdapterCommands:
             await authenticated_provider.start_climate("vehicle-1", temp=72)
             assert mock_vehicle.command.call_count == 2
             calls = mock_vehicle.command.call_args_list
-            assert calls[0][0] == ("set_temps",)
+            assert calls[0][0] == ("CHANGE_CLIMATE_TEMPERATURE_SETTING",)
             assert calls[0][1] == {"driver_temp": 72, "passenger_temp": 72}
-            assert calls[1][0] == ("auto_conditioning_start",)
+            assert calls[1][0] == ("CLIMATE_ON",)
 
     @pytest.mark.asyncio
     async def test_stop_climate_success(self, authenticated_provider):
@@ -339,7 +339,7 @@ class TestTeslaPyAdapterCommands:
             authenticated_provider._api = mock_api
 
             await authenticated_provider.stop_climate("vehicle-1")
-            mock_vehicle.command.assert_called_once_with("auto_conditioning_stop")
+            mock_vehicle.command.assert_called_once_with("CLIMATE_OFF")
 
     @pytest.mark.asyncio
     async def test_start_charge_success(self, authenticated_provider):
@@ -352,7 +352,7 @@ class TestTeslaPyAdapterCommands:
             authenticated_provider._api = mock_api
 
             await authenticated_provider.start_charge("vehicle-1")
-            mock_vehicle.command.assert_called_once_with("charge_start")
+            mock_vehicle.command.assert_called_once_with("START_CHARGE")
 
     @pytest.mark.asyncio
     async def test_stop_charge_success(self, authenticated_provider):
@@ -365,7 +365,7 @@ class TestTeslaPyAdapterCommands:
             authenticated_provider._api = mock_api
 
             await authenticated_provider.stop_charge("vehicle-1")
-            mock_vehicle.command.assert_called_once_with("charge_stop")
+            mock_vehicle.command.assert_called_once_with("STOP_CHARGE")
 
     @pytest.mark.asyncio
     async def test_set_charge_limits_success(self, authenticated_provider):
@@ -378,7 +378,7 @@ class TestTeslaPyAdapterCommands:
             authenticated_provider._api = mock_api
 
             await authenticated_provider.set_charge_limits("vehicle-1", ac=80, dc=100)
-            mock_vehicle.command.assert_called_once_with("set_charge_limit", percent=80)
+            mock_vehicle.command.assert_called_once_with("CHANGE_CHARGE_LIMIT", percent=80)
 
     @pytest.mark.asyncio
     async def test_command_on_nonexistent_vehicle_raises_error(self, authenticated_provider):
@@ -455,6 +455,59 @@ class TestTeslaPyAdapterStatus:
             assert status["climate"]["status"] == "cooling"
             assert status["location"]["lat"] == 37.7749
             assert status["engine"]["running"] is False
+
+    @pytest.mark.asyncio
+    async def test_get_vehicle_status_success_without_data_request(self, authenticated_provider):
+        with patch("teslapy.Tesla") as MockTesla:
+            mock_api = MagicMock()
+            mock_vehicle = MagicMock()
+            mock_vehicle.get = MagicMock(
+                side_effect=lambda k, default=None: {
+                    "id": "vehicle-1",
+                    "display_name": "Test Vehicle",
+                    "model": "Model 3",
+                    "model_year": 2023,
+                }.get(k, default)
+            )
+            mock_vehicle.sync_wake_up = MagicMock()
+            del mock_vehicle.data_request
+            mock_vehicle.get_vehicle_data = MagicMock(
+                return_value={
+                    "response": {
+                        "charge_state": {
+                            "battery_level": 84,
+                            "charging_state": "Disconnected",
+                            "conn_charge_cable": "No cable",
+                        },
+                        "vehicle_state": {
+                            "locked": True,
+                            "odometer": 12345,
+                        },
+                        "drive_state": {
+                            "latitude": 40.7128,
+                            "longitude": -74.0060,
+                            "shift_state": None,
+                        },
+                        "climate_state": {
+                            "inside_temp": 68,
+                            "is_climate_on": False,
+                        },
+                    }
+                }
+            )
+            mock_api.vehicle_list = MagicMock(return_value=[mock_vehicle])
+            MockTesla.return_value = mock_api
+            authenticated_provider._api = mock_api
+
+            status = await authenticated_provider.get_vehicle_status("vehicle-1")
+
+            assert status["battery_percent"] == 84
+            assert status["charging"] is False
+            assert status["connected"] is False
+            assert status["climate"]["temperature"] == 68
+            assert status["climate"]["status"] == "off"
+            assert status["location"]["lat"] == 40.7128
+            assert status["doors_locked"] is True
 
     @pytest.mark.asyncio
     async def test_refresh_vehicle_data_success(self, authenticated_provider):

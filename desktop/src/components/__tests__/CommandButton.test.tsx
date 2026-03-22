@@ -6,6 +6,7 @@ import CommandButton from "../CommandButton";
 import { useAuthStore } from "../../stores/authStore";
 import { Lock } from "lucide-react";
 import * as vehicles from "../../api/vehicles";
+import { ApiError } from "../../api/client";
 
 vi.mock("../../api/vehicles", () => ({
   sendVehicleCommand: vi.fn(),
@@ -71,6 +72,37 @@ describe("CommandButton", () => {
     });
   });
 
+  it("shows Tesla VCP fallback and triggers callback", async () => {
+    const onCommandBlocked = vi.fn();
+    mockSend.mockRejectedValue(
+      new ApiError(
+        403,
+        '{"error":"vehicle_api_error","message":"Tesla unlock failed: 403 Client Error: Tesla Vehicle Command Protocol required"}',
+      ),
+    );
+    const user = userEvent.setup();
+
+    renderWithProviders(
+      <CommandButton
+        vehicleId="v1"
+        command="unlock"
+        label="Unlock"
+        icon={Lock}
+        onCommandBlocked={onCommandBlocked}
+      />,
+    );
+
+    await user.click(screen.getByRole("button"));
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "Tesla commands are unavailable for this vehicle. Tesla Vehicle Command Protocol setup is required.",
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(onCommandBlocked).toHaveBeenCalledTimes(1);
+  });
+
   it("disables button when no token", () => {
     useAuthStore.setState({ token: null, expiresAt: null });
     renderWithProviders(
@@ -91,6 +123,19 @@ describe("CommandButton", () => {
     await waitFor(() => {
       expect(screen.getByText("Sending...")).toBeInTheDocument();
     });
+  });
+
+  it("does not send command when disabled prop is true", async () => {
+    const user = userEvent.setup();
+
+    renderWithProviders(
+      <CommandButton vehicleId="v1" command="lock" label="Lock" icon={Lock} disabled />,
+    );
+
+    const button = screen.getByRole("button");
+    expect(button).toBeDisabled();
+    await user.click(button);
+    expect(mockSend).not.toHaveBeenCalled();
   });
 
   it("renders danger variant styling", () => {

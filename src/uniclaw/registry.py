@@ -89,16 +89,11 @@ class VehicleRegistry:
     async def authenticate_all(self) -> None:
         """Authenticate all providers and discover their vehicles.
 
-        Skips providers that require interactive authentication (e.g., TeslaPy).
+        For TeslaPy (tesla_personal), attempts cache-based authentication first.
+        If no valid cached token exists, logs and skips — the user must
+        authenticate manually via the desktop app's provider setup.
         """
         for pid, provider in self._providers.items():
-            # Skip TeslaPy - requires browser-based OAuth2 which must be done manually
-            if provider.provider_type == "tesla_personal":
-                logger.info(
-                    "Skipping TeslaPy auto-authentication - use desktop app to authenticate manually"
-                )
-                continue
-
             try:
                 success = await provider.authenticate()
                 if success:
@@ -114,7 +109,17 @@ class VehicleRegistry:
                 else:
                     logger.warning("Provider %s auth failed: %s", pid, provider.login_error)
             except Exception as e:
-                logger.error("Provider %s auth error: %s", pid, e)
+                if provider.provider_type == "tesla_personal":
+                    # Browser-based OAuth2 is required and no valid cache was found.
+                    # This is expected in headless Docker. The user must authenticate
+                    # manually via the desktop app.
+                    logger.info(
+                        "TeslaPy requires browser-based OAuth2 (no valid cache): %s "
+                        "- use desktop app to authenticate manually",
+                        e,
+                    )
+                else:
+                    logger.error("Provider %s auth error: %s", pid, e)
 
     async def close_all(self) -> None:
         for pid, provider in self._providers.items():

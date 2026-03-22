@@ -25,6 +25,7 @@ export default function VehicleDetail() {
   const [modelDraft, setModelDraft] = useState("");
   const [isEditingName, setIsEditingName] = useState(false);
   const [isEditingModel, setIsEditingModel] = useState(false);
+  const [commandBlockReason, setCommandBlockReason] = useState<string | null>(null);
   const setVehicleName = useVehicleNamesStore((s) => s.setVehicleName);
   const clearVehicleName = useVehicleNamesStore((s) => s.clearVehicleName);
   const setVehicleModel = useVehicleNamesStore((s) => s.setVehicleModel);
@@ -360,6 +361,11 @@ export default function VehicleDetail() {
       {/* Commands */}
       <section>
         <h2 className="mb-3 text-lg font-semibold">Commands</h2>
+        {commandBlockReason && (
+          <div className="mb-3 rounded-lg border border-amber-700/60 bg-amber-900/20 px-3 py-2 text-sm text-amber-200">
+            {commandBlockReason}
+          </div>
+        )}
         <div className="flex flex-wrap gap-3">
           {isPowerwall ? (
             <>
@@ -370,12 +376,55 @@ export default function VehicleDetail() {
             </>
           ) : (
             <>
-              <CommandButton vehicleId={v.id} command="lock" label="Lock" icon={Lock} />
-              <CommandButton vehicleId={v.id} command="unlock" label="Unlock" icon={Unlock} variant="danger" />
-              <CommandButton vehicleId={v.id} command="climate/start" label="Climate On" icon={Thermometer} />
-              <CommandButton vehicleId={v.id} command="climate/stop" label="Climate Off" icon={Thermometer} />
-              <CommandButton vehicleId={v.id} command="charge/start" label="Start Charge" icon={Zap} />
-              <CommandButton vehicleId={v.id} command="charge/stop" label="Stop Charge" icon={Zap} />
+              <CommandButton
+                vehicleId={v.id}
+                command="lock"
+                label="Lock"
+                icon={Lock}
+                disabled={Boolean(commandBlockReason)}
+                onCommandBlocked={setCommandBlockReason}
+              />
+              <CommandButton
+                vehicleId={v.id}
+                command="unlock"
+                label="Unlock"
+                icon={Unlock}
+                variant="danger"
+                disabled={Boolean(commandBlockReason)}
+                onCommandBlocked={setCommandBlockReason}
+              />
+              <CommandButton
+                vehicleId={v.id}
+                command="climate/start"
+                label="Climate On"
+                icon={Thermometer}
+                disabled={Boolean(commandBlockReason)}
+                onCommandBlocked={setCommandBlockReason}
+              />
+              <CommandButton
+                vehicleId={v.id}
+                command="climate/stop"
+                label="Climate Off"
+                icon={Thermometer}
+                disabled={Boolean(commandBlockReason)}
+                onCommandBlocked={setCommandBlockReason}
+              />
+              <CommandButton
+                vehicleId={v.id}
+                command="charge/start"
+                label="Start Charge"
+                icon={Zap}
+                disabled={Boolean(commandBlockReason)}
+                onCommandBlocked={setCommandBlockReason}
+              />
+              <CommandButton
+                vehicleId={v.id}
+                command="charge/stop"
+                label="Stop Charge"
+                icon={Zap}
+                disabled={Boolean(commandBlockReason)}
+                onCommandBlocked={setCommandBlockReason}
+              />
               <CommandButton vehicleId={v.id} command="refresh" label="Refresh" icon={RefreshCw} />
             </>
           )}
