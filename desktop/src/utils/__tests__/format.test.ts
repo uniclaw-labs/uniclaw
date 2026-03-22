@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { capitalize, formatSyncTime } from "../format";
+import { capitalize, formatProviderName, formatSyncTime } from "../format";
 
 describe("capitalize", () => {
   it("capitalizes the first letter", () => {
@@ -44,5 +44,19 @@ describe("formatSyncTime", () => {
 
   it("returns raw string for 15-digit input", () => {
     expect(formatSyncTime("202601011200001")).toBe("202601011200001");
+  });
+});
+
+describe("formatProviderName", () => {
+  it("maps tesla_personal to Tesla", () => {
+    expect(formatProviderName("tesla_personal")).toBe("Tesla");
+  });
+
+  it("formats underscore provider IDs", () => {
+    expect(formatProviderName("land_rover")).toBe("Land Rover");
+  });
+
+  it("handles empty provider", () => {
+    expect(formatProviderName("")).toBe("");
   });
 });

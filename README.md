@@ -14,7 +14,7 @@ Control your vehicle via a desktop dashboard, messaging, voice, or API. Send nat
 
 | Component | Technology | Description |
 |-----------|------------|-------------|
-| **Desktop App** | Tauri v2 + React 19 | Native dashboard with setup wizard, vehicle status, and commands |
+| **Desktop App** | Tauri v2 + React 19 | Native dashboard with setup wizard, vehicle status, inline vehicle labeling, and commands |
 | **Messaging Channels** | WhatsApp, Telegram, Discord, Slack, Matrix, IRC, Email, and more | 12 channels configurable via `ENABLE_*` env vars |
 | **Voice Assistants** | Alexa, Google Home | Standalone extensions via Docker profiles |
 | **AI Agent** | ZeroClaw + Claude Sonnet 4.6 | Natural language understanding, tool use, memory |

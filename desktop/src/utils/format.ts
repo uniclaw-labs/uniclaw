@@ -3,6 +3,18 @@ export function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+/** Human-friendly provider display label from provider ID. */
+export function formatProviderName(provider: string): string {
+  const normalized = (provider || "").trim().toLowerCase();
+  if (normalized === "tesla_personal") return "Tesla";
+
+  return normalized
+    .split("_")
+    .filter(Boolean)
+    .map((part) => capitalize(part))
+    .join(" ");
+}
+
 /** Parse "YYYYMMDDHHmmss" timestamp from Kia API into a localized time string. */
 export function formatSyncTime(raw: string): string {
   if (raw.length !== 14) return raw;

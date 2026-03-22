@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   fetchVehicles,
@@ -6,12 +7,15 @@ import {
 import type { Vehicle } from "../api/vehicles";
 import { useAuthStore } from "../stores/authStore";
 import { useSettingsStore } from "../stores/settingsStore";
+import { useVehicleNamesStore } from "../stores/vehicleNamesStore";
 
 export function useVehicles() {
   const token = useAuthStore((s) => s.getToken)();
   const pollInterval = useSettingsStore((s) => s.pollInterval);
+  const nameOverrides = useVehicleNamesStore((s) => s.nameOverrides);
+  const modelOverrides = useVehicleNamesStore((s) => s.modelOverrides);
 
-  return useQuery<Vehicle[]>({
+  const query = useQuery<Vehicle[]>({
     queryKey: ["vehicles"],
     queryFn: async () => {
       const summaries = await fetchVehicles(token!);
@@ -31,13 +35,27 @@ export function useVehicles() {
     enabled: !!token,
     refetchInterval: pollInterval,
   });
+
+  const data = useMemo(
+    () =>
+      query.data?.map((vehicle) => ({
+        ...vehicle,
+        name: nameOverrides[vehicle.id] ?? vehicle.name,
+        model: modelOverrides[vehicle.id] ?? vehicle.model,
+      })),
+    [query.data, nameOverrides, modelOverrides],
+  );
+
+  return { ...query, data };
 }
 
 export function useVehicle(id: string) {
   const token = useAuthStore((s) => s.getToken)();
   const pollInterval = useSettingsStore((s) => s.pollInterval);
+  const nameOverrides = useVehicleNamesStore((s) => s.nameOverrides);
+  const modelOverrides = useVehicleNamesStore((s) => s.modelOverrides);
 
-  return useQuery<Vehicle>({
+  const query = useQuery<Vehicle>({
     queryKey: ["vehicle", id],
     queryFn: async () => {
       const summaries = await fetchVehicles(token!);
@@ -49,4 +67,15 @@ export function useVehicle(id: string) {
     enabled: !!token && !!id,
     refetchInterval: pollInterval,
   });
+
+  const data = useMemo(() => {
+    if (!query.data) return query.data;
+    return {
+      ...query.data,
+      name: nameOverrides[query.data.id] ?? query.data.name,
+      model: modelOverrides[query.data.id] ?? query.data.model,
+    };
+  }, [query.data, nameOverrides, modelOverrides]);
+
+  return { ...query, data };
 }

@@ -1,5 +1,5 @@
 import { useParams, Link } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   Lock,
@@ -14,11 +14,33 @@ import { useVehicle } from "../hooks/useVehicles";
 import BatteryGauge from "../components/BatteryGauge";
 import DoorDiagram from "../components/DoorDiagram";
 import CommandButton from "../components/CommandButton";
+import { formatProviderName } from "../utils/format";
+import { useVehicleNamesStore } from "../stores/vehicleNamesStore";
 
 export default function VehicleDetail() {
   const { id } = useParams<{ id: string }>();
   const { data: v, isLoading, error } = useVehicle(id ?? "");
   const [energyPeriod, setEnergyPeriod] = useState<"today" | "week" | "month">("today");
+  const [nameDraft, setNameDraft] = useState("");
+  const [modelDraft, setModelDraft] = useState("");
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [isEditingModel, setIsEditingModel] = useState(false);
+  const setVehicleName = useVehicleNamesStore((s) => s.setVehicleName);
+  const clearVehicleName = useVehicleNamesStore((s) => s.clearVehicleName);
+  const setVehicleModel = useVehicleNamesStore((s) => s.setVehicleModel);
+  const clearVehicleModel = useVehicleNamesStore((s) => s.clearVehicleModel);
+  const nameOverride = useVehicleNamesStore((s) => (id ? s.nameOverrides[id] ?? "" : ""));
+  const modelOverride = useVehicleNamesStore((s) => (id ? s.modelOverrides[id] ?? "" : ""));
+  const displayName = (nameOverride || v?.name || "").trim();
+  const displayModel = (modelOverride || v?.model || "").trim();
+
+  useEffect(() => {
+    setNameDraft(displayName);
+  }, [displayName]);
+
+  useEffect(() => {
+    setModelDraft(displayModel);
+  }, [displayModel]);
 
   if (isLoading) return <p className="text-gray-400">Loading...</p>;
   if (error) return <p className="text-danger">Error: {String(error)}</p>;
@@ -44,13 +66,120 @@ export default function VehicleDetail() {
         >
           <ArrowLeft className="h-5 w-5" />
         </Link>
-        <div>
-          <h1 className="text-xl font-semibold">
-            {v.year} {v.provider.charAt(0).toUpperCase() + v.provider.slice(1)} {v.model}
-          </h1>
-          {v.name && (
-            <p className="text-sm text-gray-500">{v.name}</p>
-          )}
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            {isEditingModel ? (
+              <>
+                <input
+                  value={modelDraft}
+                  onChange={(e) => setModelDraft(e.target.value)}
+                  placeholder="Set model label"
+                  className="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-1.5 text-sm text-gray-100 outline-none transition-colors focus:border-brand sm:w-80"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVehicleModel(v.id, modelDraft);
+                    setIsEditingModel(false);
+                  }}
+                  className="rounded-md bg-brand px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-brand-dark"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModelDraft(displayModel);
+                    setIsEditingModel(false);
+                  }}
+                  className="rounded-md border border-gray-700 px-2 py-1 text-xs text-gray-300 transition-colors hover:bg-gray-800"
+                >
+                  Cancel
+                </button>
+                {modelOverride && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearVehicleModel(v.id);
+                      setIsEditingModel(false);
+                    }}
+                    className="rounded-md border border-gray-700 px-2 py-1 text-xs text-gray-300 transition-colors hover:bg-gray-800"
+                  >
+                    Reset
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <h1 className="text-xl font-semibold">
+                  {v.year} {formatProviderName(v.provider)} {displayModel}
+                </h1>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingModel(true)}
+                  className="rounded-md border border-gray-700 px-2 py-1 text-xs text-gray-300 transition-colors hover:bg-gray-800"
+                >
+                  Edit
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {isEditingName ? (
+              <>
+                <input
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  placeholder="Set display name"
+                  className="w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-1.5 text-sm text-gray-100 outline-none transition-colors focus:border-brand sm:w-80"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVehicleName(v.id, nameDraft);
+                    setIsEditingName(false);
+                  }}
+                  className="rounded-md bg-brand px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-brand-dark"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNameDraft(displayName);
+                    setIsEditingName(false);
+                  }}
+                  className="rounded-md border border-gray-700 px-2 py-1 text-xs text-gray-300 transition-colors hover:bg-gray-800"
+                >
+                  Cancel
+                </button>
+                {nameOverride && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearVehicleName(v.id);
+                      setIsEditingName(false);
+                    }}
+                    className="rounded-md border border-gray-700 px-2 py-1 text-xs text-gray-300 transition-colors hover:bg-gray-800"
+                  >
+                    Reset
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-gray-500">{displayName || "Unnamed vehicle"}</p>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingName(true)}
+                  className="rounded-md border border-gray-700 px-2 py-1 text-xs text-gray-300 transition-colors hover:bg-gray-800"
+                >
+                  Edit
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 

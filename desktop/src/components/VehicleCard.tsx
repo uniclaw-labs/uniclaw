@@ -3,7 +3,7 @@ import { Car, MapPin, Gauge, Trash2 } from "lucide-react";
 import BatteryGauge from "./BatteryGauge";
 import DoorDiagram from "./DoorDiagram";
 import type { Vehicle } from "../api/vehicles";
-import { capitalize, formatSyncTime } from "../utils/format";
+import { formatProviderName, formatSyncTime } from "../utils/format";
 
 interface Props {
   vehicle: Vehicle;
@@ -40,7 +40,7 @@ export default function VehicleCard({ vehicle: v, onDelete }: Props) {
             </div>
             <div>
               <h3 className="font-semibold">
-                {v.year} {capitalize(v.provider)} {v.model}
+                {v.year} {formatProviderName(v.provider)} {v.model}
               </h3>
               {v.name && (
                 <p className="text-xs text-gray-500">{v.name}</p>
