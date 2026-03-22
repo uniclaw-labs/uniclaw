@@ -163,6 +163,71 @@ AUTH_HEADER = {"Authorization": "Bearer test-token"}
 
 
 @pytest.fixture
+async def channel_client(mock_registry, tmp_path):
+    """Async test client with channel OAuth2 registry initialized.
+
+    Shared fixture used by both test_channel_oauth.py and test_coverage_gaps.py.
+    """
+    import asyncio
+
+    import uniclaw.main as main_mod
+    from uniclaw.channel_oauth import build_channel_oauth_registry
+    from uniclaw.main import app
+    from uniclaw.oauth import build_client_registry
+
+    # Ensure channel OAuth env vars are present (test_channel_oauth.py tears them down)
+    channel_env = {
+        "SLACK_CLIENT_ID": "test-slack-client-id",
+        "SLACK_CLIENT_SECRET": "test-slack-client-secret",
+        "DISCORD_CLIENT_ID": "test-discord-client-id",
+        "META_APP_ID": "test-meta-app-id",
+        "META_APP_SECRET": "test-meta-app-secret",
+        "LARK_APP_ID": "test-lark-app-id",
+        "LARK_APP_SECRET": "test-lark-app-secret",
+        "UNICLAW_PUBLIC_URL": "http://localhost:8100",
+    }
+    import os as _os
+    saved_env = {k: _os.environ.get(k) for k in channel_env}
+    _os.environ.update(channel_env)
+
+    main_mod.registry = mock_registry
+    main_mod._oauth_client_registry = build_client_registry(main_mod.settings)
+
+    from uniclaw.config import Settings
+    test_settings = Settings()
+    main_mod._channel_oauth_registry = build_channel_oauth_registry(test_settings)
+
+    app.state.settings = main_mod.settings
+    app.state.registry = mock_registry
+    app.state.oauth_client_registry = main_mod._oauth_client_registry
+    app.state.channel_oauth_registry = main_mod._channel_oauth_registry
+    # Always reset shared mutable state to ensure test isolation
+    app.state.channel_oauth_states = {}
+    app.state.channel_oauth_states_lock = asyncio.Lock()
+    app.state.oauth_states = {}
+    app.state.oauth_states_lock = asyncio.Lock()
+
+    orig_path = getattr(app.state, "channel_tokens_path", main_mod._CHANNEL_TOKENS_PATH)
+    app.state.channel_tokens_path = tmp_path / "channel_tokens.env"
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client
+
+    main_mod._oauth_client_registry = None
+    main_mod._channel_oauth_registry = None
+    main_mod.app.state.channel_oauth_states.clear()
+    main_mod.app.state.channel_tokens_path = orig_path
+
+    # Restore env to what it was before fixture ran
+    for k, v in saved_env.items():
+        if v is None:
+            _os.environ.pop(k, None)
+        else:
+            _os.environ[k] = v
+
+
+@pytest.fixture
 def mock_ssl():
     """Patch _build_ssl_context across all custom client modules."""
     mock_ctx = MagicMock(spec=ssl.SSLContext)

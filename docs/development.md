@@ -67,14 +67,16 @@ uniclaw/
       xpeng/                # XPeng (custom client)
       demo/                 # Demo provider for testing
         provider.py         # DemoProvider: fake vehicles, no auth needed
-  tests/                    # pytest suite (3,630+ tests, 99%+ coverage)
-    conftest.py             # Root fixtures (mock providers, registry, test client)
+  tests/                    # pytest suite (4,030+ tests, 97% coverage)
+    conftest.py             # Root fixtures (mock providers, registry, test client, channel_client)
     helpers/
       aiohttp_mocks.py      # MockResponse, make_mock_session helpers
     core/                    # Core module tests
       test_api.py            # API endpoint tests
       test_auth.py           # Auth manager tests
+      test_channel_oauth.py  # Channel OAuth2 flow tests (Slack, Discord, WhatsApp, Lark)
       test_config.py         # Settings / configuration tests
+      test_coverage_gaps.py  # Targeted gap tests (deps, providers, channels, crypto, logging)
       test_decrypt_env.py    # Decryption tests
       test_encrypt.py        # Encryption tests
       test_main.py           # Startup lifecycle tests

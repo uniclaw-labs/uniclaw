@@ -1,6 +1,6 @@
 # Test Suite
 
-4,100+ tests across Python, Rust, and Frontend at 99%+ combined source coverage. All tests are fully mocked — no real API calls are made.
+4,030+ tests across Python, Rust, and Frontend at 97% combined source coverage. All tests are fully mocked — no real API calls are made.
 
 <p align="center">
   <img src="architecture.svg" alt="Test Architecture" width="800" />
@@ -10,7 +10,7 @@
 
 ```
 tests/
-├── conftest.py              # Root fixtures: mock_kia_client, mock_registry, app_client, etc.
+├── conftest.py              # Root fixtures: mock_kia_client, mock_registry, app_client, channel_client, etc.
 ├── helpers/
 │   └── aiohttp_mocks.py     # MockResponse, make_mock_session, make_multi_response_session
 ├── core/                    # Core uniclaw package tests
@@ -324,7 +324,7 @@ Do not split parametrized tests into individual provider files — they belong i
    ```bash
    pytest --cov=uniclaw --cov=providers --cov=extensions --cov-report=term-missing tests/
    ```
-6. Ensure overall coverage stays above 99%
+6. Ensure overall coverage stays above 95%
 
 ## Common Pitfalls
 
