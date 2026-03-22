@@ -1,7 +1,9 @@
 """Channel OAuth2 endpoints."""
 
+import os
 import secrets
 import stat
+import tempfile
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -24,7 +26,8 @@ def _write_channel_tokens(channel_tokens_path, tokens: dict[str, str]) -> None:
     """Append or update channel token vars in channel_tokens.env.
 
     Values are single-quoted to prevent shell injection when the file is
-    sourced by entrypoint.sh.
+    sourced by entrypoint.sh.  Writes are atomic (temp file + rename) so a
+    crash never leaves a half-written file.
     """
     channel_tokens_path.parent.mkdir(parents=True, exist_ok=True)
     # Read existing lines, replace any keys that are being updated
@@ -35,9 +38,20 @@ def _write_channel_tokens(channel_tokens_path, tokens: dict[str, str]) -> None:
     kept = [ln for ln in existing if not any(ln.startswith(f"export {k}=") for k in updated_keys)]
     # Single-quote values and escape embedded single quotes to prevent shell injection
     new_lines = [f"export {k}='{v.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}'" for k, v in tokens.items()]
-    channel_tokens_path.write_text("\n".join(kept + new_lines) + "\n")
-    # Group-readable (0o640) so zeroclaw user (same group) can source this file
-    channel_tokens_path.chmod(stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP)
+    content = "\n".join(kept + new_lines) + "\n"
+    # Atomic write: write to temp file in same directory, then rename
+    fd, tmp = tempfile.mkstemp(dir=str(channel_tokens_path.parent), prefix=".channel_tokens_")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(content)
+        os.chmod(tmp, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP)
+        os.replace(tmp, str(channel_tokens_path))
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def _read_channel_tokens(channel_tokens_path) -> dict[str, str]:

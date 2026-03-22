@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 import pytest
 
-from tests.conftest import AUTH_HEADER
+from tests.conftest import AUTH_HEADER, WRITE_AUTH_HEADER
 
 pytestmark = pytest.mark.asyncio
 
@@ -949,7 +949,7 @@ class TestProviderEndpointAuthGuards:
         resp = await app_client.post(
             "/providers/register",
             json={"provider_type": "unknown_type", "credentials": {}},
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
         )
         # 400 is correct (unknown provider), but NOT 401/403
         assert resp.status_code != 401
@@ -1035,8 +1035,14 @@ class TestCallbackUrlValidation:
 
     def test_valid_http_callback_url(self):
         from uniclaw.models import TeslaAuthRequest
-        req = TeslaAuthRequest(callback_url="http://localhost:1420/callback?code=abc&state=xyz")
+        req = TeslaAuthRequest(callback_url="http://example.com/callback?code=abc&state=xyz")
         assert req.callback_url is not None
+
+    def test_localhost_callback_url_rejected(self):
+        from uniclaw.models import TeslaAuthRequest
+        import pydantic
+        with pytest.raises((pydantic.ValidationError, ValueError)):
+            TeslaAuthRequest(callback_url="http://localhost:1420/callback?code=abc&state=xyz")
 
     def test_none_callback_url_is_allowed(self):
         from uniclaw.models import TeslaAuthRequest

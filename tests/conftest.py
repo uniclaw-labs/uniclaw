@@ -162,6 +162,20 @@ async def app_client(mock_registry):
 AUTH_HEADER = {"Authorization": "Bearer test-token"}
 
 
+def _make_write_token() -> str:
+    """Create an OAuth2 JWT with write scopes for testing."""
+    from uniclaw.oauth import create_access_token
+
+    return create_access_token(
+        client_id="desktop-test",
+        scopes=["vehicles:read", "vehicles:write", "providers:read", "providers:write"],
+        jwt_secret=os.environ["OAUTH_JWT_SECRET"],
+    )
+
+
+WRITE_AUTH_HEADER = {"Authorization": f"Bearer {_make_write_token()}"}
+
+
 @pytest.fixture
 async def channel_client(mock_registry, tmp_path):
     """Async test client with channel OAuth2 registry initialized.

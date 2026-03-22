@@ -16,7 +16,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from tests.conftest import AUTH_HEADER
+from tests.conftest import AUTH_HEADER, WRITE_AUTH_HEADER
 
 pytestmark = pytest.mark.asyncio
 
@@ -187,7 +187,7 @@ class TestChannelOAuthCallback:
     async def test_discord_callback_not_supported(self, channel_client):
         resp = await channel_client.post(
             "/channels/discord/auth/oauth/callback",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={"code": "test-code"},
         )
         assert resp.status_code in (400, 502)
@@ -287,7 +287,7 @@ class TestChannelOAuthCallback:
 
         resp = await channel_client.post(
             "/channels/lark/auth/oauth/callback",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={},
         )
         assert resp.status_code == 200

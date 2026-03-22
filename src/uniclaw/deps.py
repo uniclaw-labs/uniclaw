@@ -57,16 +57,21 @@ async def verify_token(request: Request) -> VehicleRegistry:
 async def _require_scope(request: Request, scope: str) -> VehicleRegistry:
     """Verify bearer token and enforce a specific OAuth2 scope.
 
-    Legacy static token holders have all scopes. JWT holders must have
-    the requested scope explicitly.
+    Legacy static token holders are restricted to read-only scopes.
+    JWT holders must have the requested scope explicitly.
     """
     token = _extract_bearer(request)
     settings = request.app.state.settings
     registry = request.app.state.registry
 
-    # 1. Legacy static token → all scopes
+    # 1. Legacy static token → read-only scopes only
     legacy_token = settings.get_vehicle_api_token()
     if legacy_token and hmac.compare_digest(token, legacy_token):
+        if scope.endswith(":write"):
+            raise HTTPException(
+                status_code=403,
+                detail=f"Legacy token does not grant write scope '{scope}'",
+            )
         return registry
 
     # 2. OAuth2 JWT → check scope

@@ -101,7 +101,7 @@ pub async fn docker_start(
         services.as_deref(),
         build.unwrap_or(false),
         profile_refs.as_deref(),
-    );
+    )?;
     let args: Vec<&str> = owned_args.iter().map(|s| s.as_str()).collect();
 
     let output = run_compose(&app, &args).await?;
@@ -118,6 +118,9 @@ pub async fn docker_stop(app: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn docker_restart(app: tauri::AppHandle, service: String) -> Result<(), String> {
+    if !crate::docker::is_valid_compose_name(&service) {
+        return Err(format!("Invalid service name: {service}"));
+    }
     let output = run_compose(&app, &["restart", &service]).await?;
     let stderr = String::from_utf8_lossy(&output.stderr);
     crate::docker::check_compose_result(output.status.success(), &stderr, "restart")
@@ -129,7 +132,7 @@ pub async fn docker_logs(
     service: Option<String>,
     lines: Option<u32>,
 ) -> Result<String, String> {
-    let owned_args = crate::docker::build_logs_args(service.as_deref(), lines);
+    let owned_args = crate::docker::build_logs_args(service.as_deref(), lines)?;
     let args: Vec<&str> = owned_args.iter().map(|s| s.as_str()).collect();
 
     let output = run_compose(&app, &args).await?;

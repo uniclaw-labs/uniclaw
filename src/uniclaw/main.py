@@ -66,8 +66,8 @@ app.add_middleware(
         "https://tauri.localhost",  # Windows / Linux production
         "http://localhost:1420",    # Tauri dev server
     ],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
 # Include routers

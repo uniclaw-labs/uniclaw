@@ -83,12 +83,12 @@ async def test_startup_registers_provider(env_key, env_val, reg_id, ptype):
     env_patch.setdefault("BYD_PASSWORD", "pass")
     env_patch.setdefault("NIO_PASSWORD", "pass")
     env_patch.setdefault("XPENG_PASSWORD", "pass")
-    # Acura and Telegram creds (clear encrypted versions that don't have keys in tests)
-    # These are set by the real .env file and cause decryption errors in tests
-    env_patch["ACURA_USERNAME_ENCRYPTED"] = ""
-    env_patch["ACURA_PASSWORD_ENCRYPTED"] = ""
-    env_patch["TELEGRAM_BOT_TOKEN_ENCRYPTED"] = ""
-    env_patch["TELEGRAM_ALLOWED_USER_ENCRYPTED"] = ""
+    # Clear all *_ENCRYPTED Settings fields so values from .env don't
+    # trigger decryption errors (no encryption key file available in tests).
+    from uniclaw.config import Settings as _S
+    for field_name in _S.model_fields:
+        if field_name.endswith("_encrypted"):
+            env_patch[field_name.upper()] = ""
 
     with patch.dict(os.environ, env_patch, clear=False):
         # Rebuild settings from fresh env
@@ -119,13 +119,13 @@ class TestStartupNoCredentials:
 
         orig_settings = main_mod.settings
 
-        # Clear encrypted values that don't have keys in tests
-        env_patch = {
-            "ACURA_USERNAME_ENCRYPTED": "",
-            "ACURA_PASSWORD_ENCRYPTED": "",
-            "TELEGRAM_BOT_TOKEN_ENCRYPTED": "",
-            "TELEGRAM_ALLOWED_USER_ENCRYPTED": "",
-        }
+        # Clear all *_ENCRYPTED Settings fields so values from .env
+        # don't trigger decryption errors (no encryption key in tests).
+        from uniclaw.config import Settings as _S
+        env_patch = {}
+        for field_name in _S.model_fields:
+            if field_name.endswith("_encrypted"):
+                env_patch[field_name.upper()] = ""
 
         with patch.dict(os.environ, env_patch, clear=False):
             main_mod.settings = Settings()

@@ -7,6 +7,7 @@ import { deleteVehicle } from "../api/vehicles";
 import VehicleCard from "../components/VehicleCard";
 import { Plus, AlertTriangle, RotateCw } from "lucide-react";
 import { load } from "@tauri-apps/plugin-store";
+import { invoke } from "@tauri-apps/api/core";
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -58,7 +59,8 @@ export default function Dashboard() {
                   const clientId = await store.get<string>("oauth_client_id");
                   const clientSecret = await store.get<string>("oauth_client_secret");
                   if (clientId && clientSecret) {
-                    useAuthStore.getState().authenticate(clientId, clientSecret);
+                    const decryptedSecret = await invoke<string>("decrypt_store_value", { token: clientSecret });
+                    useAuthStore.getState().authenticate(clientId, decryptedSecret);
                   }
                 } catch {
                   // ignore

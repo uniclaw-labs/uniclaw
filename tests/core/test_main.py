@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
 
-from tests.conftest import AUTH_HEADER
+from tests.conftest import AUTH_HEADER, WRITE_AUTH_HEADER
 
 pytestmark = pytest.mark.asyncio
 
@@ -307,7 +307,7 @@ async def test_error_handler_action_in_progress(app_client, mock_registry):
         side_effect=ActionAlreadyInProgressError("Lock already pending")
     )
 
-    resp = await app_client.post("/vehicles/TEST123/lock", headers=AUTH_HEADER)
+    resp = await app_client.post("/vehicles/TEST123/lock", headers=WRITE_AUTH_HEADER)
     assert resp.status_code == 409
     data = resp.json()
     assert data["error"] == "action_in_progress"
@@ -507,7 +507,7 @@ async def test_provider_login_success(app_client, mock_registry):
     # Mock discover_vehicles to avoid side effects
     with patch.object(mock_registry, "discover_vehicles", new_callable=AsyncMock):
         resp = await app_client.post(
-            "/providers/kia/auth/login", headers=AUTH_HEADER
+            "/providers/kia/auth/login", headers=WRITE_AUTH_HEADER
         )
 
     assert resp.status_code == 200
@@ -523,7 +523,7 @@ async def test_provider_login_otp_pending(app_client, mock_registry):
     type(provider).otp_destination = PropertyMock(return_value="EMAIL")
 
     resp = await app_client.post(
-        "/providers/kia/auth/login", headers=AUTH_HEADER
+        "/providers/kia/auth/login", headers=WRITE_AUTH_HEADER
     )
 
     assert resp.status_code == 200
@@ -541,7 +541,7 @@ async def test_provider_login_failure(app_client, mock_registry):
     type(provider).login_error = PropertyMock(return_value="Bad credentials")
 
     resp = await app_client.post(
-        "/providers/kia/auth/login", headers=AUTH_HEADER
+        "/providers/kia/auth/login", headers=WRITE_AUTH_HEADER
     )
 
     assert resp.status_code == 401
@@ -557,7 +557,7 @@ async def test_provider_login_failure_no_error_message(app_client, mock_registry
     type(provider).login_error = PropertyMock(return_value=None)
 
     resp = await app_client.post(
-        "/providers/kia/auth/login", headers=AUTH_HEADER
+        "/providers/kia/auth/login", headers=WRITE_AUTH_HEADER
     )
 
     assert resp.status_code == 401
@@ -574,7 +574,7 @@ async def test_provider_login_discovers_vehicles(app_client, mock_registry):
         mock_registry, "discover_vehicles", new_callable=AsyncMock
     ) as mock_discover:
         resp = await app_client.post(
-            "/providers/kia/auth/login", headers=AUTH_HEADER
+            "/providers/kia/auth/login", headers=WRITE_AUTH_HEADER
         )
 
     assert resp.status_code == 200
@@ -594,7 +594,7 @@ async def test_provider_otp_success(app_client, mock_registry):
     ), patch("asyncio.sleep", new_callable=AsyncMock):
         resp = await app_client.post(
             "/providers/kia/auth/otp",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={"code": "123456"},
         )
 
@@ -615,7 +615,7 @@ async def test_provider_otp_processing(app_client, mock_registry):
     with patch("asyncio.sleep", new_callable=AsyncMock):
         resp = await app_client.post(
             "/providers/kia/auth/otp",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={"code": "123456"},
         )
 
@@ -632,7 +632,7 @@ async def test_provider_otp_no_pending(app_client, mock_registry):
 
     resp = await app_client.post(
         "/providers/kia/auth/otp",
-        headers=AUTH_HEADER,
+        headers=WRITE_AUTH_HEADER,
         json={"code": "123456"},
     )
 
@@ -645,7 +645,7 @@ async def test_provider_otp_invalid_code_too_short(app_client, mock_registry):
     """POST /providers/{id}/auth/otp with code that is too short returns 422."""
     resp = await app_client.post(
         "/providers/kia/auth/otp",
-        headers=AUTH_HEADER,
+        headers=WRITE_AUTH_HEADER,
         json={"code": "12"},
     )
     assert resp.status_code == 422
@@ -664,7 +664,7 @@ async def test_provider_otp_calls_start_keepalive(app_client, mock_registry):
     ) as mock_discover, patch("asyncio.sleep", new_callable=AsyncMock):
         resp = await app_client.post(
             "/providers/kia/auth/otp",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={"code": "654321"},
         )
 
@@ -676,7 +676,7 @@ async def test_provider_otp_calls_start_keepalive(app_client, mock_registry):
 async def test_provider_login_not_found(app_client, mock_registry):
     """POST /providers/{id}/auth/login for unknown provider returns 404."""
     resp = await app_client.post(
-        "/providers/nonexistent/auth/login", headers=AUTH_HEADER
+        "/providers/nonexistent/auth/login", headers=WRITE_AUTH_HEADER
     )
     assert resp.status_code == 404
     data = resp.json()
@@ -687,7 +687,7 @@ async def test_provider_otp_not_found(app_client, mock_registry):
     """POST /providers/{id}/auth/otp for unknown provider returns 404."""
     resp = await app_client.post(
         "/providers/nonexistent/auth/otp",
-        headers=AUTH_HEADER,
+        headers=WRITE_AUTH_HEADER,
         json={"code": "123456"},
     )
     assert resp.status_code == 404
@@ -707,7 +707,7 @@ async def test_tesla_authenticate_oauth_required(app_client, mock_registry):
 
     resp = await app_client.post(
         "/providers/tesla_personal/auth/authenticate",
-        headers=AUTH_HEADER,
+        headers=WRITE_AUTH_HEADER,
     )
 
     assert resp.status_code == 200
@@ -730,7 +730,7 @@ async def test_tesla_authenticate_callback_success(app_client, mock_registry):
     ) as mock_discover:
         resp = await app_client.post(
             "/providers/tesla_personal/auth/authenticate",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={
                 "callback_url": "https://auth.tesla.com/void/callback?code=test-code"
             },
@@ -762,7 +762,7 @@ async def test_tesla_authenticate_callback_state_mismatch_returns_oauth_required
 
     resp = await app_client.post(
         "/providers/tesla_personal/auth/authenticate",
-        headers=AUTH_HEADER,
+        headers=WRITE_AUTH_HEADER,
         json={
             "callback_url": "https://auth.tesla.com/void/callback?code=test-code&state=stale-state"
         },
@@ -788,7 +788,7 @@ async def test_tesla_authenticate_force_oauth_includes_login_prompt(app_client, 
 
     resp = await app_client.post(
         "/providers/tesla_personal/auth/authenticate",
-        headers=AUTH_HEADER,
+        headers=WRITE_AUTH_HEADER,
         json={"force_oauth": True},
     )
 
@@ -812,7 +812,7 @@ async def test_tesla_authenticate_autoregisters_when_missing(app_client, mock_re
     with patch("providers.tesla.teslapy_adapter.TeslaPyProvider", return_value=tesla_provider):
         resp = await app_client.post(
             "/providers/tesla_personal/auth/authenticate",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
         )
 
     assert resp.status_code == 200
@@ -834,7 +834,7 @@ async def test_tesla_authenticate_callback_failure_returns_500(app_client, mock_
 
     resp = await app_client.post(
         "/providers/tesla_personal/auth/authenticate",
-        headers=AUTH_HEADER,
+        headers=WRITE_AUTH_HEADER,
         json={
             "callback_url": "https://auth.tesla.com/void/callback?code=test-code&state=ok"
         },
@@ -856,7 +856,7 @@ async def test_tesla_authenticate_success_discovers_vehicles(app_client, mock_re
     ) as mock_discover:
         resp = await app_client.post(
             "/providers/tesla_personal/auth/authenticate",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
         )
 
     assert resp.status_code == 200
@@ -966,7 +966,7 @@ async def test_error_handler_auth_error_via_lock(app_client, mock_registry):
     provider = mock_registry._providers["kia"]
     provider.lock = AsyncMock(side_effect=AuthError("Session expired"))
 
-    resp = await app_client.post("/vehicles/TEST123/lock", headers=AUTH_HEADER)
+    resp = await app_client.post("/vehicles/TEST123/lock", headers=WRITE_AUTH_HEADER)
     assert resp.status_code == 401
     assert resp.json()["error"] == "auth_error"
 
@@ -978,7 +978,7 @@ async def test_error_handler_rate_error_via_unlock(app_client, mock_registry):
     provider = mock_registry._providers["kia"]
     provider.unlock = AsyncMock(side_effect=RateError("Rate limit hit"))
 
-    resp = await app_client.post("/vehicles/TEST123/unlock", headers=AUTH_HEADER)
+    resp = await app_client.post("/vehicles/TEST123/unlock", headers=WRITE_AUTH_HEADER)
     assert resp.status_code == 429
     assert resp.json()["error"] == "rate_limited"
 
@@ -994,7 +994,7 @@ async def test_error_handler_vehicle_api_error_via_climate(app_client, mock_regi
 
     resp = await app_client.post(
         "/vehicles/TEST123/climate/start",
-        headers=AUTH_HEADER,
+        headers=WRITE_AUTH_HEADER,
         json={"temp": 72},
     )
     assert resp.status_code == 502

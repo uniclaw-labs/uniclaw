@@ -96,16 +96,34 @@ pub async fn check_setup_complete(app: tauri::AppHandle) -> Result<bool, String>
 }
 
 #[tauri::command]
+pub async fn encrypt_store_value(app: tauri::AppHandle, value: String) -> Result<String, String> {
+    let dir = resolve_project_dir(&app);
+    let fernet = crate::config::load_or_generate_fernet(&dir)?;
+    Ok(fernet.encrypt(value.as_bytes()))
+}
+
+#[tauri::command]
+pub async fn decrypt_store_value(app: tauri::AppHandle, token: String) -> Result<String, String> {
+    let dir = resolve_project_dir(&app);
+    let fernet = crate::config::load_or_generate_fernet(&dir)?;
+    let decrypted = fernet
+        .decrypt(&token)
+        .map_err(|e| format!("Decryption failed: {e}"))?;
+    String::from_utf8(decrypted).map_err(|e| format!("Invalid UTF-8 in decrypted value: {e}"))
+}
+
+#[tauri::command]
 pub async fn get_compose_path(app: tauri::AppHandle) -> Result<String, String> {
     Ok(resolve_project_dir(&app).to_string_lossy().to_string())
 }
 
 #[tauri::command]
 pub async fn set_project_dir(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    let dir = PathBuf::from(&path);
+    let dir = std::fs::canonicalize(&path)
+        .map_err(|e| format!("Invalid path: {e}"))?;
     if !dir.join("docker-compose.yml").exists() {
-        return Err(format!("No docker-compose.yml found in {path}"));
+        return Err(format!("No docker-compose.yml found in {}", dir.display()));
     }
-    save_project_dir(&app, &dir);
+    save_project_dir(&app, &dir.to_path_buf());
     Ok(())
 }

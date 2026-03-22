@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.conftest import AUTH_HEADER
+from tests.conftest import AUTH_HEADER, WRITE_AUTH_HEADER
 
 pytestmark = pytest.mark.asyncio
 
@@ -85,14 +85,14 @@ async def test_vehicle_not_found(app_client):
 
 
 async def test_vehicle_lock(app_client, mock_kia_client):
-    resp = await app_client.post("/vehicles/TEST123/lock", headers=AUTH_HEADER)
+    resp = await app_client.post("/vehicles/TEST123/lock", headers=WRITE_AUTH_HEADER)
     assert resp.status_code == 200
     assert "Lock" in resp.json()["message"]
     mock_kia_client.lock.assert_called_once_with("TEST123")
 
 
 async def test_vehicle_unlock(app_client, mock_kia_client):
-    resp = await app_client.post("/vehicles/TEST123/unlock", headers=AUTH_HEADER)
+    resp = await app_client.post("/vehicles/TEST123/unlock", headers=WRITE_AUTH_HEADER)
     assert resp.status_code == 200
     assert "Unlock" in resp.json()["message"]
     mock_kia_client.unlock.assert_called_once_with("TEST123")
@@ -101,7 +101,7 @@ async def test_vehicle_unlock(app_client, mock_kia_client):
 async def test_climate_start_defaults(app_client, mock_kia_client):
     resp = await app_client.post(
         "/vehicles/TEST123/climate/start",
-        headers=AUTH_HEADER,
+        headers=WRITE_AUTH_HEADER,
         json={"temp": 72},
     )
     assert resp.status_code == 200
@@ -110,19 +110,19 @@ async def test_climate_start_defaults(app_client, mock_kia_client):
 
 
 async def test_climate_stop(app_client, mock_kia_client):
-    resp = await app_client.post("/vehicles/TEST123/climate/stop", headers=AUTH_HEADER)
+    resp = await app_client.post("/vehicles/TEST123/climate/stop", headers=WRITE_AUTH_HEADER)
     assert resp.status_code == 200
     mock_kia_client.stop_climate.assert_called_once_with("TEST123")
 
 
 async def test_charge_start(app_client, mock_kia_client):
-    resp = await app_client.post("/vehicles/TEST123/charge/start", headers=AUTH_HEADER)
+    resp = await app_client.post("/vehicles/TEST123/charge/start", headers=WRITE_AUTH_HEADER)
     assert resp.status_code == 200
     mock_kia_client.start_charge.assert_called_once_with("TEST123")
 
 
 async def test_charge_stop(app_client, mock_kia_client):
-    resp = await app_client.post("/vehicles/TEST123/charge/stop", headers=AUTH_HEADER)
+    resp = await app_client.post("/vehicles/TEST123/charge/stop", headers=WRITE_AUTH_HEADER)
     assert resp.status_code == 200
     mock_kia_client.stop_charge.assert_called_once_with("TEST123")
 
@@ -130,7 +130,7 @@ async def test_charge_stop(app_client, mock_kia_client):
 async def test_charge_limits(app_client, mock_kia_client):
     resp = await app_client.post(
         "/vehicles/TEST123/charge/limits",
-        headers=AUTH_HEADER,
+        headers=WRITE_AUTH_HEADER,
         json={"ac": 80, "dc": 90},
     )
     assert resp.status_code == 200
@@ -141,7 +141,7 @@ async def test_charge_limits(app_client, mock_kia_client):
 
 
 async def test_vehicle_refresh(app_client, mock_kia_client):
-    resp = await app_client.post("/vehicles/TEST123/refresh", headers=AUTH_HEADER)
+    resp = await app_client.post("/vehicles/TEST123/refresh", headers=WRITE_AUTH_HEADER)
     assert resp.status_code == 200
     mock_kia_client.request_vehicle_data_sync.assert_called_once_with("TEST123")
 
@@ -156,7 +156,7 @@ async def test_action_status(app_client, mock_kia_client):
 
 
 async def test_vehicle_delete(app_client):
-    resp = await app_client.delete("/vehicles/TEST123", headers=AUTH_HEADER)
+    resp = await app_client.delete("/vehicles/TEST123", headers=WRITE_AUTH_HEADER)
     assert resp.status_code == 200
     assert resp.json()["status"] == "ok"
     # Vehicle should be gone after deletion
@@ -165,14 +165,14 @@ async def test_vehicle_delete(app_client):
 
 
 async def test_vehicle_delete_not_found(app_client):
-    resp = await app_client.delete("/vehicles/UNKNOWN", headers=AUTH_HEADER)
+    resp = await app_client.delete("/vehicles/UNKNOWN", headers=WRITE_AUTH_HEADER)
     assert resp.status_code == 404
 
 
 async def test_vehicle_delete_invalid_id(app_client):
     # Test that invalid characters in vehicle_id are rejected (path traversal prevention)
     # Use @ character which is invalid but won't cause path normalization
-    resp = await app_client.delete("/vehicles/test@invalid", headers=AUTH_HEADER)
+    resp = await app_client.delete("/vehicles/test@invalid", headers=WRITE_AUTH_HEADER)
     assert resp.status_code == 400
 
 

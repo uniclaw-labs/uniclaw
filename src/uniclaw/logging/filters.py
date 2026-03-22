@@ -11,6 +11,8 @@ _SECRET_PATTERNS = [
     re.compile(r"(?i)(sid\s*[:=]\s*)[A-Za-z0-9_-]{8,}"),
     re.compile(r"(?i)otp[\s_-]*(?:code)?[\s:=]+\d{4,8}"),   # OTP codes
     re.compile(r'(?i)"?password"?\s*[:=]\s*"?[^\s",}{]{3,}"?'),  # Password values
+    re.compile(r"(?i)Bearer\s+[A-Za-z0-9_.~+/=-]{20,}"),   # Bearer tokens
+    re.compile(r"(?i)(api[_-]?key\s*[:=]\s*)[A-Za-z0-9_-]{10,}"),  # API keys
 ]
 
 _REDACTED = "***REDACTED***"

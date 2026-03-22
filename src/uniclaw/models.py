@@ -1,3 +1,5 @@
+import ipaddress
+import socket
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
@@ -39,7 +41,27 @@ class TeslaAuthRequest(BaseModel):
     def validate_callback_url_scheme(cls, v: str | None) -> str | None:
         if v is None:
             return v
-        scheme = urlsplit(v).scheme
-        if scheme not in ("http", "https"):
+        parsed = urlsplit(v)
+        if parsed.scheme not in ("http", "https"):
             raise ValueError("callback_url must be an http or https URL")
+        hostname = parsed.hostname
+        if not hostname:
+            raise ValueError("callback_url must include a hostname")
+        # Block private/reserved IP ranges to prevent SSRF
+        try:
+            addr = ipaddress.ip_address(hostname)
+            if addr.is_private or addr.is_loopback or addr.is_reserved or addr.is_link_local:
+                raise ValueError("callback_url must not point to a private/internal address")
+        except ValueError as exc:
+            if "private" in str(exc) or "internal" in str(exc):
+                raise
+            # Not an IP literal — resolve hostname and check
+            try:
+                resolved = socket.getaddrinfo(hostname, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
+                for _, _, _, _, sockaddr in resolved:
+                    addr = ipaddress.ip_address(sockaddr[0])
+                    if addr.is_private or addr.is_loopback or addr.is_reserved or addr.is_link_local:
+                        raise ValueError("callback_url must not resolve to a private/internal address")
+            except socket.gaierror:
+                pass  # DNS failure — will fail at call time
         return v

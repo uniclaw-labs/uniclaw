@@ -805,7 +805,8 @@ export default function SetupWizard() {
     const store = await load("app-state.json");
     await store.set("setup_complete", true);
     await store.set("oauth_client_id", "desktop");
-    await store.set("oauth_client_secret", secret);
+    const encrypted = await invoke<string>("encrypt_store_value", { value: secret });
+    await store.set("oauth_client_secret", encrypted);
     await store.save();
     queryClient.setQueryData(["setup-complete"], true);
     navigate("/");
@@ -1241,7 +1242,8 @@ export default function SetupWizard() {
                             const savedClientId = (await store.get("oauth_client_id")) as string | null;
                             const savedClientSecret = (await store.get("oauth_client_secret")) as string | null;
                             if (savedClientId && savedClientSecret) {
-                              await useAuthStore.getState().authenticate(savedClientId, savedClientSecret);
+                              const decryptedSecret = await invoke<string>("decrypt_store_value", { token: savedClientSecret });
+                              await useAuthStore.getState().authenticate(savedClientId, decryptedSecret);
                               token = useAuthStore.getState().getToken();
                             }
                           }

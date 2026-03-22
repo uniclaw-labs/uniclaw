@@ -24,7 +24,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import jwt
 import pytest
 
-from tests.conftest import AUTH_HEADER
+from tests.conftest import AUTH_HEADER, WRITE_AUTH_HEADER
 
 pytestmark = pytest.mark.asyncio
 
@@ -253,7 +253,7 @@ class TestProviderOAuth2Endpoints:
     async def test_callback_non_oauth2_provider_returns_400(self, app_client):
         resp = await app_client.post(
             "/providers/kia/auth/oauth/callback",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={"code": "test-code"},
         )
         assert resp.status_code == 400
@@ -261,7 +261,7 @@ class TestProviderOAuth2Endpoints:
     async def test_callback_missing_code_returns_400(self, app_client):
         resp = await app_client.post(
             "/providers/kia/auth/oauth/callback",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={"state": "abc"},
         )
         assert resp.status_code == 400
@@ -272,7 +272,7 @@ class TestProviderOAuth2Endpoints:
         main_mod.app.state.oauth_states["valid-state"] = ("kia", time.time() + 600)
         resp = await app_client.post(
             "/providers/kia/auth/oauth/callback",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={"code": "test-code", "state": "wrong-state"},
         )
         assert resp.status_code == 400
@@ -282,7 +282,7 @@ class TestProviderOAuth2Endpoints:
         main_mod.app.state.oauth_states["expired"] = ("kia", time.time() - 1)
         resp = await app_client.post(
             "/providers/kia/auth/oauth/callback",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={"code": "test-code", "state": "expired"},
         )
         assert resp.status_code == 400
@@ -293,7 +293,7 @@ class TestProviderOAuth2Endpoints:
         main_mod.app.state.oauth_states["merc-state"] = ("mercedes", time.time() + 600)
         resp = await app_client.post(
             "/providers/kia/auth/oauth/callback",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={"code": "test-code", "state": "merc-state"},
         )
         assert resp.status_code == 400
@@ -636,7 +636,7 @@ class TestRegisterProvider:
 
             resp = await app_client.post(
                 "/providers/register",
-                headers=AUTH_HEADER,
+                headers=WRITE_AUTH_HEADER,
                 json={
                     "provider_type": "tesla_personal",
                     "credentials": {"username": "user@example.com", "password": "s3cr3t"},
@@ -651,7 +651,7 @@ class TestRegisterProvider:
         """Missing username returns 400."""
         resp = await app_client.post(
             "/providers/register",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={
                 "provider_type": "tesla_personal",
                 "credentials": {"password": "s3cr3t"},
@@ -664,7 +664,7 @@ class TestRegisterProvider:
         """Missing password returns 400."""
         resp = await app_client.post(
             "/providers/register",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={
                 "provider_type": "tesla_personal",
                 "credentials": {"username": "user@example.com"},
@@ -676,7 +676,7 @@ class TestRegisterProvider:
         """Unknown provider_type returns 400 (lines 143-144 in providers.py)."""
         resp = await app_client.post(
             "/providers/register",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={
                 "provider_type": "some_unknown_provider",
                 "credentials": {},
@@ -690,7 +690,7 @@ class TestRegisterProvider:
         with patch("providers.tesla.teslapy_adapter.TeslaPyProvider", side_effect=RuntimeError("boom")):
             resp = await app_client.post(
                 "/providers/register",
-                headers=AUTH_HEADER,
+                headers=WRITE_AUTH_HEADER,
                 json={
                     "provider_type": "tesla_personal",
                     "credentials": {"username": "u@example.com", "password": "pw"},
@@ -714,7 +714,7 @@ class TestAuthenticateTesla:
         with patch.object(main_mod.app.state.registry, "discover_vehicles", AsyncMock()):
             resp = await app_client.post(
                 "/providers/tesla_personal/auth/authenticate",
-                headers=AUTH_HEADER,
+                headers=WRITE_AUTH_HEADER,
                 json={"callback_url": "https://auth.tesla.com/void/callback?code=abc&state=xyz"},
             )
         assert resp.status_code == 200
@@ -736,7 +736,7 @@ class TestAuthenticateTesla:
 
         resp = await app_client.post(
             "/providers/tesla_personal/auth/authenticate",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={"callback_url": "https://auth.tesla.com/void/callback?code=bad&state=stale"},
         )
         assert resp.status_code == 200
@@ -759,7 +759,7 @@ class TestAuthenticateTesla:
 
         resp = await app_client.post(
             "/providers/tesla_personal/auth/authenticate",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={"force_oauth": True},
         )
         assert resp.status_code == 200
@@ -786,7 +786,7 @@ class TestAuthenticateTesla:
 
             resp = await app_client.post(
                 "/providers/tesla_personal/auth/authenticate",
-                headers=AUTH_HEADER,
+                headers=WRITE_AUTH_HEADER,
                 json={},
             )
         # Should have auto-registered provider and returned oauth_required
@@ -803,7 +803,7 @@ class TestAuthenticateTesla:
         with patch.object(main_mod.app.state.registry, "discover_vehicles", AsyncMock()):
             resp = await app_client.post(
                 "/providers/tesla_personal/auth/authenticate",
-                headers=AUTH_HEADER,
+                headers=WRITE_AUTH_HEADER,
             )
         # 200 (authenticated) or 422 depending on body parsing; definitely not 500
         assert resp.status_code != 500
@@ -882,7 +882,7 @@ class TestProviderOAuthAuthorizeCallback:
         with patch.object(main_mod.app.state.registry, "discover_vehicles", AsyncMock()):
             resp = await app_client.post(
                 "/providers/mock_cbk/auth/oauth/callback",
-                headers=AUTH_HEADER,
+                headers=WRITE_AUTH_HEADER,
                 json={"code": "auth-code-123", "state": "good-state"},
             )
         assert resp.status_code == 200
@@ -902,7 +902,7 @@ class TestProviderOAuthAuthorizeCallback:
 
         resp = await app_client.post(
             "/providers/mock_cbk2/auth/oauth/callback",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={"code": "bad-code", "state": "state2"},
         )
         assert resp.status_code == 401
@@ -919,7 +919,7 @@ class TestProviderOAuthAuthorizeCallback:
 
         resp = await app_client.post(
             "/providers/mock_cbk3/auth/oauth/callback",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={"code": "any-code", "state": "state3"},
         )
         assert resp.status_code == 400
@@ -937,7 +937,7 @@ class TestProviderOAuthAuthorizeCallback:
 
         resp = await app_client.post(
             "/providers/mock_cbk4/auth/oauth/callback",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={"code": "any-code", "state": "state4"},
         )
         assert resp.status_code == 502

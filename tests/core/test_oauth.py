@@ -16,7 +16,7 @@ import time
 import jwt
 import pytest
 
-from tests.conftest import AUTH_HEADER
+from tests.conftest import AUTH_HEADER, WRITE_AUTH_HEADER
 
 pytestmark = pytest.mark.asyncio
 
@@ -243,9 +243,10 @@ class TestLegacyTokenBackwardCompat:
         resp = await app_client.get("/vehicles", headers=AUTH_HEADER)
         assert resp.status_code == 200
 
-    async def test_legacy_token_allows_write_operations(self, app_client):
+    async def test_legacy_token_blocks_write_operations(self, app_client):
+        """Legacy static token must not grant write scopes."""
         resp = await app_client.post("/vehicles/TEST123/lock", headers=AUTH_HEADER)
-        assert resp.status_code != 403
+        assert resp.status_code == 403
 
     async def test_legacy_token_allows_providers_endpoints(self, app_client):
         resp = await app_client.get("/providers", headers=AUTH_HEADER)
@@ -627,7 +628,7 @@ class TestProviderOAuth2Flow:
     async def test_callback_on_non_oauth2_provider_returns_400(self, app_client):
         resp = await app_client.post(
             "/providers/kia/auth/oauth/callback",
-            headers=AUTH_HEADER,
+            headers=WRITE_AUTH_HEADER,
             json={"code": "some-code"},
         )
         assert resp.status_code == 400

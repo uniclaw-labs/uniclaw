@@ -9,8 +9,15 @@ pub struct TokenResponse {
 }
 
 /// Return the base URL for the vehicle API.
+///
+/// Validates that the URL has an http/https scheme and a host to prevent
+/// SSRF or protocol-confusion attacks via a malicious `API_BASE` value.
 pub fn api_base() -> String {
-    std::env::var("API_BASE").unwrap_or_else(|_| "http://127.0.0.1:8100".to_string())
+    let raw = std::env::var("API_BASE").unwrap_or_else(|_| "http://127.0.0.1:8100".to_string());
+    match url::Url::parse(&raw) {
+        Ok(u) if (u.scheme() == "http" || u.scheme() == "https") && u.host().is_some() => raw,
+        _ => "http://127.0.0.1:8100".to_string(),
+    }
 }
 
 /// Build the OAuth2 client-credentials form parameters.

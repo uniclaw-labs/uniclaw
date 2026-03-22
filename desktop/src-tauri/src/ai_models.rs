@@ -214,11 +214,10 @@ pub async fn fetch_models_from_api(
             Ok(filter_openai_models(body.data))
         }
         "google" => {
-            let url = format!(
-                "https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
-            );
+            let url = "https://generativelanguage.googleapis.com/v1beta/models";
             let resp = client
-                .get(&url)
+                .get(url)
+                .header("x-goog-api-key", api_key)
                 .send()
                 .await
                 .map_err(|e| format!("Google AI API error: {e}"))?;

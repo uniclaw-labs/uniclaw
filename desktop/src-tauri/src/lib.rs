@@ -35,6 +35,8 @@ pub fn run() {
             config_commands::read_env_template,
             config_commands::get_compose_path,
             config_commands::set_project_dir,
+            config_commands::encrypt_store_value,
+            config_commands::decrypt_store_value,
             config::generate_random_hex,
             config_commands::check_setup_complete,
             // API + auth

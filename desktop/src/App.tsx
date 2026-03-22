@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { load } from "@tauri-apps/plugin-store";
+import { invoke } from "@tauri-apps/api/core";
 import Layout from "./components/Layout";
 import Dashboard from "./pages/Dashboard";
 import VehicleDetail from "./pages/VehicleDetail";
@@ -30,7 +31,8 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
         const clientId = await store.get<string>("oauth_client_id");
         const clientSecret = await store.get<string>("oauth_client_secret");
         if (clientId && clientSecret) {
-          useAuthStore.getState().authenticate(clientId, clientSecret);
+          const decryptedSecret = await invoke<string>("decrypt_store_value", { token: clientSecret });
+          useAuthStore.getState().authenticate(clientId, decryptedSecret);
         }
       } catch {
         // Store not available — user will see auth warning on dashboard

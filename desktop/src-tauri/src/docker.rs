@@ -1,5 +1,21 @@
 use serde::Serialize;
 
+/// Validate a Docker Compose service or profile name.
+///
+/// Only allows alphanumeric characters, hyphens, and underscores (must start
+/// with an alphanumeric character) to prevent command injection via compose args.
+pub fn is_valid_compose_name(name: &str) -> bool {
+    if name.is_empty() || name.len() > 128 {
+        return false;
+    }
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphanumeric() => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
 #[derive(Debug, Serialize, Clone, PartialEq)]
 pub struct ServiceStatus {
     pub name: String,
@@ -51,10 +67,13 @@ pub fn build_start_args(
     services: Option<&[String]>,
     build: bool,
     profiles: Option<&[String]>,
-) -> Vec<String> {
+) -> Result<Vec<String>, String> {
     let mut args = Vec::new();
     if let Some(profs) = profiles {
         for p in profs {
+            if !is_valid_compose_name(p) {
+                return Err(format!("Invalid profile name: {p}"));
+            }
             args.push("--profile".to_string());
             args.push(p.clone());
         }
@@ -66,9 +85,14 @@ pub fn build_start_args(
         args.push("--build".to_string());
     }
     if let Some(svcs) = services {
+        for s in svcs {
+            if !is_valid_compose_name(s) {
+                return Err(format!("Invalid service name: {s}"));
+            }
+        }
         args.extend(svcs.iter().cloned());
     }
-    args
+    Ok(args)
 }
 
 /// Determine which Docker Compose profiles to activate based on AI_MODE.
@@ -95,7 +119,7 @@ pub fn read_ai_mode(env_content: &str) -> String {
 }
 
 /// Build the argument vector for `docker compose logs`.
-pub fn build_logs_args(service: Option<&str>, lines: Option<u32>) -> Vec<String> {
+pub fn build_logs_args(service: Option<&str>, lines: Option<u32>) -> Result<Vec<String>, String> {
     let tail = lines.unwrap_or(200).to_string();
     let mut args = vec![
         "logs".to_string(),
@@ -104,9 +128,12 @@ pub fn build_logs_args(service: Option<&str>, lines: Option<u32>) -> Vec<String>
         "--no-color".to_string(),
     ];
     if let Some(svc) = service {
+        if !is_valid_compose_name(svc) {
+            return Err(format!("Invalid service name: {svc}"));
+        }
         args.push(svc.to_string());
     }
-    args
+    Ok(args)
 }
 
 /// Parse `docker compose version --short` output.
@@ -238,41 +265,41 @@ mod tests {
     #[test]
     fn start_args_default() {
         let args = build_start_args(None, false, None);
-        assert_eq!(args, vec!["up", "-d", "--force-recreate"]);
+        assert_eq!(args, Ok(vec!["up".to_string(), "-d".to_string(), "--force-recreate".to_string()]));
     }
 
     #[test]
     fn start_args_with_build() {
         let args = build_start_args(None, true, None);
-        assert_eq!(args, vec!["up", "-d", "--force-recreate", "--build"]);
+        assert_eq!(args, Ok(vec!["up".to_string(), "-d".to_string(), "--force-recreate".to_string(), "--build".to_string()]));
     }
 
     #[test]
     fn start_args_with_services() {
         let svcs = vec!["vehicle-service".to_string(), "zeroclaw".to_string()];
         let args = build_start_args(Some(&svcs), false, None);
-        assert_eq!(args, vec!["up", "-d", "--force-recreate", "vehicle-service", "zeroclaw"]);
+        assert_eq!(args, Ok(vec!["up".to_string(), "-d".to_string(), "--force-recreate".to_string(), "vehicle-service".to_string(), "zeroclaw".to_string()]));
     }
 
     #[test]
     fn start_args_with_build_and_services() {
         let svcs = vec!["vehicle-service".to_string()];
         let args = build_start_args(Some(&svcs), true, None);
-        assert_eq!(args, vec!["up", "-d", "--force-recreate", "--build", "vehicle-service"]);
+        assert_eq!(args, Ok(vec!["up".to_string(), "-d".to_string(), "--force-recreate".to_string(), "--build".to_string(), "vehicle-service".to_string()]));
     }
 
     #[test]
     fn start_args_with_command_profile() {
         let profiles = vec!["command".to_string()];
         let args = build_start_args(None, false, Some(&profiles));
-        assert_eq!(args, vec!["--profile", "command", "up", "-d", "--force-recreate"]);
+        assert_eq!(args, Ok(vec!["--profile".to_string(), "command".to_string(), "up".to_string(), "-d".to_string(), "--force-recreate".to_string()]));
     }
 
     #[test]
     fn start_args_with_gemma_profile_and_build() {
         let profiles = vec!["gemma".to_string()];
         let args = build_start_args(None, true, Some(&profiles));
-        assert_eq!(args, vec!["--profile", "gemma", "up", "-d", "--force-recreate", "--build"]);
+        assert_eq!(args, Ok(vec!["--profile".to_string(), "gemma".to_string(), "up".to_string(), "-d".to_string(), "--force-recreate".to_string(), "--build".to_string()]));
     }
 
     #[test]
@@ -281,7 +308,7 @@ mod tests {
         let args = build_start_args(None, false, Some(&profiles));
         assert_eq!(
             args,
-            vec!["--profile", "command", "--profile", "test", "up", "-d", "--force-recreate"]
+            Ok(vec!["--profile".to_string(), "command".to_string(), "--profile".to_string(), "test".to_string(), "up".to_string(), "-d".to_string(), "--force-recreate".to_string()])
         );
     }
 
@@ -289,7 +316,7 @@ mod tests {
     fn start_args_empty_profiles() {
         let profiles: Vec<String> = vec![];
         let args = build_start_args(None, false, Some(&profiles));
-        assert_eq!(args, vec!["up", "-d", "--force-recreate"]);
+        assert_eq!(args, Ok(vec!["up".to_string(), "-d".to_string(), "--force-recreate".to_string()]));
     }
 
     // ── profiles_for_ai_mode ─────────────────────────────────────
@@ -373,19 +400,19 @@ mod tests {
     #[test]
     fn logs_args_default() {
         let args = build_logs_args(None, None);
-        assert_eq!(args, vec!["logs", "--tail", "200", "--no-color"]);
+        assert_eq!(args, Ok(vec!["logs".to_string(), "--tail".to_string(), "200".to_string(), "--no-color".to_string()]));
     }
 
     #[test]
     fn logs_args_custom_lines() {
         let args = build_logs_args(None, Some(50));
-        assert_eq!(args, vec!["logs", "--tail", "50", "--no-color"]);
+        assert_eq!(args, Ok(vec!["logs".to_string(), "--tail".to_string(), "50".to_string(), "--no-color".to_string()]));
     }
 
     #[test]
     fn logs_args_with_service() {
         let args = build_logs_args(Some("zeroclaw"), None);
-        assert_eq!(args, vec!["logs", "--tail", "200", "--no-color", "zeroclaw"]);
+        assert_eq!(args, Ok(vec!["logs".to_string(), "--tail".to_string(), "200".to_string(), "--no-color".to_string(), "zeroclaw".to_string()]));
     }
 
     #[test]
@@ -393,7 +420,7 @@ mod tests {
         let args = build_logs_args(Some("vehicle-api"), Some(100));
         assert_eq!(
             args,
-            vec!["logs", "--tail", "100", "--no-color", "vehicle-api"]
+            Ok(vec!["logs".to_string(), "--tail".to_string(), "100".to_string(), "--no-color".to_string(), "vehicle-api".to_string()])
         );
     }
 
