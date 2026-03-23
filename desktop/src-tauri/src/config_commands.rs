@@ -106,10 +106,17 @@ pub async fn encrypt_store_value(app: tauri::AppHandle, value: String) -> Result
 pub async fn decrypt_store_value(app: tauri::AppHandle, token: String) -> Result<String, String> {
     let dir = resolve_project_dir(&app);
     let fernet = crate::config::load_or_generate_fernet(&dir)?;
-    let decrypted = fernet
-        .decrypt(&token)
-        .map_err(|e| format!("Decryption failed: {e}"))?;
-    String::from_utf8(decrypted).map_err(|e| format!("Invalid UTF-8 in decrypted value: {e}"))
+    match fernet.decrypt(&token) {
+        Ok(decrypted) => {
+            String::from_utf8(decrypted).map_err(|e| format!("Invalid UTF-8 in decrypted value: {e}"))
+        }
+        Err(_) => {
+            // Legacy plaintext value stored before encryption was introduced.
+            // Return as-is so existing installations keep working; the next
+            // setup run will re-encrypt the secret with the current key.
+            Ok(token)
+        }
+    }
 }
 
 #[tauri::command]

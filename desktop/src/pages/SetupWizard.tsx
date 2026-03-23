@@ -899,6 +899,7 @@ export default function SetupWizard() {
 
       // Desktop OAuth
       setLaunchPhase("desktop_auth");
+      auth.clear(); // Discard any stale token from a previous session before re-authenticating
       await auth.authenticate("desktop", desktopSecret);
       const authState = useAuthStore.getState();
       if (!authState.token) {
@@ -1267,8 +1268,10 @@ export default function SetupWizard() {
                             }
                           }
 
-                          await authenticateTeslaPersonalAutomated(token || undefined, true);
-                          setTeslaAuthCompletedInSetup(true);
+                          if (token) {
+                            await authenticateTeslaPersonalAutomated(token, true);
+                            setTeslaAuthCompletedInSetup(true);
+                          }
                           setProviderConfiguredInSetup(true);
                         } else {
                           throw new Error("Vehicle service is not ready yet. Please retry in a few seconds.");

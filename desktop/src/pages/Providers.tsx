@@ -31,7 +31,11 @@ export default function Providers() {
     try {
       setAuthenticating("tesla_personal");
       setError(null);
-      await authenticateTeslaPersonalAutomated(auth.token || "", forceOAuth);
+      if (!auth.token) {
+        setError("Not authenticated — please restart the app and try again");
+        return;
+      }
+      await authenticateTeslaPersonalAutomated(auth.token, forceOAuth);
 
       // Reload providers to show updated status
       await loadProviders();

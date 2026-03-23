@@ -7,7 +7,9 @@
 
 FROM python:3.12-slim AS vehicle-service
 
-RUN groupadd -r vehicle && useradd -r -g vehicle -d /app vehicle
+# Pin UID/GID to 999 so volume-mounted files created by earlier builds
+# remain accessible after image rebuilds (avoids PermissionError on /app/data).
+RUN groupadd -r -g 999 vehicle && useradd -r -u 999 -g vehicle -d /app vehicle
 
 WORKDIR /app
 
