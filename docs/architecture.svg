@@ -296,7 +296,7 @@
 
   <rect x="752" y="748" width="108" height="42" rx="6"
         fill="#fef2f2" stroke="#fca5a5" stroke-width="1"/>
-  <text x="806" y="768" text-anchor="middle" class="title" fill="#991b1b">99% Coverage</text>
-  <text x="806" y="782" text-anchor="middle" class="label-sm" fill="#dc2626">4,100+ tests</text>
+  <text x="806" y="768" text-anchor="middle" class="title" fill="#991b1b">97% Coverage</text>
+  <text x="806" y="782" text-anchor="middle" class="label-sm" fill="#dc2626">4,400+ tests</text>
 
 </svg>

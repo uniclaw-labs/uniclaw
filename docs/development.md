@@ -67,7 +67,7 @@ uniclaw/
       xpeng/                # XPeng (custom client)
       demo/                 # Demo provider for testing
         provider.py         # DemoProvider: fake vehicles, no auth needed
-  tests/                    # pytest suite (4,030+ tests, 97% coverage)
+  tests/                    # pytest suite (4,042+ tests, 97% coverage)
     conftest.py             # Root fixtures (mock providers, registry, test client, channel_client)
     helpers/
       aiohttp_mocks.py      # MockResponse, make_mock_session helpers
@@ -161,7 +161,7 @@ To test with a real vehicle provider, add the provider's credentials as environm
 docker compose run --rm test
 ```
 
-This builds the `test` target from the Dockerfile and runs the full pytest suite (3,630+ tests at 99%+ source coverage, covering models, auth, all 27 provider adapters, extensions, security hardening, and all API endpoints).
+This builds the `test` target from the Dockerfile and runs the full pytest suite (4,042+ tests at 97%+ source coverage, covering models, auth, all 27 provider adapters, extensions, security hardening, and all API endpoints).
 
 ### Locally with pytest
 
@@ -207,7 +207,7 @@ The multi-stage Dockerfile defines three targets:
 
 | Target | Base | Description |
 |--------|------|-------------|
-| `vehicle-service` | `python:3.12-slim` | Production vehicle API — runs as non-root `vehicle` user |
+| `vehicle-service` | `python:3.12-slim` | Production vehicle API — runs as non-root `vehicle` user (UID/GID pinned to 999 for volume stability) |
 | `test` | `vehicle-service` | Extends production image with pytest + test dependencies |
 | `zeroclaw` | `debian:trixie-slim` | ZeroClaw binary built from Rust source |
 

@@ -1,6 +1,6 @@
 # Test Suite
 
-4,030+ tests across Python, Rust, and Frontend at 97% combined source coverage. All tests are fully mocked — no real API calls are made.
+4,042+ tests across Python, Rust, and Frontend at 97% combined source coverage. All tests are fully mocked — no real API calls are made.
 
 <p align="center">
   <img src="architecture.svg" alt="Test Architecture" width="800" />
@@ -17,13 +17,14 @@ tests/
 │   ├── test_api.py          # FastAPI endpoint tests (all routes)
 │   ├── test_auth.py         # AuthManager: login, OTP, session refresh, persistence
 │   ├── test_config.py       # pydantic-settings configuration loading
-│   ├── test_decrypt_env.py  # Runtime .env decryption
 │   ├── test_encrypt.py      # Secret encryption CLI
 │   ├── test_main.py         # Startup lifecycle, provider registration
 │   ├── test_models.py       # Pydantic request/response model validation
 │   ├── test_registry.py     # VehicleRegistry: registration, lookup, multi-provider
 │   ├── test_rotate_key.py   # Encryption key rotation CLI
 │   ├── test_security.py     # Security hardening (timing attacks, non-root, file perms)
+│   ├── test_formatters.py   # Structured logging formatter and redaction filter tests
+│   ├── test_scripts.py      # CLI utility and entrypoint script tests
 │   ├── test_oauth.py        # OAuth2 authorization server (JWT, scopes, client registry)
 │   ├── test_channel_oauth.py # Channel OAuth2 (Slack, Discord, WA Business, Lark)
 │   ├── test_startup.py      # Startup sequence and provider registration
