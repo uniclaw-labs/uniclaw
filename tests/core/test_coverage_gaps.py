@@ -824,7 +824,7 @@ class TestProviderOAuthAuthorizeCallback:
         mock_provider = MagicMock()
         mock_provider.supports_oauth2 = True
         mock_provider.get_authorization_url = MagicMock(
-            return_value=f"https://example.com/auth?state=test-state"
+            return_value="https://example.com/auth?state=test-state"
         )
         mock_provider.exchange_auth_code = AsyncMock(return_value=True)
         app_client_state.registry.register_provider(provider_id, mock_provider)
@@ -873,7 +873,7 @@ class TestProviderOAuthAuthorizeCallback:
         """Valid code + state → 200 with authenticated status (lines 349-425)."""
         import uniclaw.main as main_mod
 
-        mock_provider = self._register_mock_oauth2_provider(main_mod.app.state, "mock_cbk")
+        _mock_provider = self._register_mock_oauth2_provider(main_mod.app.state, "mock_cbk")
 
         # Pre-register a valid state
         async with main_mod.app.state.oauth_states_lock:
@@ -1199,7 +1199,6 @@ class TestProviderAuthErrorWrapping:
 class TestRegistryTeslaBrowserException:
     async def test_tesla_browser_exception_logged_not_raised(self, mock_registry):
         """TeslaPy EOFError during startup auth is logged, not propagated (line 116)."""
-        from uniclaw.errors import AuthError
         from uniclaw.registry import VehicleRegistry
 
         # Add a fake tesla_personal provider that raises EOFError

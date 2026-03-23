@@ -966,8 +966,10 @@ class TestExceptionDetailRedaction:
     exception messages in HTTP 500 responses (HIGH-3 fix)."""
 
     def test_register_provider_500_detail_is_opaque(self):
+        import ast as _ast
+        import inspect as _inspect
+
         from uniclaw.routes import providers as pmod
-        import ast as _ast, inspect as _inspect
         src = _inspect.getsource(pmod.register_provider)
         tree = _ast.parse(src)
         # Walk over Raise nodes to find HTTPException(status_code=500, detail=f"...")
@@ -994,8 +996,10 @@ class TestExceptionDetailRedaction:
                 )
 
     def test_authenticate_tesla_500_detail_is_opaque(self):
+        import ast as _ast
+        import inspect as _inspect
+
         from uniclaw.routes import providers as pmod
-        import ast as _ast, inspect as _inspect
         src = _inspect.getsource(pmod.authenticate_tesla)
         tree = _ast.parse(src)
         for node in _ast.walk(tree):
@@ -1039,8 +1043,9 @@ class TestCallbackUrlValidation:
         assert req.callback_url is not None
 
     def test_localhost_callback_url_rejected(self):
-        from uniclaw.models import TeslaAuthRequest
         import pydantic
+
+        from uniclaw.models import TeslaAuthRequest
         with pytest.raises((pydantic.ValidationError, ValueError)):
             TeslaAuthRequest(callback_url="http://localhost:1420/callback?code=abc&state=xyz")
 
@@ -1050,20 +1055,23 @@ class TestCallbackUrlValidation:
         assert req.callback_url is None
 
     def test_javascript_scheme_rejected(self):
-        from uniclaw.models import TeslaAuthRequest
         import pydantic
+
+        from uniclaw.models import TeslaAuthRequest
         with pytest.raises((pydantic.ValidationError, ValueError)):
             TeslaAuthRequest(callback_url="javascript:alert(1)")
 
     def test_file_scheme_rejected(self):
-        from uniclaw.models import TeslaAuthRequest
         import pydantic
+
+        from uniclaw.models import TeslaAuthRequest
         with pytest.raises((pydantic.ValidationError, ValueError)):
             TeslaAuthRequest(callback_url="file:///etc/passwd")
 
     def test_ftp_scheme_rejected(self):
-        from uniclaw.models import TeslaAuthRequest
         import pydantic
+
+        from uniclaw.models import TeslaAuthRequest
         with pytest.raises((pydantic.ValidationError, ValueError)):
             TeslaAuthRequest(callback_url="ftp://attacker.example/callback")
 
@@ -1091,8 +1099,9 @@ class TestOAuthOnlyMode:
 
     def test_verify_token_does_not_raise_500_when_no_api_token(self):
         """verify_token must not propagate ValueError when VEHICLE_API_TOKEN is absent."""
-        from uniclaw.deps import verify_token
         import inspect as _inspect
+
+        from uniclaw.deps import verify_token
         src = _inspect.getsource(verify_token)
         # Ensure there's no uncaught call chain that would raise ValueError
         # The safeguard is that get_vehicle_api_token() now returns '' not raises
@@ -1110,8 +1119,9 @@ class TestPublicUrlSecurity:
     def test_localhost_http_url_no_warning(self):
         """http://localhost is fine (local dev), should not warn."""
         import warnings
+
         from uniclaw.config import Settings
-        with warnings.catch_warnings(record=True) as w:
+        with warnings.catch_warnings(record=True):
             warnings.simplefilter("always")
             Settings.model_construct(uniclaw_public_url="http://localhost:8100")
         # model_construct skips validators, so this just checks construction works
@@ -1120,17 +1130,19 @@ class TestPublicUrlSecurity:
     def test_https_url_accepted(self):
         """https:// URLs are always fine."""
         import warnings
+
         from uniclaw.config import Settings
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             # Use model_validate (runs validators) with a https URL
-            s = Settings.model_validate({"uniclaw_public_url": "https://example.com"})
+            Settings.model_validate({"uniclaw_public_url": "https://example.com"})
         security_warns = [x for x in w if "UNICLAW_PUBLIC_URL" in str(x.message)]
         assert len(security_warns) == 0, "No warning should be raised for https:// URLs"
 
     def test_non_localhost_http_url_warns(self):
         """http://production-server should trigger a security warning."""
         import warnings
+
         from uniclaw.config import Settings
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")

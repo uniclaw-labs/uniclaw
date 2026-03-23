@@ -7,9 +7,8 @@ NOTE: TeslaPy uses OAuth2 with browser-based auth. For headless environments,
 we use cached tokens (saved after first manual auth) or email/password fallback.
 """
 
-import json
-from typing import Any
 from pathlib import Path
+from typing import Any
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
@@ -194,7 +193,7 @@ class TeslaPyProvider(VehicleProvider):
         for vehicle in api.vehicle_list():
             candidate_id = str(self._safe_get(vehicle, "id") or "")
             candidate_vin = str(self._safe_get(vehicle, "vin") or "")
-            if vehicle_id == candidate_id or vehicle_id == candidate_vin:
+            if vehicle_id in (candidate_id, candidate_vin):
                 return vehicle
         return None
 

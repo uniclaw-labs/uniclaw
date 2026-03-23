@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::Manager;
 
 /// Return the path to the saved project-dir marker file inside the app data dir.
@@ -42,7 +42,7 @@ pub fn resolve_project_dir(app: &tauri::AppHandle) -> PathBuf {
 }
 
 /// Persist the project directory so future launches can find it.
-fn save_project_dir(app: &tauri::AppHandle, dir: &PathBuf) {
+fn save_project_dir(app: &tauri::AppHandle, dir: &Path) {
     if let Some(marker) = project_dir_marker(app) {
         if let Some(parent) = marker.parent() {
             let _ = std::fs::create_dir_all(parent);

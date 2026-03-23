@@ -3,15 +3,13 @@
 Source: providers/tesla/teslapy_adapter.py
 """
 
-import sys
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.provider import VehicleInfo, VehicleProvider
-
 
 # ── Adapter: Lifecycle ──────────────────────────────────────────
 
@@ -388,7 +386,7 @@ class TestTeslaPyAdapterCommands:
             MockTesla.return_value = mock_api
             authenticated_provider._api = mock_api
 
-            with pytest.raises(VehicleApiError, match="Vehicle .* not found"):
+            with pytest.raises(VehicleApiError, match=r"Vehicle .* not found"):
                 await authenticated_provider.lock("nonexistent-id")
 
 
