@@ -208,10 +208,17 @@ pub const ALLOWED_ENV_KEYS: &[&str] = &[
 
 /// Keywords that mark an env var as sensitive — must match Python encrypt.py.
 const SENSITIVE_KEYWORDS: &[&str] = &[
-    "PASSWORD", "TOKEN", "KEY", "SECRET", // credentials
-    "USERNAME", "EMAIL", "USER",          // identity
-    "PHONE", "ALLOWED",                   // contact info
-    "VEHICLE_ID", "OTP",                  // provider-specific PII
+    "PASSWORD",
+    "TOKEN",
+    "KEY",
+    "SECRET", // credentials
+    "USERNAME",
+    "EMAIL",
+    "USER", // identity
+    "PHONE",
+    "ALLOWED", // contact info
+    "VEHICLE_ID",
+    "OTP", // provider-specific PII
 ];
 
 /// Returns true if the variable name contains a sensitive keyword.
@@ -239,10 +246,7 @@ pub fn load_or_generate_fernet(project_dir: &Path) -> Result<fernet::Fernet, Str
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(
-                &key_path,
-                std::fs::Permissions::from_mode(0o600),
-            );
+            let _ = std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600));
         }
         key
     };
@@ -339,8 +343,7 @@ pub fn apply_env_entries(
 /// Check if .env content contains a VEHICLE_API_TOKEN (plain or encrypted).
 pub fn env_has_api_token(content: &str) -> bool {
     content.lines().any(|line| {
-        (line.starts_with("VEHICLE_API_TOKEN=")
-            && line.len() > "VEHICLE_API_TOKEN=".len())
+        (line.starts_with("VEHICLE_API_TOKEN=") && line.len() > "VEHICLE_API_TOKEN=".len())
             || (line.starts_with("VEHICLE_API_TOKEN_ENCRYPTED=")
                 && line.len() > "VEHICLE_API_TOKEN_ENCRYPTED=".len())
     })
@@ -736,7 +739,9 @@ KIA_USERNAME_ENCRYPTED=gAAAAABx...\n";
 
     #[test]
     fn env_has_no_token() {
-        assert!(!env_has_api_token("VEHICLE_PROVIDER=kia\nDEMO_ENABLED=true\n"));
+        assert!(!env_has_api_token(
+            "VEHICLE_PROVIDER=kia\nDEMO_ENABLED=true\n"
+        ));
     }
 
     #[test]

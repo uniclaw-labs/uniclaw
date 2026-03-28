@@ -51,13 +51,14 @@ pub async fn docker_check() -> Result<crate::docker::DockerInfo, String> {
         .ok()
         .map(|o| (o.status.success(), o.stdout.as_slice()));
 
-    Ok(crate::docker::build_docker_info(docker_running, compose_data))
+    Ok(crate::docker::build_docker_info(
+        docker_running,
+        compose_data,
+    ))
 }
 
 #[tauri::command]
-pub async fn docker_status(
-    app: tauri::AppHandle,
-) -> Result<crate::docker::DockerStatus, String> {
+pub async fn docker_status(app: tauri::AppHandle) -> Result<crate::docker::DockerStatus, String> {
     let output = run_compose(&app, &["ps", "--format", "json", "-a"]).await?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);

@@ -4,7 +4,10 @@ use tauri::Manager;
 
 /// Return the path to the saved project-dir marker file inside the app data dir.
 fn project_dir_marker(app: &tauri::AppHandle) -> Option<PathBuf> {
-    app.path().app_data_dir().ok().map(|d| d.join("project_dir.txt"))
+    app.path()
+        .app_data_dir()
+        .ok()
+        .map(|d| d.join("project_dir.txt"))
 }
 
 /// Find the project root by looking for docker-compose.yml.
@@ -107,9 +110,8 @@ pub async fn decrypt_store_value(app: tauri::AppHandle, token: String) -> Result
     let dir = resolve_project_dir(&app);
     let fernet = crate::config::load_or_generate_fernet(&dir)?;
     match fernet.decrypt(&token) {
-        Ok(decrypted) => {
-            String::from_utf8(decrypted).map_err(|e| format!("Invalid UTF-8 in decrypted value: {e}"))
-        }
+        Ok(decrypted) => String::from_utf8(decrypted)
+            .map_err(|e| format!("Invalid UTF-8 in decrypted value: {e}")),
         Err(_) => {
             // Legacy plaintext value stored before encryption was introduced.
             // Return as-is so existing installations keep working; the next
@@ -126,8 +128,7 @@ pub async fn get_compose_path(app: tauri::AppHandle) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn set_project_dir(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    let dir = std::fs::canonicalize(&path)
-        .map_err(|e| format!("Invalid path: {e}"))?;
+    let dir = std::fs::canonicalize(&path).map_err(|e| format!("Invalid path: {e}"))?;
     if !dir.join("docker-compose.yml").exists() {
         return Err(format!("No docker-compose.yml found in {}", dir.display()));
     }

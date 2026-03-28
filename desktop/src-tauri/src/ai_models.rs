@@ -102,9 +102,7 @@ pub fn filter_anthropic_models(data: Vec<AnthropicModel>) -> Vec<AiModel> {
         .into_iter()
         .filter(|m| m.id.starts_with("claude-"))
         .map(|m| {
-            let display = m
-                .display_name
-                .unwrap_or_else(|| m.id.clone());
+            let display = m.display_name.unwrap_or_else(|| m.id.clone());
             AiModel {
                 id: m.id,
                 display_name: display,
@@ -119,7 +117,16 @@ pub fn filter_anthropic_models(data: Vec<AnthropicModel>) -> Vec<AiModel> {
 /// Filter OpenAI models to chat-relevant ones (gpt-*, o1-*, o3-*, o4-*).
 pub fn filter_openai_models(data: Vec<OpenAiModel>) -> Vec<AiModel> {
     let chat_prefixes = ["gpt-", "o1-", "o3-", "o4-"];
-    let exclude_terms = ["instruct", "realtime", "audio", "search", "tts", "embedding", "whisper", "dall-e"];
+    let exclude_terms = [
+        "instruct",
+        "realtime",
+        "audio",
+        "search",
+        "tts",
+        "embedding",
+        "whisper",
+        "dall-e",
+    ];
 
     let mut models: Vec<AiModel> = data
         .into_iter()
@@ -149,7 +156,11 @@ pub fn filter_google_models(data: Vec<GoogleModel>) -> Vec<AiModel> {
                     .any(|method| method == "generateContent")
         })
         .map(|m| {
-            let id = m.name.strip_prefix("models/").unwrap_or(&m.name).to_string();
+            let id = m
+                .name
+                .strip_prefix("models/")
+                .unwrap_or(&m.name)
+                .to_string();
             let display = m.display_name.unwrap_or_else(|| id.clone());
             AiModel {
                 id,
@@ -164,10 +175,7 @@ pub fn filter_google_models(data: Vec<GoogleModel>) -> Vec<AiModel> {
 
 // ── API fetch ───────────────────────────────────────────────────────
 
-pub async fn fetch_models_from_api(
-    provider: &str,
-    api_key: &str,
-) -> Result<Vec<AiModel>, String> {
+pub async fn fetch_models_from_api(provider: &str, api_key: &str) -> Result<Vec<AiModel>, String> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
         .build()
@@ -327,15 +335,25 @@ mod tests {
     #[test]
     fn filter_openai_keeps_gpt_and_o_models() {
         let data = vec![
-            OpenAiModel { id: "gpt-4o".into() },
-            OpenAiModel { id: "gpt-4o-mini".into() },
-            OpenAiModel { id: "o3-mini".into() },
+            OpenAiModel {
+                id: "gpt-4o".into(),
+            },
+            OpenAiModel {
+                id: "gpt-4o-mini".into(),
+            },
+            OpenAiModel {
+                id: "o3-mini".into(),
+            },
             OpenAiModel {
                 id: "text-embedding-3-small".into(),
             },
             OpenAiModel { id: "tts-1".into() },
-            OpenAiModel { id: "dall-e-3".into() },
-            OpenAiModel { id: "whisper-1".into() },
+            OpenAiModel {
+                id: "dall-e-3".into(),
+            },
+            OpenAiModel {
+                id: "whisper-1".into(),
+            },
         ];
         let filtered = filter_openai_models(data);
         assert_eq!(filtered.len(), 3);
@@ -351,7 +369,9 @@ mod tests {
             OpenAiModel {
                 id: "gpt-3.5-turbo-instruct".into(),
             },
-            OpenAiModel { id: "gpt-4o".into() },
+            OpenAiModel {
+                id: "gpt-4o".into(),
+            },
         ];
         let filtered = filter_openai_models(data);
         assert_eq!(filtered.len(), 1);

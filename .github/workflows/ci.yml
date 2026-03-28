@@ -130,9 +130,11 @@ jobs:
         run: cargo test --all-targets
 
       - name: Install cargo-llvm-cov
+        if: always()
         run: cargo install cargo-llvm-cov --locked
 
       - name: Rust coverage (lcov)
+        if: always()
         working-directory: desktop/src-tauri
         run: cargo llvm-cov --lcov --output-path rust-lcov.info --ignore-filename-regex='(tray|lib|main|_commands)\.rs'
 
@@ -155,18 +157,21 @@ jobs:
 
       - name: Download Python coverage
         uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           name: python-coverage
           path: coverage/
 
       - name: Download Rust coverage
         uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           name: rust-coverage
           path: coverage/
 
       - name: Download frontend coverage
         uses: actions/download-artifact@v4
+        continue-on-error: true
         with:
           name: frontend-coverage
           path: coverage/

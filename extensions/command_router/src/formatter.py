@@ -4,7 +4,7 @@ Ported from extensions/alexa/src/speech.py with adaptations for messaging
 channels (includes emoji, maps links, etc.).
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from . import router
 
@@ -29,7 +29,7 @@ def _parse_timestamp(raw: str) -> datetime | None:
     # Compact format: YYYYMMDDHHmmSS (14 digits)
     if raw.isdigit() and len(raw) == 14:
         try:
-            return datetime.strptime(raw, "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+            return datetime.strptime(raw, "%Y%m%d%H%M%S").replace(tzinfo=UTC)
         except ValueError:
             pass
 
@@ -41,7 +41,7 @@ def _relative_time(raw_timestamp: str) -> str:
     dt = _parse_timestamp(raw_timestamp)
     if dt is None:
         return "unknown"
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     delta = now - dt
     seconds = int(delta.total_seconds())
     if seconds < 0:

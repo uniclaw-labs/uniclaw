@@ -38,40 +38,36 @@ pub fn start_tesla_oauth_window(
 
     let app_handle = app.clone();
 
-    tauri::WebviewWindowBuilder::new(
-        &app,
-        "tesla-auth",
-        tauri::WebviewUrl::External(parsed),
-    )
-    .title("Tesla Sign In")
-    .inner_size(520.0, 760.0)
-    .resizable(true)
-    .on_navigation(move |url| {
-        if url.scheme() == "https"
-            && url.host_str() == Some("auth.tesla.com")
-            && url.path() == "/void/callback"
-        {
-            let url_str = url.as_str();
-            if let Some(main) = app_handle.get_webview_window("main") {
-                let _ = main.emit(
-                    "tesla-oauth-callback",
-                    serde_json::json!({ "callback_url": url_str }),
-                );
-                let _ = main.show();
-                let _ = main.set_focus();
+    tauri::WebviewWindowBuilder::new(&app, "tesla-auth", tauri::WebviewUrl::External(parsed))
+        .title("Tesla Sign In")
+        .inner_size(520.0, 760.0)
+        .resizable(true)
+        .on_navigation(move |url| {
+            if url.scheme() == "https"
+                && url.host_str() == Some("auth.tesla.com")
+                && url.path() == "/void/callback"
+            {
+                let url_str = url.as_str();
+                if let Some(main) = app_handle.get_webview_window("main") {
+                    let _ = main.emit(
+                        "tesla-oauth-callback",
+                        serde_json::json!({ "callback_url": url_str }),
+                    );
+                    let _ = main.show();
+                    let _ = main.set_focus();
+                }
+
+                if let Some(oauth_window) = app_handle.get_webview_window("tesla-auth") {
+                    let _ = oauth_window.close();
+                }
+
+                return false;
             }
 
-            if let Some(oauth_window) = app_handle.get_webview_window("tesla-auth") {
-                let _ = oauth_window.close();
-            }
-
-            return false;
-        }
-
-        true
-    })
-    .build()
-    .map_err(|e| format!("Failed to open Tesla auth window: {e}"))?;
+            true
+        })
+        .build()
+        .map_err(|e| format!("Failed to open Tesla auth window: {e}"))?;
 
     Ok(())
 }
@@ -153,8 +149,7 @@ mod tests {
 
     #[test]
     fn accepts_oauth2_path_with_query_and_fragment() {
-        let url =
-            "https://auth.tesla.com/oauth2/v3/authorize?scope=openid&state=abc#top";
+        let url = "https://auth.tesla.com/oauth2/v3/authorize?scope=openid&state=abc#top";
         assert!(validate_tesla_auth_url(url).is_ok());
     }
 

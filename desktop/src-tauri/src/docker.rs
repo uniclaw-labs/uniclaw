@@ -265,41 +265,93 @@ mod tests {
     #[test]
     fn start_args_default() {
         let args = build_start_args(None, false, None);
-        assert_eq!(args, Ok(vec!["up".to_string(), "-d".to_string(), "--force-recreate".to_string()]));
+        assert_eq!(
+            args,
+            Ok(vec![
+                "up".to_string(),
+                "-d".to_string(),
+                "--force-recreate".to_string()
+            ])
+        );
     }
 
     #[test]
     fn start_args_with_build() {
         let args = build_start_args(None, true, None);
-        assert_eq!(args, Ok(vec!["up".to_string(), "-d".to_string(), "--force-recreate".to_string(), "--build".to_string()]));
+        assert_eq!(
+            args,
+            Ok(vec![
+                "up".to_string(),
+                "-d".to_string(),
+                "--force-recreate".to_string(),
+                "--build".to_string()
+            ])
+        );
     }
 
     #[test]
     fn start_args_with_services() {
         let svcs = vec!["vehicle-service".to_string(), "zeroclaw".to_string()];
         let args = build_start_args(Some(&svcs), false, None);
-        assert_eq!(args, Ok(vec!["up".to_string(), "-d".to_string(), "--force-recreate".to_string(), "vehicle-service".to_string(), "zeroclaw".to_string()]));
+        assert_eq!(
+            args,
+            Ok(vec![
+                "up".to_string(),
+                "-d".to_string(),
+                "--force-recreate".to_string(),
+                "vehicle-service".to_string(),
+                "zeroclaw".to_string()
+            ])
+        );
     }
 
     #[test]
     fn start_args_with_build_and_services() {
         let svcs = vec!["vehicle-service".to_string()];
         let args = build_start_args(Some(&svcs), true, None);
-        assert_eq!(args, Ok(vec!["up".to_string(), "-d".to_string(), "--force-recreate".to_string(), "--build".to_string(), "vehicle-service".to_string()]));
+        assert_eq!(
+            args,
+            Ok(vec![
+                "up".to_string(),
+                "-d".to_string(),
+                "--force-recreate".to_string(),
+                "--build".to_string(),
+                "vehicle-service".to_string()
+            ])
+        );
     }
 
     #[test]
     fn start_args_with_command_profile() {
         let profiles = vec!["command".to_string()];
         let args = build_start_args(None, false, Some(&profiles));
-        assert_eq!(args, Ok(vec!["--profile".to_string(), "command".to_string(), "up".to_string(), "-d".to_string(), "--force-recreate".to_string()]));
+        assert_eq!(
+            args,
+            Ok(vec![
+                "--profile".to_string(),
+                "command".to_string(),
+                "up".to_string(),
+                "-d".to_string(),
+                "--force-recreate".to_string()
+            ])
+        );
     }
 
     #[test]
     fn start_args_with_gemma_profile_and_build() {
         let profiles = vec!["gemma".to_string()];
         let args = build_start_args(None, true, Some(&profiles));
-        assert_eq!(args, Ok(vec!["--profile".to_string(), "gemma".to_string(), "up".to_string(), "-d".to_string(), "--force-recreate".to_string(), "--build".to_string()]));
+        assert_eq!(
+            args,
+            Ok(vec![
+                "--profile".to_string(),
+                "gemma".to_string(),
+                "up".to_string(),
+                "-d".to_string(),
+                "--force-recreate".to_string(),
+                "--build".to_string()
+            ])
+        );
     }
 
     #[test]
@@ -308,7 +360,15 @@ mod tests {
         let args = build_start_args(None, false, Some(&profiles));
         assert_eq!(
             args,
-            Ok(vec!["--profile".to_string(), "command".to_string(), "--profile".to_string(), "test".to_string(), "up".to_string(), "-d".to_string(), "--force-recreate".to_string()])
+            Ok(vec![
+                "--profile".to_string(),
+                "command".to_string(),
+                "--profile".to_string(),
+                "test".to_string(),
+                "up".to_string(),
+                "-d".to_string(),
+                "--force-recreate".to_string()
+            ])
         );
     }
 
@@ -316,7 +376,14 @@ mod tests {
     fn start_args_empty_profiles() {
         let profiles: Vec<String> = vec![];
         let args = build_start_args(None, false, Some(&profiles));
-        assert_eq!(args, Ok(vec!["up".to_string(), "-d".to_string(), "--force-recreate".to_string()]));
+        assert_eq!(
+            args,
+            Ok(vec![
+                "up".to_string(),
+                "-d".to_string(),
+                "--force-recreate".to_string()
+            ])
+        );
     }
 
     // ── profiles_for_ai_mode ─────────────────────────────────────
@@ -400,19 +467,44 @@ mod tests {
     #[test]
     fn logs_args_default() {
         let args = build_logs_args(None, None);
-        assert_eq!(args, Ok(vec!["logs".to_string(), "--tail".to_string(), "200".to_string(), "--no-color".to_string()]));
+        assert_eq!(
+            args,
+            Ok(vec![
+                "logs".to_string(),
+                "--tail".to_string(),
+                "200".to_string(),
+                "--no-color".to_string()
+            ])
+        );
     }
 
     #[test]
     fn logs_args_custom_lines() {
         let args = build_logs_args(None, Some(50));
-        assert_eq!(args, Ok(vec!["logs".to_string(), "--tail".to_string(), "50".to_string(), "--no-color".to_string()]));
+        assert_eq!(
+            args,
+            Ok(vec![
+                "logs".to_string(),
+                "--tail".to_string(),
+                "50".to_string(),
+                "--no-color".to_string()
+            ])
+        );
     }
 
     #[test]
     fn logs_args_with_service() {
         let args = build_logs_args(Some("zeroclaw"), None);
-        assert_eq!(args, Ok(vec!["logs".to_string(), "--tail".to_string(), "200".to_string(), "--no-color".to_string(), "zeroclaw".to_string()]));
+        assert_eq!(
+            args,
+            Ok(vec![
+                "logs".to_string(),
+                "--tail".to_string(),
+                "200".to_string(),
+                "--no-color".to_string(),
+                "zeroclaw".to_string()
+            ])
+        );
     }
 
     #[test]
@@ -420,7 +512,13 @@ mod tests {
         let args = build_logs_args(Some("vehicle-api"), Some(100));
         assert_eq!(
             args,
-            Ok(vec!["logs".to_string(), "--tail".to_string(), "100".to_string(), "--no-color".to_string(), "vehicle-api".to_string()])
+            Ok(vec![
+                "logs".to_string(),
+                "--tail".to_string(),
+                "100".to_string(),
+                "--no-color".to_string(),
+                "vehicle-api".to_string()
+            ])
         );
     }
 
