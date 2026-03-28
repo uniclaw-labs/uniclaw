@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Pre-commit hook: runs ruff (Python) and ESLint (TypeScript) on staged files.
+# Install: git config core.hooksPath .githooks
+set -euo pipefail
+
+PASS=true
+
+# ── Python: ruff ──────────────────────────────────────────────────────────────
+STAGED_PY=$(git diff --cached --name-only --diff-filter=ACM | grep '\.py$' || true)
+if [ -n "$STAGED_PY" ]; then
+    echo "pre-commit: ruff check on staged Python files..."
+    if ! ruff check $STAGED_PY; then
+        echo "pre-commit: ruff found errors — fix them before committing."
+        PASS=false
+    fi
+fi
+
+# ── TypeScript/JavaScript: ESLint ─────────────────────────────────────────────
+# Collect only staged files under desktop/src/ to avoid linting config/build files
+STAGED_TS_FULL=$(git diff --cached --name-only --diff-filter=ACM \
+    | grep -E '^desktop/src/.*\.(ts|tsx|js|jsx)$' || true)
+
+if [ -n "$STAGED_TS_FULL" ]; then
+    echo "pre-commit: ESLint on staged TypeScript files..."
+    # Strip the leading "desktop/" so paths are relative to the desktop/ dir
+    TS_FILES=$(echo "$STAGED_TS_FULL" | sed 's|^desktop/||')
+    if ! (cd desktop && npx eslint --no-warn-ignored $TS_FILES); then
+        echo "pre-commit: ESLint found errors — fix them before committing."
+        PASS=false
+    fi
+fi
+
+if [ "$PASS" = false ]; then
+    exit 1
+fi
+
+exit 0

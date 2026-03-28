@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# commit-msg hook: rejects commits where any message line exceeds 100 characters.
+# Comment lines (starting with #) are ignored.
+# Install: git config core.hooksPath .githooks
+MAX=100
+COMMIT_MSG_FILE="$1"
+ERRORS=0
+
+while IFS= read -r line || [ -n "$line" ]; do
+    # Skip git comment lines
+    [[ "$line" == \#* ]] && continue
+    len=${#line}
+    if (( len > MAX )); then
+        echo "commit-msg: line exceeds ${MAX} chars (${len} chars):"
+        echo "  $line"
+        ERRORS=$(( ERRORS + 1 ))
+    fi
+done < "$COMMIT_MSG_FILE"
+
+if (( ERRORS > 0 )); then
+    echo ""
+    echo "commit-msg: Rejected. Shorten the above line(s) to <= ${MAX} characters."
+    exit 1
+fi
+
+exit 0
