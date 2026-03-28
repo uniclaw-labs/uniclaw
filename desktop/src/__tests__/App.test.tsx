@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import App from "../App";
 import { useAuthStore } from "../stores/authStore";
 import { mockStore } from "./setup";
+import { invoke } from "@tauri-apps/api/core";
 
 // Mock useSetupCheck to control setup state
 vi.mock("../hooks/useSetupCheck", () => ({
@@ -121,6 +122,9 @@ describe("App", () => {
       if (key === "oauth_client_secret") return "secret123";
       return null;
     });
+
+    // decrypt_store_value returns the plaintext secret
+    vi.mocked(invoke).mockResolvedValueOnce("secret123");
 
     renderApp();
 

@@ -68,6 +68,26 @@ async function navigateToLaunch(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: /skip/i }));
 }
 
+/** Navigate to launch step via Kia Connect (fills required credentials). */
+async function goToLaunchWithKia(user: ReturnType<typeof userEvent.setup>) {
+  // Step 1 -> 2: Docker -> Provider
+  await goToProviderStep(user);
+  // Select Kia Connect
+  await user.click(screen.getByRole("button", { name: "Kia Connect" }));
+  // Step 2 -> 3: Provider -> Provider Credentials
+  await user.click(screen.getByRole("button", { name: /next/i }));
+  // Fill required Kia credentials (Email and Password are required fields)
+  await user.type(screen.getAllByRole("textbox")[0], "test@example.com");
+  const pwdInput = document.querySelector('input[type="password"]') as HTMLInputElement;
+  await user.type(pwdInput, "testpass");
+  // Step 3 -> 4: Provider Credentials -> Channels
+  await user.click(screen.getByRole("button", { name: /next/i }));
+  // Step 4 -> 6: Channels -> AI (skip = no channels selected)
+  await user.click(screen.getByRole("button", { name: /skip/i }));
+  // Step 6 -> 7: AI -> Launch (skip = no API key)
+  await user.click(screen.getByRole("button", { name: /skip/i }));
+}
+
 // ── Setup / Teardown ─────────────────────────────────────────────────
 
 beforeEach(() => {
@@ -324,7 +344,7 @@ describe("Docker Check step", () => {
     renderWithProviders(<SetupWizard />);
     expect(screen.getByText("Docker")).toBeInTheDocument();
     expect(screen.getByText("Provider")).toBeInTheDocument();
-    expect(screen.getByText("Credentials")).toBeInTheDocument();
+    // "Credentials" step is only shown when a non-demo provider with fields is selected
     expect(screen.getByText("Channels")).toBeInTheDocument();
     expect(screen.getByText("Channel Config")).toBeInTheDocument();
     expect(screen.getByText("AI")).toBeInTheDocument();
@@ -446,7 +466,9 @@ describe("Provider Credentials step", () => {
     await goToProviderStep(user);
     await user.click(screen.getByRole("button", { name: "Tesla (Fleet API)" }));
     await user.click(screen.getByRole("button", { name: /next/i }));
-    // Now on creds step for Tesla
+    // Now on creds step for Tesla – fill required access token (password field)
+    const tokenInput = document.querySelector('input[type="password"]') as HTMLInputElement;
+    await user.type(tokenInput, "test-token");
     await user.click(screen.getByRole("button", { name: /next/i }));
 
     expect(screen.getByText("Messaging Channels")).toBeInTheDocument();
@@ -959,16 +981,7 @@ describe("handleLaunch - provider auth", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    // Navigate with a real provider (kia)
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    // Provider creds -> channels
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    // Channels -> skip to AI
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    // AI -> Launch
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -1018,12 +1031,7 @@ describe("handleLaunch - provider auth", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -1072,12 +1080,7 @@ describe("handleLaunch - provider auth", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -1126,12 +1129,7 @@ describe("handleLaunch - provider auth", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -1182,12 +1180,7 @@ describe("handleLaunch - provider auth", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -1231,12 +1224,7 @@ describe("handleLaunch - provider auth", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -1298,13 +1286,7 @@ describe("OTP input flow", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    // Navigate to launch with kia provider
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -1415,12 +1397,7 @@ describe("handleOtpSubmit", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -1717,7 +1694,9 @@ describe("goBack navigation", () => {
     await goToProviderStep(user);
     await user.click(screen.getByRole("button", { name: "Tesla (Fleet API)" }));
     await user.click(screen.getByRole("button", { name: /next/i }));
-    // Now on provider_creds
+    // Now on provider_creds – fill required access token before advancing
+    const tokenInput = document.querySelector('input[type="password"]') as HTMLInputElement;
+    await user.type(tokenInput, "test-token");
     await user.click(screen.getByRole("button", { name: /next/i }));
     // Now on channels
     expect(screen.getByText("Messaging Channels")).toBeInTheDocument();
@@ -1816,12 +1795,7 @@ describe("OtpCountdown", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -1893,12 +1867,7 @@ describe("OTP timeout in handleOtpSubmit", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -2020,12 +1989,7 @@ describe("handleLaunch - non-ApiError during provider poll", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -2088,12 +2052,7 @@ describe("handleOtpSubmit - validation", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -2177,12 +2136,7 @@ describe("handleOtpSubmit - re-trigger login failure during processing", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -2349,12 +2303,7 @@ describe("handleLaunch - fallback completion", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -2417,12 +2366,7 @@ describe("handleOtpSubmit - direct timeout check", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -2487,12 +2431,7 @@ describe("handleOtpSubmit - direct timeout check", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -2560,12 +2499,7 @@ describe("handleOtpSubmit - direct timeout check", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
@@ -2646,12 +2580,7 @@ describe("handleOtpSubmit - catch block re-trigger login authenticated", () => {
 
     renderWithProviders(<SetupWizard />);
 
-    await goToProviderStep(user);
-    await user.click(screen.getByRole("button", { name: "Kia Connect" }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /next/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
-    await user.click(screen.getByRole("button", { name: /skip/i }));
+    await goToLaunchWithKia(user);
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 

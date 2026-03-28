@@ -7,6 +7,7 @@ import { useAuthStore } from "../../stores/authStore";
 import * as vehicleHook from "../../hooks/useVehicles";
 import * as vehiclesApi from "../../api/vehicles";
 import { load } from "@tauri-apps/plugin-store";
+import { invoke } from "@tauri-apps/api/core";
 import * as router from "react-router-dom";
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -83,6 +84,8 @@ describe("Dashboard", () => {
 
     const user = userEvent.setup();
     renderWithProviders(<Dashboard />);
+    // decrypt_store_value returns the plaintext secret
+    vi.mocked(invoke).mockResolvedValueOnce("secret123");
     await user.click(screen.getByText("Retry"));
 
     await waitFor(() => {
