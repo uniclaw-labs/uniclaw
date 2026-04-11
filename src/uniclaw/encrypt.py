@@ -38,11 +38,23 @@ def _is_sensitive(var_name: str) -> bool:
 
 
 def main():
+    import os
+
     from .crypto import encrypt_value, generate_key, load_key
 
-    env_path = Path("/app/.env") if Path("/app/.env").exists() else Path(".env")
-    key_dir = Path("/app/secrets") if Path("/app/secrets").exists() else Path("secrets")
-    key_path = key_dir / "encryption.key"
+    if os.environ.get("ENV_FILE"):
+        env_path = Path(os.environ["ENV_FILE"])
+    elif Path("/app/.env").exists():
+        env_path = Path("/app/.env")
+    else:
+        env_path = Path(".env")
+
+    if os.environ.get("SECRETS_KEY_PATH"):
+        key_path = Path(os.environ["SECRETS_KEY_PATH"])
+    elif Path("/app/secrets").exists():
+        key_path = Path("/app/secrets") / "encryption.key"
+    else:
+        key_path = Path("secrets") / "encryption.key"
 
     if not env_path.exists():
         print(f"Error: {env_path} not found")
