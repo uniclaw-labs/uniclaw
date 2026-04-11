@@ -498,18 +498,27 @@ _install_ollama() {
     return
   fi
 
-  info "Starting temporary Ollama server to pull ${ollama_model}..."
-  OLLAMA_MODELS="$model_dir" OLLAMA_HOST="127.0.0.1:8200" \
+  # Find a free port for the temporary server (avoid 8200 which Docker may occupy)
+  local tmp_port=11434
+  for _p in 11434 11500 11600 21434 29000; do
+    if ! lsof -i :"$_p" -P -n >/dev/null 2>&1; then
+      tmp_port=$_p
+      break
+    fi
+  done
+
+  info "Starting temporary Ollama server to pull ${ollama_model} (port ${tmp_port})..."
+  OLLAMA_MODELS="$model_dir" OLLAMA_HOST="127.0.0.1:${tmp_port}" \
     "$BIN_DIR/ollama" serve >> "$LOGS_DIR/ollama.log" 2>&1 &
   local srv_pid=$!
   local i
-  for i in $(seq 1 15); do
+  for i in $(seq 1 20); do
     sleep 1
-    curl -sf http://127.0.0.1:8200/v1/models >/dev/null 2>&1 && break
+    curl -sf "http://127.0.0.1:${tmp_port}/v1/models" >/dev/null 2>&1 && break
   done
 
   info "Pulling ${ollama_model} (this may take a few minutes)..."
-  OLLAMA_MODELS="$model_dir" OLLAMA_HOST="127.0.0.1:8200" \
+  OLLAMA_MODELS="$model_dir" OLLAMA_HOST="127.0.0.1:${tmp_port}" \
     "$BIN_DIR/ollama" pull "${ollama_model}"
 
   kill "$srv_pid" 2>/dev/null || true
