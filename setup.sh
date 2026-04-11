@@ -814,6 +814,276 @@ channel_name_for() {
   esac
 }
 
+# ══════════════════════════════════════════════════════════════════════
+# SHARED HELPERS — used by fresh setup AND add-provider / add-channel modes
+# ══════════════════════════════════════════════════════════════════════
+
+# ── Safely upsert KEY=VALUE in .env (updates in-place or appends) ────────────
+# Any existing _ENCRYPTED variant and its comment are removed first so the
+# encrypt service can re-encrypt the fresh plaintext value.
+# Usage: _upsert_env_line KEY VALUE [file]
+_upsert_env_line() {
+  local key="$1" val="$2" file="${3:-.env}"
+  python3 - "$key" "$val" "$file" << 'PYEOF'
+import sys, re
+key, val, path = sys.argv[1], sys.argv[2], sys.argv[3]
+text = open(path).read()
+enc_key = key + '_ENCRYPTED'
+# Remove any _ENCRYPTED variant and its trailing comment line
+text = re.sub(
+    rf'^{re.escape(enc_key)}=.*\n(# {re.escape(key)} removed[^\n]*\n)?',
+    '', text, flags=re.MULTILINE)
+# Update in-place or append
+pattern = rf'^{re.escape(key)}=.*$'
+replacement = f'{key}={val}'
+if re.search(pattern, text, flags=re.MULTILINE):
+    text = re.sub(pattern, replacement, text, flags=re.MULTILINE)
+else:
+    text = text.rstrip('\n') + '\n' + replacement + '\n'
+open(path, 'w').write(text)
+PYEOF
+}
+
+# ── Re-encrypt .env via the Docker encrypt-decrypt service ───────────────────
+_docker_reencrypt() {
+  info "Re-encrypting credentials..."
+  docker compose build --quiet encrypt-decrypt 2>/dev/null || true
+  docker compose run --rm encrypt-decrypt
+  success "Credentials re-encrypted"
+}
+
+# ── Provider selection menu (sets PROVIDER, PROVIDER_SLUG, PROVIDER_NAME, DEMO_ENABLED) ──
+_select_provider() {
+  printf "\n  ${DIM}── Vehicle provider ──${NC}\n"
+  printf "    ${BOLD}Asian brands:${NC}\n"
+  printf "      1) Kia Connect          2) Hyundai/Genesis\n"
+  printf "      3) Toyota               4) Honda\n"
+  printf "      5) Nissan               6) Mazda\n"
+  printf "      7) Subaru\n"
+  printf "    ${BOLD}European brands:${NC}\n"
+  printf "      8) BMW                  9) Mercedes-Benz\n"
+  printf "     10) Audi                11) Volkswagen\n"
+  printf "     12) Porsche             13) Volvo\n"
+  printf "     14) Renault             15) Polestar\n"
+  printf "     16) Skoda               17) SEAT\n"
+  printf "     18) CUPRA               19) Stellantis\n"
+  printf "    ${BOLD}American brands:${NC}\n"
+  printf "     20) Tesla               21) Ford\n"
+  printf "     22) Chevrolet/GM        23) Rivian\n"
+  printf "     24) Lucid               30) Tesla Personal (Powerwall)\n"
+  printf "    ${BOLD}Chinese brands:${NC}\n"
+  printf "     25) BYD                 26) NIO\n"
+  printf "     27) XPeng\n"
+  printf "    ${BOLD}Other:${NC}\n"
+  printf "     28) Jaguar/Land Rover\n"
+  printf "     29) Demo mode (fake vehicles)\n"
+  ask "Choice" "1"; PROVIDER="$REPLY"
+
+  PROVIDER_SLUG=$(provider_slug_for "$PROVIDER")
+  PROVIDER_NAME=$(provider_name_for "$PROVIDER")
+
+  if [[ -z "$PROVIDER_SLUG" ]]; then
+    warn "Invalid choice — defaulting to Kia Connect"
+    PROVIDER=1
+    PROVIDER_SLUG="kia"
+    PROVIDER_NAME="Kia Connect"
+  fi
+
+  DEMO_ENABLED=false
+  case "$PROVIDER_SLUG" in
+    demo) DEMO_ENABLED=true ;;
+    *)    "configure_${PROVIDER_SLUG}" ;;
+  esac
+
+  success "Selected provider: $PROVIDER_NAME"
+}
+
+# ── Channel selection menu (sets SELECTED_CHANNELS, CHANNEL_NAMES, OAuth vars) ──
+_select_channels_with_oauth() {
+  printf "\n  ${DIM}── Messaging channels (select multiple) ──${NC}\n"
+  printf "    ${BOLD}Chat apps:${NC}\n"
+  printf "      1) WhatsApp Web        2) Telegram\n"
+  printf "      3) Discord             4) Slack\n"
+  printf "      5) Matrix              6) Mattermost\n"
+  printf "      7) IRC                 8) Lark\n"
+  printf "    ${BOLD}Other:${NC}\n"
+  printf "      9) Email              10) Webhook\n"
+  printf "     11) WhatsApp Business\n"
+  ask "Enter channel numbers (comma-separated, e.g. 1,2)" "1"
+  CHANNEL_INPUT="$REPLY"
+
+  SELECTED_CHANNELS=()
+  IFS=',' read -ra CHANNEL_PARTS <<< "$CHANNEL_INPUT"
+  for part in "${CHANNEL_PARTS[@]}"; do
+    num=$(echo "$part" | tr -d ' ')
+    slug=$(channel_slug_for "$num")
+    if [[ -n "$slug" ]]; then
+      SELECTED_CHANNELS+=("$num")
+    else
+      warn "Ignoring invalid channel number: $num"
+    fi
+  done
+
+  if [[ ${#SELECTED_CHANNELS[@]} -eq 0 ]]; then
+    warn "No valid channels selected — defaulting to WhatsApp Web"
+    SELECTED_CHANNELS=(1)
+  fi
+
+  CHANNEL_NAMES=""
+  for ch in "${SELECTED_CHANNELS[@]}"; do
+    name=$(channel_name_for "$ch")
+    if [[ -n "$CHANNEL_NAMES" ]]; then
+      CHANNEL_NAMES="$CHANNEL_NAMES, $name"
+    else
+      CHANNEL_NAMES="$name"
+    fi
+  done
+  success "Selected channels: $CHANNEL_NAMES"
+
+  for ch in "${SELECTED_CHANNELS[@]}"; do
+    slug=$(channel_slug_for "$ch")
+    "configure_${slug}"
+  done
+
+  SLACK_CLIENT_ID="" SLACK_CLIENT_SECRET=""
+  DISCORD_CLIENT_ID=""
+  META_APP_ID="" META_APP_SECRET=""
+  CHANNEL_OAUTH_CONFIGURED=false
+
+  for ch in "${SELECTED_CHANNELS[@]}"; do
+    slug=$(channel_slug_for "$ch")
+    case "$slug" in
+      slack)
+        printf "\n  ${DIM}── Slack OAuth2 (optional — enables browser-based bot token setup) ──${NC}\n"
+        printf "  ${DIM}Register an app at https://api.slack.com/apps and add redirect URI:${NC}\n"
+        printf "  ${DIM}http://localhost:8100/channels/slack/auth/oauth/callback${NC}\n"
+        ask "Slack OAuth2 App Client ID (leave blank to skip)" ""; SLACK_CLIENT_ID="$REPLY"
+        if [[ -n "$SLACK_CLIENT_ID" ]]; then
+          ask_secret "Slack OAuth2 App Client Secret"; SLACK_CLIENT_SECRET="$REPLY"
+          CHANNEL_OAUTH_CONFIGURED=true
+        fi
+        ;;
+      discord)
+        printf "\n  ${DIM}── Discord OAuth2 (optional — generates bot invite URL) ──${NC}\n"
+        printf "  ${DIM}Register an app at https://discord.com/developers/applications${NC}\n"
+        ask "Discord App Client ID (leave blank to skip)" ""; DISCORD_CLIENT_ID="$REPLY"
+        if [[ -n "$DISCORD_CLIENT_ID" ]]; then
+          CHANNEL_OAUTH_CONFIGURED=true
+        fi
+        ;;
+      whatsapp_business)
+        printf "\n  ${DIM}── WhatsApp Business OAuth2 (optional — enables browser-based token setup) ──${NC}\n"
+        printf "  ${DIM}Register an app at https://developers.facebook.com and add redirect URI:${NC}\n"
+        printf "  ${DIM}http://localhost:8100/channels/whatsapp_business/auth/oauth/callback${NC}\n"
+        ask "Meta App ID (leave blank to skip)" ""; META_APP_ID="$REPLY"
+        if [[ -n "$META_APP_ID" ]]; then
+          ask_secret "Meta App Secret"; META_APP_SECRET="$REPLY"
+          CHANNEL_OAUTH_CONFIGURED=true
+        fi
+        ;;
+    esac
+  done
+}
+
+# ── Add a vehicle provider to an existing Docker installation ────────────────
+_mode_add_provider() {
+  if [[ ! -f .env ]]; then
+    die "No .env found — run a fresh setup first (option 1)"
+  fi
+
+  printf "\n${BOLD}  Adding a vehicle provider${NC}\n"
+  _select_provider
+
+  if [[ "$PROVIDER_SLUG" == "demo" ]]; then
+    _upsert_env_line "DEMO_ENABLED" "true"
+    success "Demo mode enabled in .env"
+    _docker_reencrypt
+    return
+  fi
+
+  local _tmp
+  _tmp=$(mktemp)
+  "write_${PROVIDER_SLUG}_env" > "$_tmp"
+  while IFS= read -r _line; do
+    [[ -z "$_line" || "$_line" =~ ^# ]] && continue
+    _upsert_env_line "${_line%%=*}" "${_line#*=}"
+  done < "$_tmp"
+  rm -f "$_tmp"
+  success "$PROVIDER_NAME credentials written to .env"
+
+  _docker_reencrypt
+
+  if docker compose ps vehicle-service 2>/dev/null | grep -qE "Up|running"; then
+    info "Restarting vehicle service..."
+    docker compose up -d vehicle-service >/dev/null 2>&1
+    sleep 3
+    success "Vehicle service restarted"
+    local _tok
+    _tok=$(grep '^VEHICLE_API_TOKEN=' secrets/runtime.env 2>/dev/null | head -1 | cut -d= -f2-)
+    [[ -z "$_tok" ]] && _tok='$(grep VEHICLE_API_TOKEN secrets/runtime.env | cut -d= -f2)'
+    info "Check authentication:"
+    printf "     ${DIM}curl -s localhost:8100/providers/%s/auth/status \\${NC}\n" "$PROVIDER_SLUG"
+    printf "     ${DIM}  -H \"Authorization: Bearer %s\"${NC}\n" "$_tok"
+  else
+    info "Services not running — start with: docker compose up -d"
+  fi
+
+  printf "\n  ${GREEN}${BOLD}Provider added!${NC}\n"
+  printf "  ${DIM}API docs: http://localhost:8100/docs${NC}\n\n"
+}
+
+# ── Add a messaging channel to an existing Docker installation ───────────────
+_mode_add_channel() {
+  if [[ ! -f .env ]]; then
+    die "No .env found — run a fresh setup first (option 1)"
+  fi
+
+  printf "\n${BOLD}  Adding a messaging channel${NC}\n"
+  _select_channels_with_oauth
+
+  local _tmp
+  _tmp=$(mktemp)
+  for ch in "${SELECTED_CHANNELS[@]}"; do
+    slug=$(channel_slug_for "$ch")
+    "write_${slug}_env" > "$_tmp"
+    while IFS= read -r _line; do
+      [[ -z "$_line" || "$_line" =~ ^# ]] && continue
+      _upsert_env_line "${_line%%=*}" "${_line#*=}"
+    done < "$_tmp"
+  done
+  rm -f "$_tmp"
+
+  if [[ "$CHANNEL_OAUTH_CONFIGURED" == "true" ]]; then
+    _upsert_env_line "UNICLAW_PUBLIC_URL" "http://localhost:8100"
+    [[ -n "${SLACK_CLIENT_ID:-}" ]]     && _upsert_env_line "SLACK_CLIENT_ID"     "$SLACK_CLIENT_ID"
+    [[ -n "${SLACK_CLIENT_SECRET:-}" ]] && _upsert_env_line "SLACK_CLIENT_SECRET" "$SLACK_CLIENT_SECRET"
+    [[ -n "${DISCORD_CLIENT_ID:-}" ]]   && _upsert_env_line "DISCORD_CLIENT_ID"   "$DISCORD_CLIENT_ID"
+    [[ -n "${META_APP_ID:-}" ]]         && _upsert_env_line "META_APP_ID"         "$META_APP_ID"
+    [[ -n "${META_APP_SECRET:-}" ]]     && _upsert_env_line "META_APP_SECRET"     "$META_APP_SECRET"
+  fi
+  success "Channel configuration written to .env"
+
+  _docker_reencrypt
+
+  if docker compose ps 2>/dev/null | grep -qE "zeroclaw.+(Up|running)"; then
+    info "Restarting ZeroClaw to activate new channel..."
+    docker compose restart zeroclaw >/dev/null 2>&1
+    success "ZeroClaw restarted"
+  elif docker ps 2>/dev/null | grep -q "zeroclaw"; then
+    info "ZeroClaw container present but stopped — start with: docker compose up -d"
+  fi
+
+  printf "\n  ${GREEN}${BOLD}Channel(s) added!${NC}\n"
+  for ch in "${SELECTED_CHANNELS[@]}"; do
+    slug=$(channel_slug_for "$ch")
+    if [[ "$slug" == "whatsapp" ]]; then
+      printf "  Pair WhatsApp: look for the pair code in the logs, then\n"
+      printf "  WhatsApp > Linked Devices > Link with phone number\n"
+    fi
+  done
+  printf "\n"
+}
+
 # ── Main ────────────────────────────────────────────────────────────
 
 main() {
@@ -827,8 +1097,28 @@ main() {
   if [[ "${REPLY:-1}" == "2" ]]; then
     ask "Installation directory" "$HOME/uniclaw-local"
     INSTALL_DIR="$REPLY"
-    exec "$(dirname "${BASH_SOURCE[0]}")/install-local.sh" --dir "$INSTALL_DIR"
+    printf "\n  ${DIM}── What would you like to do? ──${NC}\n"
+    printf "    1) Fresh setup     ${DIM}(first-time install or full reconfigure)${NC}\n"
+    printf "    2) Add a provider  ${DIM}(append a new vehicle to existing config)${NC}\n"
+    printf "    3) Add a channel   ${DIM}(append a new messaging channel to existing config)${NC}\n"
+    ask "Select" "1"
+    case "${REPLY:-1}" in
+      2) exec "$(dirname "${BASH_SOURCE[0]}")/install-local.sh" --dir "$INSTALL_DIR" --add-provider ;;
+      3) exec "$(dirname "${BASH_SOURCE[0]}")/install-local.sh" --dir "$INSTALL_DIR" --add-channel ;;
+      *) exec "$(dirname "${BASH_SOURCE[0]}")/install-local.sh" --dir "$INSTALL_DIR" ;;
+    esac
   fi
+
+  # ── Setup mode ────────────────────────────────────────────────
+  printf "\n  ${DIM}── What would you like to do? ──${NC}\n"
+  printf "    1) Fresh setup     ${DIM}(first-time install or full reconfigure)${NC}\n"
+  printf "    2) Add a provider  ${DIM}(append a new vehicle to existing config)${NC}\n"
+  printf "    3) Add a channel   ${DIM}(append a new messaging channel to existing config)${NC}\n"
+  ask "Select" "1"
+  case "${REPLY:-1}" in
+    2) _mode_add_provider; return ;;
+    3) _mode_add_channel;  return ;;
+  esac
 
   # ── Step 1: Prerequisites ─────────────────────────────────────
   step 1 "Checking prerequisites"
@@ -899,48 +1189,7 @@ main() {
   if [[ -z "$SKIP_CONFIG" ]]; then
 
     # ── Vehicle provider selection ─────────────────────────────
-    printf "\n  ${DIM}── Vehicle provider ──${NC}\n"
-    printf "    ${BOLD}Asian brands:${NC}\n"
-    printf "      1) Kia Connect          2) Hyundai/Genesis\n"
-    printf "      3) Toyota               4) Honda\n"
-    printf "      5) Nissan               6) Mazda\n"
-    printf "      7) Subaru\n"
-    printf "    ${BOLD}European brands:${NC}\n"
-    printf "      8) BMW                  9) Mercedes-Benz\n"
-    printf "     10) Audi                11) Volkswagen\n"
-    printf "     12) Porsche             13) Volvo\n"
-    printf "     14) Renault             15) Polestar\n"
-    printf "     16) Skoda               17) SEAT\n"
-    printf "     18) CUPRA               19) Stellantis\n"
-    printf "    ${BOLD}American brands:${NC}\n"
-    printf "     20) Tesla               21) Ford\n"
-    printf "     22) Chevrolet/GM        23) Rivian\n"
-    printf "     24) Lucid               30) Tesla Personal (Powerwall)\n"
-    printf "    ${BOLD}Chinese brands:${NC}\n"
-    printf "     25) BYD                 26) NIO\n"
-    printf "     27) XPeng\n"
-    printf "    ${BOLD}Other:${NC}\n"
-    printf "     28) Jaguar/Land Rover\n"
-    printf "     29) Demo mode (fake vehicles)\n"
-    ask "Choice" "1"; PROVIDER="$REPLY"
-
-    PROVIDER_SLUG=$(provider_slug_for "$PROVIDER")
-    PROVIDER_NAME=$(provider_name_for "$PROVIDER")
-
-    if [[ -z "$PROVIDER_SLUG" ]]; then
-      warn "Invalid choice — defaulting to Kia Connect"
-      PROVIDER=1
-      PROVIDER_SLUG="kia"
-      PROVIDER_NAME="Kia Connect"
-    fi
-
-    DEMO_ENABLED=false
-    case "$PROVIDER_SLUG" in
-      demo) DEMO_ENABLED=true ;;
-      *)    "configure_${PROVIDER_SLUG}" ;;
-    esac
-
-    success "Selected provider: $PROVIDER_NAME"
+    _select_provider
 
     # ── AI mode ──────────────────────────────────────────────────
     printf "\n  ${DIM}── AI mode ──${NC}\n"
@@ -996,95 +1245,8 @@ main() {
 
     success "AI mode: $AI_MODE"
 
-    # ── Messaging channel selection (multi-select) ─────────────
-    printf "\n  ${DIM}── Messaging channels (select multiple) ──${NC}\n"
-    printf "    ${BOLD}Chat apps:${NC}\n"
-    printf "      1) WhatsApp Web        2) Telegram\n"
-    printf "      3) Discord             4) Slack\n"
-    printf "      5) Matrix              6) Mattermost\n"
-    printf "      7) IRC                 8) Lark\n"
-    printf "    ${BOLD}Other:${NC}\n"
-    printf "      9) Email              10) Webhook\n"
-    printf "     11) WhatsApp Business\n"
-    ask "Enter channel numbers (comma-separated, e.g. 1,2)" "1"
-    CHANNEL_INPUT="$REPLY"
-
-    # Parse comma-separated channel selections
-    SELECTED_CHANNELS=()
-    IFS=',' read -ra CHANNEL_PARTS <<< "$CHANNEL_INPUT"
-    for part in "${CHANNEL_PARTS[@]}"; do
-      num=$(echo "$part" | tr -d ' ')
-      slug=$(channel_slug_for "$num")
-      if [[ -n "$slug" ]]; then
-        SELECTED_CHANNELS+=("$num")
-      else
-        warn "Ignoring invalid channel number: $num"
-      fi
-    done
-
-    if [[ ${#SELECTED_CHANNELS[@]} -eq 0 ]]; then
-      warn "No valid channels selected — defaulting to WhatsApp Web"
-      SELECTED_CHANNELS=(1)
-    fi
-
-    # Display selected channels
-    CHANNEL_NAMES=""
-    for ch in "${SELECTED_CHANNELS[@]}"; do
-      name=$(channel_name_for "$ch")
-      if [[ -n "$CHANNEL_NAMES" ]]; then
-        CHANNEL_NAMES="$CHANNEL_NAMES, $name"
-      else
-        CHANNEL_NAMES="$name"
-      fi
-    done
-    success "Selected channels: $CHANNEL_NAMES"
-
-    # Configure each selected channel
-    for ch in "${SELECTED_CHANNELS[@]}"; do
-      slug=$(channel_slug_for "$ch")
-      "configure_${slug}"
-    done
-
-    # ── Channel OAuth2 setup (optional) ─────────────────────────
-    # Prompt for OAuth2 app credentials for channels that support browser-based setup
-    SLACK_CLIENT_ID="" SLACK_CLIENT_SECRET=""
-    DISCORD_CLIENT_ID=""
-    META_APP_ID="" META_APP_SECRET=""
-    CHANNEL_OAUTH_CONFIGURED=false
-
-    for ch in "${SELECTED_CHANNELS[@]}"; do
-      slug=$(channel_slug_for "$ch")
-      case "$slug" in
-        slack)
-          printf "\n  ${DIM}── Slack OAuth2 (optional — enables browser-based bot token setup) ──${NC}\n"
-          printf "  ${DIM}Register an app at https://api.slack.com/apps and add redirect URI:${NC}\n"
-          printf "  ${DIM}http://localhost:8100/channels/slack/auth/oauth/callback${NC}\n"
-          ask "Slack OAuth2 App Client ID (leave blank to skip)" ""; SLACK_CLIENT_ID="$REPLY"
-          if [[ -n "$SLACK_CLIENT_ID" ]]; then
-            ask_secret "Slack OAuth2 App Client Secret"; SLACK_CLIENT_SECRET="$REPLY"
-            CHANNEL_OAUTH_CONFIGURED=true
-          fi
-          ;;
-        discord)
-          printf "\n  ${DIM}── Discord OAuth2 (optional — generates bot invite URL) ──${NC}\n"
-          printf "  ${DIM}Register an app at https://discord.com/developers/applications${NC}\n"
-          ask "Discord App Client ID (leave blank to skip)" ""; DISCORD_CLIENT_ID="$REPLY"
-          if [[ -n "$DISCORD_CLIENT_ID" ]]; then
-            CHANNEL_OAUTH_CONFIGURED=true
-          fi
-          ;;
-        whatsapp_business)
-          printf "\n  ${DIM}── WhatsApp Business OAuth2 (optional — enables browser-based token setup) ──${NC}\n"
-          printf "  ${DIM}Register an app at https://developers.facebook.com and add redirect URI:${NC}\n"
-          printf "  ${DIM}http://localhost:8100/channels/whatsapp_business/auth/oauth/callback${NC}\n"
-          ask "Meta App ID (leave blank to skip)" ""; META_APP_ID="$REPLY"
-          if [[ -n "$META_APP_ID" ]]; then
-            ask_secret "Meta App Secret"; META_APP_SECRET="$REPLY"
-            CHANNEL_OAUTH_CONFIGURED=true
-          fi
-          ;;
-      esac
-    done
+    # ── Messaging channel selection ─────────────────────────────
+    _select_channels_with_oauth
 
     # Generate random API token and OAuth2 credentials
     if has openssl; then
