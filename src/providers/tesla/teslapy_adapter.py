@@ -46,7 +46,7 @@ class TeslaPyProvider(VehicleProvider):
                 cache_dir.mkdir(parents=True, exist_ok=True)
                 cache_file = cache_dir / f"{self.username}.json"
                 self._api = Tesla(self.username, cache_file=str(cache_file))
-                logger.info("TeslaPy client initialized for %s", self.username)
+                logger.info("TeslaPy client initialized")
             except Exception as e:
                 raise AuthError(f"Failed to initialize TeslaPy: {e}") from e
 
@@ -88,13 +88,13 @@ class TeslaPyProvider(VehicleProvider):
             # Try OAuth2 first - check if we already have a cached token
             cache_file = Path.home() / ".teslapy" / f"{self.username}.json"
             if cache_file.exists():
-                logger.info("Using cached Tesla token for %s", self.username)
+                logger.info("Using cached Tesla token")
                 self._authenticated = self._verify_authentication(api)
                 if self._authenticated:
                     return True
 
             # OAuth2 is required for TeslaPy
-            logger.info("Starting Tesla OAuth2 authentication for %s", self.username)
+            logger.info("Starting Tesla OAuth2 authentication")
             try:
                 # TeslaPy requires OAuth2 with browser interaction
                 api.fetch_token()
@@ -116,7 +116,7 @@ class TeslaPyProvider(VehicleProvider):
             if self._verify_authentication(api):  # type: ignore
                 self._authenticated = True
                 self._login_error = None
-                logger.info("Tesla authentication successful for %s", self.username)
+                logger.info("Tesla authentication successful")
                 return True
             else:
                 msg = "Authentication succeeded but no vehicles found"

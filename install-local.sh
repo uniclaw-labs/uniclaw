@@ -258,6 +258,7 @@ cmd_setup() {
       [[ -f "$SCRIPT_DIR/.env.example" ]] && cp "$SCRIPT_DIR/.env.example" "$env_file" \
         || die ".env not found at $env_file and no .env.example to copy"
     fi
+    chmod 600 "$env_file"
     info "Using .env at $env_file"
   else
     SKIP_CONFIG=""
@@ -271,6 +272,7 @@ cmd_setup() {
     if [[ -z "$SKIP_CONFIG" ]]; then
       [[ -f "$SCRIPT_DIR/.env.example" ]] || die ".env.example not found — run from the uniclaw repo root"
       cp "$SCRIPT_DIR/.env.example" "$env_file"
+      chmod 600 "$env_file"
 
       # Generate a secure VEHICLE_API_TOKEN
       TOKEN=$(python_bin -c "import secrets; print(secrets.token_hex(32))")
@@ -328,7 +330,7 @@ cmd_setup() {
       ask "Select channel" "1"
       case "${REPLY:-1}" in
         1)
-          ask "Telegram bot token"; TG_TOKEN="$REPLY"
+          ask_secret "Telegram bot token"; TG_TOKEN="$REPLY"
           ask "Your Telegram username (without @)"; TG_USER="$REPLY"
           {
             printf '\nENABLE_TELEGRAM=true\n'
@@ -338,7 +340,7 @@ cmd_setup() {
           success "Telegram configured"
           ;;
         2)
-          ask "Your WhatsApp phone number (with country code, e.g. 15551234567)"; WA_PHONE="$REPLY"
+          ask_secret "Your WhatsApp phone number (with country code, e.g. 15551234567)"; WA_PHONE="$REPLY"
           {
             printf '\nENABLE_WHATSAPP=true\n'
             printf 'WHATSAPP_PHONE=%s\n' "$WA_PHONE"
@@ -348,7 +350,7 @@ cmd_setup() {
           success "WhatsApp configured — you will need to scan a QR code / pair with a phone number on first run"
           ;;
         3)
-          ask "Discord bot token"; DC_TOKEN="$REPLY"
+          ask_secret "Discord bot token"; DC_TOKEN="$REPLY"
           ask "Allowed Discord user IDs (comma-separated)"; DC_USERS="$REPLY"
           {
             printf '\nENABLE_DISCORD=true\n'
@@ -358,8 +360,8 @@ cmd_setup() {
           success "Discord configured"
           ;;
         4)
-          ask "Slack bot token (xoxb-...)"; SL_BOT="$REPLY"
-          ask "Slack app-level token (xapp-...)"; SL_APP="$REPLY"
+          ask_secret "Slack bot token (xoxb-...)"; SL_BOT="$REPLY"
+          ask_secret "Slack app-level token (xapp-...)"; SL_APP="$REPLY"
           ask "Allowed Slack user IDs (comma-separated)"; SL_USERS="$REPLY"
           {
             printf '\nENABLE_SLACK=true\n'
@@ -382,17 +384,13 @@ cmd_setup() {
   mkdir -p "$SECRETS_DIR"
   chmod 700 "$SECRETS_DIR"
 
-  if [[ -z "${SKIP_CONFIG:-}" && -z "${SKIP_CONFIG_FLAG:-}" ]]; then
-    info "Running encryption..."
-    PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
-      TOKEN_PERSIST_PATH="$DATA_DIR/vehicle_session.json" \
-      SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
-      ENV_FILE="$INSTALL_DIR/.env" \
-      python_bin -m uniclaw.encrypt
-    success "Secrets encrypted — key stored in $SECRETS_DIR/encryption.key"
-  else
-    info "Skipping (using existing configuration)"
-  fi
+  info "Encrypting secrets in .env ..."
+  PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
+    TOKEN_PERSIST_PATH="$DATA_DIR/vehicle_session.json" \
+    SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
+    ENV_FILE="$INSTALL_DIR/.env" \
+    python_bin -m uniclaw.encrypt
+  success "Secrets encrypted — key stored in $SECRETS_DIR/encryption.key"
 
   # ── Step 5: ZeroClaw binary ───────────────────────────────────────
   step "5/6" "Installing ZeroClaw"
@@ -422,6 +420,7 @@ cmd_setup() {
   step "6/6" "Creating helper scripts"
 
   mkdir -p "$DATA_DIR" "$LOGS_DIR" "$RUN_DIR" "$ZC_DIR/state" "$ZC_DIR/workspace"
+  chmod 700 "$DATA_DIR" "$LOGS_DIR" "$RUN_DIR" "$ZC_DIR"
 
   _write_start_script
   _write_telegram_fallback_script
@@ -652,6 +651,19 @@ ZC_DIR="$DATA/zeroclaw"
 
 mkdir -p "$DATA" "$LOGS" "$RUN" "$ZC_DIR/state" "$ZC_DIR/workspace"
 
+# ── Encrypt any new plaintext secrets (mirrors Docker's encrypt-decrypt service) ──
+# Safe to run on every start: already-encrypted values are left untouched;
+# only new plaintext values added since last start are encrypted.
+if [[ -f "$VENV/bin/python3" ]] && [[ -f "$REPO_DIR/src/uniclaw/encrypt.py" ]]; then
+  PYTHONPATH="$REPO_DIR/src:$REPO_DIR" \
+    TOKEN_PERSIST_PATH="$DATA/vehicle_session.json" \
+    SECRETS_KEY_PATH="$SECRETS/encryption.key" \
+    ENV_FILE="$INSTALL_DIR/.env" \
+    "$VENV/bin/python3" -m uniclaw.encrypt >/dev/null 2>&1 \
+    && echo "  ✓ Secrets encrypted" \
+    || echo "  ! Encryption skipped (key not yet available)"
+fi
+
 # Load .env (from INSTALL_DIR)
 set -o allexport
 # shellcheck source=/dev/null
@@ -663,10 +675,12 @@ eval "$( PYTHONPATH="$REPO_DIR/src:$REPO_DIR" \
   TOKEN_PERSIST_PATH="$DATA/vehicle_session.json" \
   SECRETS_KEY_PATH="$SECRETS/encryption.key" \
   "$VENV/bin/python3" - <<'PYEOF'
-import os, sys
+import os, sys, re as _re, shlex as _shlex
 from pathlib import Path
 sys.path.insert(0, os.environ.get("PYTHONPATH", "").split(":")[0])
 from uniclaw.crypto import decrypt_value, load_key
+
+_SAFE_KEY = _re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 
 key_path = Path(os.environ.get("SECRETS_KEY_PATH", "secrets/encryption.key"))
 if not key_path.exists():
@@ -682,9 +696,11 @@ for line in env_path.read_text().splitlines():
     k, _, v = stripped.partition("=")
     if k.endswith("_ENCRYPTED") and v:
         plain_key = k[:-len("_ENCRYPTED")]
+        if not _SAFE_KEY.match(plain_key):
+            continue
         try:
             plain_val = decrypt_value(v, key)
-            print(f"export {plain_key}={plain_val!r}")
+            print(f"export {plain_key}={_shlex.quote(plain_val)}")
         except Exception:
             pass
 PYEOF
@@ -888,8 +904,7 @@ STARTSCRIPT
 _write_telegram_fallback_script() {
   local src_script="$SCRIPT_DIR/scripts/telegram_fallback.py"
   if [[ ! -f "$src_script" ]]; then
-    error "Missing fallback script source: $src_script"
-    return 1
+    die "Missing fallback script source: $src_script"
   fi
   cp "$src_script" "$BIN_DIR/telegram_fallback.py"
   chmod +x "$BIN_DIR/telegram_fallback.py"
@@ -898,8 +913,7 @@ _write_telegram_fallback_script() {
 _write_channel_suppression_monitor_script() {
   local src_script="$SCRIPT_DIR/scripts/channel_suppression_monitor.py"
   if [[ ! -f "$src_script" ]]; then
-    error "Missing suppression monitor source: $src_script"
-    return 1
+    die "Missing suppression monitor source: $src_script"
   fi
   cp "$src_script" "$BIN_DIR/channel_suppression_monitor.py"
   chmod +x "$BIN_DIR/channel_suppression_monitor.py"

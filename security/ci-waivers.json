@@ -1,0 +1,13 @@
+{
+  "pip_audit": {
+    "ignored_vuln_ids": [
+      "CVE-2026-25645"
+    ],
+    "note": "Contextual risk accepted because project code does not call requests.utils.extract_zipped_paths and current dependency constraints conflict with requests>=2.33.0.",
+    "owner": "security",
+    "review_by": "2026-06-30"
+  },
+  "cargo_audit": {
+    "ignored_vuln_ids": []
+  }
+}

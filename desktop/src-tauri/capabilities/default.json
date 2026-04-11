@@ -5,12 +5,10 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
-    "shell:allow-open",
     "dialog:default",
     "store:default",
     "notification:default",
     "log:default",
-    "process:default",
     "deep-link:default"
   ]
 }

@@ -43,6 +43,8 @@ services:
     environment:
       - TOKEN_PERSIST_PATH=/app/data/vehicle_session.json
       - SECRETS_KEY_PATH=/app/secrets/encryption.key
+      - VEHICLE_SERVICE_HOST=0.0.0.0
+      - VEHICLE_SERVICE_PORT=8100
     depends_on:
       encrypt-decrypt:
         condition: service_completed_successfully
@@ -215,8 +217,6 @@ services:
       context: .
       dockerfile: extensions/command_router/Dockerfile
     container_name: uniclaw-command-router
-    ports:
-      - "127.0.0.1:8200:8200"
     env_file:
       - .env
       - path: ./secrets/runtime.env
@@ -228,6 +228,8 @@ services:
       - AI_MODE=${AI_MODE:-command}
       - OLLAMA_URL=http://ollama:11434
       - OLLAMA_MODEL=${OLLAMA_MODEL:-gemma2:2b}
+      - COMMAND_ROUTER_HOST=0.0.0.0
+      - COMMAND_ROUTER_PORT=8200
     volumes:
       # Encrypted .env for decryption, encryption key (read-only)
       - ./.env:/app/.env:ro

@@ -79,5 +79,10 @@ if __name__ == "__main__":
         print(f"Error during decryption: {e}", file=sys.stderr)
         sys.exit(1)
 
-    # Execute uvicorn with decrypted environment
-    os.execvp("uvicorn", ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8200"])
+    # Secure-by-default binding: loopback unless explicitly configured.
+    bind_host = os.environ.get("COMMAND_ROUTER_HOST", "127.0.0.1").strip() or "127.0.0.1"
+    bind_port = os.environ.get("COMMAND_ROUTER_PORT", "8200").strip() or "8200"
+    os.execvp(
+        "uvicorn",
+        ["uvicorn", "src.main:app", "--host", bind_host, "--port", bind_port],
+    )

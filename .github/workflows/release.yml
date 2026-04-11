@@ -19,9 +19,94 @@ env:
   IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.release == true }}
 
 jobs:
+  security-gates:
+    name: Security Gates
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python security tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pip-audit
+
+      - name: Run pip-audit
+        run: |
+          python -m pip_audit -r requirements.txt -f json > pip-audit.json || true
+
+      - name: Enforce pip-audit policy
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("pip-audit.json").read_text())
+          waivers = json.loads(Path("security/ci-waivers.json").read_text())
+          ignored = set(waivers.get("pip_audit", {}).get("ignored_vuln_ids", []))
+
+          blocked = []
+          for dep in report.get("dependencies", []):
+              for vuln in dep.get("vulns", []):
+                  vuln_id = vuln.get("id")
+                  if vuln_id not in ignored:
+                      blocked.append((dep.get("name"), dep.get("version"), vuln_id))
+
+          if blocked:
+              print("Non-waived pip-audit vulnerabilities detected:")
+              for pkg, ver, vuln_id in blocked:
+                  print(f" - {pkg} {ver}: {vuln_id}")
+              raise SystemExit(1)
+          PY
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+
+      - name: Run cargo-audit
+        working-directory: desktop/src-tauri
+        run: cargo audit --json > cargo-audit.json
+
+      - name: Enforce cargo-audit policy
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("desktop/src-tauri/cargo-audit.json").read_text())
+          if report.get("vulnerabilities", {}).get("found", False):
+              count = report.get("vulnerabilities", {}).get("count", "unknown")
+              raise SystemExit(f"cargo-audit reported vulnerabilities (count={count})")
+          PY
+
+      - name: Gitleaks scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload security reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-security-reports
+          path: |
+            pip-audit.json
+            desktop/src-tauri/cargo-audit.json
+          retention-days: 30
+
   # ── 1. Create draft release (release builds only) ────────────────
   create-release:
     name: Create Release
+    needs: security-gates
     if: startsWith(github.ref, 'refs/tags/v') || inputs.release == true
     runs-on: ubuntu-latest
     outputs:
@@ -40,7 +125,7 @@ jobs:
   # ── 2. Build desktop app (all builds) ────────────────────────────
   build-desktop:
     name: Desktop (${{ matrix.label }})
-    needs: [create-release]
+    needs: [security-gates, create-release]
     if: always() && !cancelled()
     strategy:
       fail-fast: false
@@ -197,7 +282,7 @@ jobs:
   # ── 3. Build Docker images (release builds only) ─────────────────
   build-docker:
     name: Docker Images
-    needs: create-release
+    needs: [security-gates, create-release]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.release == true
     runs-on: ubuntu-latest
     steps:
@@ -248,7 +333,7 @@ jobs:
   # ── 4. Finalize release (release builds only) ───────────────────
   finalize-release:
     name: Finalize Release
-    needs: [create-release, build-desktop, build-docker]
+    needs: [security-gates, create-release, build-desktop, build-docker]
     if: needs.create-release.outputs.release_id
     runs-on: ubuntu-latest
     steps:

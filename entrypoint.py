@@ -19,8 +19,12 @@ from uniclaw.crypto import decrypt_value, load_key
 
 def decrypt_env():
     """Decrypt *_ENCRYPTED env vars and export them to current process."""
-    env_path = Path("/app/.env") if Path("/app/.env").exists() else Path(".env")
-    key_dir = Path("/app/secrets") if Path("/app/secrets").exists() else Path("secrets")
+    env_path = Path(os.environ.get("ENV_FILE", ""))
+    if not env_path or not env_path.exists():
+        env_path = Path("/app/.env") if Path("/app/.env").exists() else Path(".env")
+    key_dir = Path(os.environ.get("SECRETS_KEY_PATH", "")).parent if os.environ.get("SECRETS_KEY_PATH") else None
+    if not key_dir or not key_dir.exists():
+        key_dir = Path("/app/secrets") if Path("/app/secrets").exists() else Path("secrets")
     key_path = key_dir / "encryption.key"
 
     if not env_path.exists():
@@ -60,11 +64,10 @@ def decrypt_env():
             decrypted = decrypt_value(value, key)
             os.environ[original_name] = decrypted
             decrypted_count += 1
-            print(f"VehicleService: Decrypted {original_name}", file=sys.stderr)
 
     if decrypted_count > 0:
         print(
-            f"VehicleService: {decrypted_count} secrets decrypted to memory",
+            f"VehicleService: {decrypted_count} secret(s) decrypted to memory",
             file=sys.stderr,
         )
 
@@ -76,5 +79,24 @@ if __name__ == "__main__":
         print(f"Error during decryption: {e}", file=sys.stderr)
         sys.exit(1)
 
-    # Execute uvicorn with decrypted environment
-    os.execvp("uvicorn", ["uvicorn", "uniclaw.main:app", "--host", "0.0.0.0", "--port", "8100"])
+    # Secure-by-default binding: loopback unless explicitly configured.
+    bind_host = os.environ.get("VEHICLE_SERVICE_HOST", "127.0.0.1").strip() or "127.0.0.1"
+    bind_port = os.environ.get("VEHICLE_SERVICE_PORT", "8100").strip() or "8100"
+
+    # In local (non-Docker) mode reject wildcard binds — they expose the API
+    # on all network interfaces, including LAN/WiFi.
+    deploy_mode = os.environ.get("UNICLAW_DEPLOY_MODE", "local").strip().lower()
+    if deploy_mode == "local" and bind_host in ("0.0.0.0", "::"):
+        print(
+            "ERROR: VEHICLE_SERVICE_HOST=0.0.0.0 is not allowed in local mode — "
+            "it would expose the vehicle API on all network interfaces. "
+            "Use 127.0.0.1 (loopback only) or set UNICLAW_DEPLOY_MODE=docker "
+            "if you intentionally need container networking.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    os.execvp(
+        "uvicorn",
+        ["uvicorn", "uniclaw.main:app", "--host", bind_host, "--port", bind_port],
+    )

@@ -26,8 +26,8 @@ def _write_channel_tokens(channel_tokens_path, tokens: dict[str, str]) -> None:
     """Append or update channel token vars in channel_tokens.env.
 
     Values are single-quoted to prevent shell injection when the file is
-    sourced by entrypoint.sh.  Writes are atomic (temp file + rename) so a
-    crash never leaves a half-written file.
+    sourced by entrypoint.sh. Writes are atomic (temp file + rename) and the
+    file is owner-readable only so a crash never leaves a half-written file.
     """
     channel_tokens_path.parent.mkdir(parents=True, exist_ok=True)
     # Read existing lines, replace any keys that are being updated
@@ -44,7 +44,7 @@ def _write_channel_tokens(channel_tokens_path, tokens: dict[str, str]) -> None:
     try:
         with os.fdopen(fd, "w") as f:
             f.write(content)
-        os.chmod(tmp, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP)
+        os.chmod(tmp, stat.S_IRUSR | stat.S_IWUSR)
         os.replace(tmp, str(channel_tokens_path))
     except BaseException:
         try:
@@ -104,11 +104,11 @@ async def channel_oauth_authorize(
     if not channel.supports_code_exchange() or channel_id == "lark":
         try:
             channel.get_authorization_url(redirect_uri, "")
-        except NotImplementedError as e:
+        except NotImplementedError:
             return {
                 "channel_id": channel_id,
                 "name": channel.name,
-                "note": str(e),
+                "note": "Direct credential verification — no authorization URL needed.",
                 "next_step": (
                     f"POST /channels/{channel_id}/auth/oauth/callback with an empty body "
                     "to validate your credentials."

@@ -91,19 +91,28 @@ CMD ["cargo", "test"]
 
 FROM rust:1.93-slim AS zeroclaw-builder
 
+ARG ZEROCLAW_REPO=https://github.com/zeroclaw-labs/zeroclaw.git
+ARG ZEROCLAW_COMMIT=09a5f7a4bb0738162bc9f0a34172d44775e505d7
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    pkg-config libssl-dev libsqlite3-dev protobuf-compiler git \
+    pkg-config libssl-dev libsqlite3-dev protobuf-compiler git lld \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build
-RUN git clone --depth 1 https://github.com/zeroclaw-labs/zeroclaw.git .
+RUN git init . \
+    && git remote add origin ${ZEROCLAW_REPO} \
+    && git fetch --depth 1 origin ${ZEROCLAW_COMMIT} \
+    && git checkout --detach ${ZEROCLAW_COMMIT} \
+    && test "$(git rev-parse HEAD)" = "${ZEROCLAW_COMMIT}"
 
 # Patch: Filter WhatsApp messages by chat JID (WHATSAPP_ALLOWED_CHAT env var)
 # Stored as a versioned patch file — update zeroclaw/whatsapp_chat_filter.patch if upstream changes.
 COPY zeroclaw/whatsapp_chat_filter.patch /tmp/
 RUN git apply --3way /tmp/whatsapp_chat_filter.patch && rm /tmp/whatsapp_chat_filter.patch
 
-RUN cargo build --release --features whatsapp-web
+# Use lld linker to reduce peak linker memory usage. Limit compile jobs to -j2 to
+# cap memory during parallel compilation. Requires Docker Desktop memory >= 10GB.
+RUN RUSTFLAGS="-C link-arg=-fuse-ld=lld" cargo build --release --features whatsapp-web -j2
 
 # ── ZeroClaw runtime ────────────────────────────────────────────────
 
