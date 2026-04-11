@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
+import { load } from "@tauri-apps/plugin-store";
 
 interface TokenResponse {
   access_token: string;
@@ -14,6 +15,7 @@ interface AuthState {
   loading: boolean;
   error: string | null;
   authenticate: (clientId: string, clientSecret: string) => Promise<void>;
+  refreshFromStoredCredentials: () => Promise<boolean>;
   getToken: () => string | null;
   clear: () => void;
 }
@@ -38,6 +40,38 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
     } catch (e) {
       set({ error: String(e), loading: false });
+    }
+  },
+
+  refreshFromStoredCredentials: async () => {
+    set({ loading: true, error: null });
+    try {
+      const store = await load("app-state.json");
+      const clientId = await store.get<string>("oauth_client_id");
+      const clientSecret = await store.get<string>("oauth_client_secret");
+      if (!clientId || !clientSecret) {
+        set({ loading: false, error: "Missing OAuth client credentials in app state" });
+        return false;
+      }
+
+      const decryptedSecret = await invoke<string>("decrypt_store_value", {
+        token: clientSecret,
+      });
+      const resp = await invoke<TokenResponse>("acquire_oauth_token", {
+        clientId,
+        clientSecret: decryptedSecret,
+      });
+
+      set({
+        token: resp.access_token,
+        expiresAt: Date.now() + resp.expires_in * 1000,
+        loading: false,
+        error: null,
+      });
+      return true;
+    } catch (e) {
+      set({ token: null, expiresAt: null, loading: false, error: String(e) });
+      return false;
     }
   },
 

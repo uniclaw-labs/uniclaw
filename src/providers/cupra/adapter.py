@@ -19,10 +19,12 @@ class CupraProvider(VehicleProvider):
         self,
         username: str,
         password: str,
+        client_id: str = "3c756d46-f1ba-4d78-9f9a-cff0d5292d51@apps_vw-dilab_com",
     ):
         self._client = CupraClient(
             username=username,
             password=password,
+            client_id=client_id,
         )
         self._authenticated = False
         self._login_error: str | None = None

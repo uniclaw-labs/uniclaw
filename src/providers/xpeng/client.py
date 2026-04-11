@@ -29,9 +29,9 @@ AUTH_URL = "https://xpeng-api.xiaopeng.com/auth/oauth2/token"
 REFRESH_URL = "https://xpeng-api.xiaopeng.com/auth/oauth2/token"
 USER_AGENT = "XPengApp/4.0 (uniclaw)"
 
-# XPeng app identity
-CLIENT_ID = "xpeng_app_default"
-CLIENT_SECRET = "xpeng_app_secret"
+# XPeng app identity defaults (overridden via constructor from config)
+_DEFAULT_CLIENT_ID = "xpeng_app_default"
+_DEFAULT_CLIENT_SECRET = "xpeng_app_secret"
 
 
 def _build_ssl_context() -> ssl.SSLContext:
@@ -46,9 +46,13 @@ class XpengClient:
         self,
         username: str,
         password: str,
+        client_id: str = _DEFAULT_CLIENT_ID,
+        client_secret: str = _DEFAULT_CLIENT_SECRET,
     ):
         self.username = username
         self.password = password
+        self._client_id = client_id
+        self._client_secret = client_secret
         self._session: aiohttp.ClientSession | None = None
         self._ssl = _build_ssl_context()
 
@@ -168,8 +172,8 @@ class XpengClient:
                 f"grant_type=password"
                 f"&username={self.username}"
                 f"&password={self.password}"
-                f"&client_id={CLIENT_ID}"
-                f"&client_secret={CLIENT_SECRET}"
+                f"&client_id={self._client_id}"
+                f"&client_secret={self._client_secret}"
                 f"&device_id={self._device_id}"
                 f"&scope=vehicle_control vehicle_status"
             )
@@ -197,8 +201,8 @@ class XpengClient:
             form_data = (
                 f"grant_type=refresh_token"
                 f"&refresh_token={self._refresh_token}"
-                f"&client_id={CLIENT_ID}"
-                f"&client_secret={CLIENT_SECRET}"
+                f"&client_id={self._client_id}"
+                f"&client_secret={self._client_secret}"
             )
             data = await self._post(REFRESH_URL, data=form_data, auth=False)
             self._extract_tokens(data)

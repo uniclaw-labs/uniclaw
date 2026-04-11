@@ -70,6 +70,17 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Content-Security-Policy"] = "default-src 'none'"
+    return response
+
 # Include routers
 app.include_router(health_router)
 app.include_router(vehicles_router)
@@ -347,6 +358,7 @@ async def startup():
         registry.register_provider("cupra", CupraProvider(
             username=settings.cupra_username,
             password=settings.get_cupra_password(),
+            client_id=settings.cupra_client_id or "3c756d46-f1ba-4d78-9f9a-cff0d5292d51@apps_vw-dilab_com",
         ))
 
     # ── SEAT ────────────────────────────────────────────────────
@@ -371,6 +383,8 @@ async def startup():
         registry.register_provider("byd", BydProvider(
             username=settings.byd_username,
             password=settings.get_byd_password(),
+            app_key=settings.byd_app_key,
+            app_secret=settings.get_byd_app_secret(),
         ))
 
     # ── NIO ─────────────────────────────────────────────────────
@@ -379,6 +393,8 @@ async def startup():
         registry.register_provider("nio", NioProvider(
             username=settings.nio_username,
             password=settings.get_nio_password(),
+            client_id=settings.nio_client_id,
+            client_secret=settings.get_nio_client_secret(),
         ))
 
     # ── XPeng ───────────────────────────────────────────────────
@@ -387,6 +403,8 @@ async def startup():
         registry.register_provider("xpeng", XpengProvider(
             username=settings.xpeng_username,
             password=settings.get_xpeng_password(),
+            client_id=settings.xpeng_client_id,
+            client_secret=settings.get_xpeng_client_secret(),
         ))
 
     # ── Demo ────────────────────────────────────────────────────

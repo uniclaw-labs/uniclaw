@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { load } from "@tauri-apps/plugin-store";
 import { invoke } from "@tauri-apps/api/core";
+import { useQueryClient } from "@tanstack/react-query";
 import Layout from "./components/Layout";
 import Dashboard from "./pages/Dashboard";
 import VehicleDetail from "./pages/VehicleDetail";
@@ -15,6 +16,7 @@ import { useAuthStore } from "./stores/authStore";
 import { Loader2 } from "lucide-react";
 
 function SetupGuard({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const { data: setupComplete, isLoading } = useSetupCheck();
   const token = useAuthStore((s) => s.getToken)();
   const authLoading = useAuthStore((s) => s.loading);
@@ -28,17 +30,40 @@ function SetupGuard({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         const store = await load("app-state.json");
-        const clientId = await store.get<string>("oauth_client_id");
-        const clientSecret = await store.get<string>("oauth_client_secret");
-        if (clientId && clientSecret) {
-          const decryptedSecret = await invoke<string>("decrypt_store_value", { token: clientSecret });
-          useAuthStore.getState().authenticate(clientId, decryptedSecret);
+        const deployMode = await store.get<string>("deploy_mode");
+        const installDir = await store.get<string>("install_dir");
+
+        if (deployMode === "local" && installDir) {
+          const localReady = await invoke<boolean>("local_install_ready", { installDir }).catch(
+            () => false,
+          );
+
+          if (!localReady) {
+            await store.set("setup_complete", false);
+            await store.save();
+            useAuthStore.getState().clear();
+            queryClient.setQueryData(["setup-complete"], false);
+            return;
+          }
+
+          try {
+            await invoke("local_start", { installDir });
+            for (let attempt = 0; attempt < 20; attempt++) {
+              const ok = await invoke<boolean>("local_health_check").catch(() => false);
+              if (ok) break;
+              await new Promise((r) => setTimeout(r, 1000));
+            }
+          } catch {
+            // If local start fails, continue to auth attempt so user sees a clear auth error.
+          }
         }
+
+        await useAuthStore.getState().refreshFromStoredCredentials();
       } catch {
         // Store not available — user will see auth warning on dashboard
       }
     })();
-  }, [setupComplete, token, authLoading, authError]);
+  }, [setupComplete, token, authLoading, authError, queryClient]);
 
   if (isLoading) {
     return (

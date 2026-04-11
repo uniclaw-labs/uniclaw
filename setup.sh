@@ -819,6 +819,17 @@ channel_name_for() {
 main() {
   banner
 
+  # ── Deployment mode selection ─────────────────────────────────
+  printf "\n  ${DIM}── Deployment mode ──${NC}\n"
+  printf "    1) Docker  (recommended — requires Docker Desktop)\n"
+  printf "    2) Local   (no Docker — Python + optional Rust)\n"
+  ask "Select mode" "1"
+  if [[ "${REPLY:-1}" == "2" ]]; then
+    ask "Installation directory" "$HOME/uniclaw-local"
+    INSTALL_DIR="$REPLY"
+    exec "$(dirname "${BASH_SOURCE[0]}")/install-local.sh" --dir "$INSTALL_DIR"
+  fi
+
   # ── Step 1: Prerequisites ─────────────────────────────────────
   step 1 "Checking prerequisites"
 
@@ -1535,5 +1546,12 @@ for i, v in enumerate(vehicles, 1):
   printf "  ${DIM}API docs: http://localhost:8100/docs${NC}\n"
   printf "\n"
 }
+
+# Non-interactive local entrypoint for app integrations.
+# Example: ./setup.sh --local --dir ~/uniclaw-local --skip-config
+if [[ "${1:-}" == "--local" ]]; then
+  shift
+  exec "$(dirname "${BASH_SOURCE[0]}")/install-local.sh" "$@"
+fi
 
 main "$@"

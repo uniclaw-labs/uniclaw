@@ -10,17 +10,16 @@ mod deep_link;
 mod deep_link_commands;
 mod docker;
 mod docker_commands;
+mod local_commands;
 mod tesla_oauth_commands;
 mod tray;
 
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_log::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_deep_link::init())
         .invoke_handler(tauri::generate_handler![
             // Docker lifecycle
@@ -45,6 +44,15 @@ pub fn run() {
             tesla_oauth_commands::start_tesla_oauth_window,
             // AI model discovery
             ai_commands::fetch_provider_models,
+            // Local (no-Docker) install
+            local_commands::local_pick_dir,
+            local_commands::local_install_run,
+            local_commands::local_start,
+            local_commands::local_stop,
+            local_commands::local_health_check,
+            local_commands::local_tail_log,
+            local_commands::local_install_ready,
+            local_commands::local_status,
         ])
         .setup(|app| {
             // System tray

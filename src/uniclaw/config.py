@@ -162,7 +162,8 @@ class Settings(BaseSettings):
     cupra_username: str = ""
     cupra_password: str = ""
     cupra_password_encrypted: str = ""
-
+    cupra_client_id: str = ""
+    cupra_api_key: str = ""
     # ── SEAT ──────────────────────────────────────────────────────
     seat_username: str = ""
     seat_password: str = ""
@@ -177,17 +178,23 @@ class Settings(BaseSettings):
     byd_username: str = ""
     byd_password: str = ""
     byd_password_encrypted: str = ""
-
+    byd_app_key: str = "byd_eu_app"
+    byd_app_secret: str = ""
+    byd_app_secret_encrypted: str = ""
     # ── NIO ───────────────────────────────────────────────────────
     nio_username: str = ""
     nio_password: str = ""
     nio_password_encrypted: str = ""
-
+    nio_client_id: str = "nio_app_default"
+    nio_client_secret: str = ""
+    nio_client_secret_encrypted: str = ""
     # ── XPeng ─────────────────────────────────────────────────────
     xpeng_username: str = ""
     xpeng_password: str = ""
     xpeng_password_encrypted: str = ""
-
+    xpeng_client_id: str = "xpeng_app_default"
+    xpeng_client_secret: str = ""
+    xpeng_client_secret_encrypted: str = ""
     # ── Framework-level settings ──────────────────────────────────
     vehicle_api_token: str = Field(
         default="",
@@ -499,13 +506,28 @@ class Settings(BaseSettings):
     def get_byd_password(self) -> str:
         return self._get_or_decrypt(self.byd_password, self.byd_password_encrypted, "BYD_PASSWORD")
 
+    def get_byd_app_secret(self) -> str:
+        return self._get_or_decrypt(
+            self.byd_app_secret, self.byd_app_secret_encrypted, "BYD_APP_SECRET", required=False
+        ) or "byd_eu_secret_2023"
+
     def get_nio_password(self) -> str:
         return self._get_or_decrypt(self.nio_password, self.nio_password_encrypted, "NIO_PASSWORD")
+
+    def get_nio_client_secret(self) -> str:
+        return self._get_or_decrypt(
+            self.nio_client_secret, self.nio_client_secret_encrypted, "NIO_CLIENT_SECRET", required=False
+        ) or "nio_app_secret_2023"
 
     def get_xpeng_password(self) -> str:
         return self._get_or_decrypt(
             self.xpeng_password, self.xpeng_password_encrypted, "XPENG_PASSWORD"
         )
+
+    def get_xpeng_client_secret(self) -> str:
+        return self._get_or_decrypt(
+            self.xpeng_client_secret, self.xpeng_client_secret_encrypted, "XPENG_CLIENT_SECRET", required=False
+        ) or "xpeng_app_secret"
 
     # ── OAuth2 getters ────────────────────────────────────────────
 

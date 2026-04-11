@@ -28,9 +28,9 @@ API_BASE = "https://app-api.nio.com/api/1"
 AUTH_URL = "https://account.nio.com/oauth2/token"
 USER_AGENT = "NIOApp/5.0 (uniclaw)"
 
-# NIO app identity
-CLIENT_ID = "nio_app_default"
-CLIENT_SECRET = "nio_app_secret_2023"
+# NIO app identity defaults (overridden via constructor from config)
+_DEFAULT_CLIENT_ID = "nio_app_default"
+_DEFAULT_CLIENT_SECRET = "nio_app_secret_2023"
 
 
 def _build_ssl_context() -> ssl.SSLContext:
@@ -46,10 +46,14 @@ class NioClient:
         username: str,
         password: str,
         region: str = "cn",
+        client_id: str = _DEFAULT_CLIENT_ID,
+        client_secret: str = _DEFAULT_CLIENT_SECRET,
     ):
         self.username = username
         self.password = password
         self.region = region
+        self._client_id = client_id
+        self._client_secret = client_secret
         self._session: aiohttp.ClientSession | None = None
         self._ssl = _build_ssl_context()
 
@@ -169,8 +173,8 @@ class NioClient:
                 f"grant_type=password"
                 f"&username={self.username}"
                 f"&password={self.password}"
-                f"&client_id={CLIENT_ID}"
-                f"&client_secret={CLIENT_SECRET}"
+                f"&client_id={self._client_id}"
+                f"&client_secret={self._client_secret}"
                 f"&device_id={self._device_id}"
             )
             data = await self._post(AUTH_URL, data=form_data, auth=False)
@@ -195,8 +199,8 @@ class NioClient:
             form_data = (
                 f"grant_type=refresh_token"
                 f"&refresh_token={self._refresh_token}"
-                f"&client_id={CLIENT_ID}"
-                f"&client_secret={CLIENT_SECRET}"
+                f"&client_id={self._client_id}"
+                f"&client_secret={self._client_secret}"
             )
             data = await self._post(AUTH_URL, data=form_data, auth=False)
             self._extract_tokens(data)

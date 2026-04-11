@@ -27,9 +27,9 @@ AUTH_URL = f"{API_BASE}/auth/login"
 REFRESH_URL = f"{API_BASE}/auth/refresh"
 USER_AGENT = "BYDAutoLink/1.0 (uniclaw)"
 
-# BYD app identity
-APP_KEY = "byd_eu_app"
-APP_SECRET = "byd_eu_secret_2023"
+# BYD app identity defaults (overridden via constructor from config)
+_DEFAULT_APP_KEY = "byd_eu_app"
+_DEFAULT_APP_SECRET = "byd_eu_secret_2023"
 
 
 def _build_ssl_context() -> ssl.SSLContext:
@@ -37,15 +37,16 @@ def _build_ssl_context() -> ssl.SSLContext:
     return ctx
 
 
-def _sign_request(params: dict, timestamp: str) -> str:
+def _sign_request(params: dict, timestamp: str, app_secret: str) -> str:
     """Generate BYD API request signature.
 
     BYD uses an HMAC-style signature: md5(sorted_params + timestamp + app_secret).
+    MD5 is mandated by the BYD API protocol — not a choice.
     """
     sorted_keys = sorted(params.keys())
     sign_str = "&".join(f"{k}={params[k]}" for k in sorted_keys if params[k])
-    sign_str += f"&timestamp={timestamp}&key={APP_SECRET}"
-    return hashlib.md5(sign_str.encode()).hexdigest()
+    sign_str += f"&timestamp={timestamp}&key={app_secret}"
+    return hashlib.md5(sign_str.encode(), usedforsecurity=False).hexdigest()  # noqa: S324
 
 
 class BydClient:
@@ -55,9 +56,13 @@ class BydClient:
         self,
         username: str,
         password: str,
+        app_key: str = _DEFAULT_APP_KEY,
+        app_secret: str = _DEFAULT_APP_SECRET,
     ):
         self.username = username
         self.password = password
+        self._app_key = app_key
+        self._app_secret = app_secret
         self._session: aiohttp.ClientSession | None = None
         self._ssl = _build_ssl_context()
 
@@ -87,7 +92,7 @@ class BydClient:
             "content-type": "application/json",
             "accept": "application/json",
             "user-agent": USER_AGENT,
-            "x-app-key": APP_KEY,
+            "x-app-key": self._app_key,
         }
         if auth and self._access_token:
             headers["authorization"] = f"Bearer {self._access_token}"
@@ -164,15 +169,15 @@ class BydClient:
         """
         try:
             timestamp = str(int(time.time() * 1000))
-            password_hash = hashlib.md5(self.password.encode()).hexdigest()
+            password_hash = hashlib.md5(self.password.encode(), usedforsecurity=False).hexdigest()  # noqa: S324 — BYD protocol requirement
             body = {
                 "username": self.username,
                 "password": password_hash,
-                "appKey": APP_KEY,
+                "appKey": self._app_key,
                 "timestamp": timestamp,
                 "deviceType": "android",
             }
-            body["sign"] = _sign_request(body, timestamp)
+            body["sign"] = _sign_request(body, timestamp, self._app_secret)
 
             data = await self._post(AUTH_URL, json_body=body, auth=False)
             self._extract_tokens(data)
@@ -195,7 +200,7 @@ class BydClient:
         try:
             body = {
                 "refresh_token": self._refresh_token,
-                "appKey": APP_KEY,
+                "appKey": self._app_key,
             }
             data = await self._post(REFRESH_URL, json_body=body, auth=False)
             self._extract_tokens(data)

@@ -1,16 +1,67 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { homeDir } from "@tauri-apps/api/path";
+import { load } from "@tauri-apps/plugin-store";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDockerStatus, useDockerStart, useDockerStop } from "../hooks/useDocker";
 import { getComposePath, setProjectDir } from "../api/docker";
 import { Play, Square, AlertTriangle, RefreshCw, FolderOpen } from "lucide-react";
 
+type ServiceStatus = { name: string; status: string; health: string };
+
 export default function Services() {
+  const queryClient = useQueryClient();
+  const [deployMode, setDeployMode] = useState<"docker" | "local">("docker");
+  const [installDir, setInstallDir] = useState("");
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const store = await load("app-state.json");
+        const mode = await store.get<string>("deploy_mode");
+        const dir = await store.get<string>("install_dir");
+        if (mode === "local") setDeployMode("local");
+        if (dir && dir.trim().length > 0) {
+          setInstallDir(dir);
+        } else {
+          setInstallDir(`${await homeDir()}/uniclaw-local`);
+        }
+      } catch {
+        // Keep defaults if state is unavailable
+      }
+    })();
+  }, []);
+
   const docker = useDockerStatus();
   const start = useDockerStart();
   const stop = useDockerStop();
 
-  const services = docker.data?.services ?? [];
-  const backendError = docker.data?.error;
-  const queryError = docker.error;
+  const local = useQuery<{ services: ServiceStatus[]; error?: string }>({
+    queryKey: ["local-status", installDir],
+    queryFn: () => invoke("local_status", { installDir }),
+    enabled: deployMode === "local" && !!installDir,
+    refetchInterval: 10_000,
+  });
+
+  const localStart = useMutation({
+    mutationFn: () => invoke("local_start", { installDir }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["local-status", installDir] });
+    },
+  });
+
+  const localStop = useMutation({
+    mutationFn: () => invoke("local_stop", { installDir }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["local-status", installDir] });
+    },
+  });
+
+  const services = deployMode === "local" ? local.data?.services ?? [] : docker.data?.services ?? [];
+  const backendError = deployMode === "local" ? local.data?.error : docker.data?.error;
+  const queryError = deployMode === "local" ? local.error : docker.error;
+  const isLoading = deployMode === "local" ? local.isLoading : docker.isLoading;
+  const isFetching = deployMode === "local" ? local.isFetching : docker.isFetching;
 
   const [dirInput, setDirInput] = useState("");
   const [showDirConfig, setShowDirConfig] = useState(false);
@@ -33,7 +84,11 @@ export default function Services() {
     try {
       await setProjectDir(dirInput.trim());
       setShowDirConfig(false);
-      docker.refetch();
+      if (deployMode === "local") {
+        local.refetch();
+      } else {
+        docker.refetch();
+      }
     } catch (e) {
       setDirError(String(e));
     }
@@ -45,24 +100,42 @@ export default function Services() {
         <h1 className="text-xl font-semibold">Services</h1>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => docker.refetch()}
-            disabled={docker.isFetching}
+            onClick={() => {
+              if (deployMode === "local") {
+                local.refetch();
+              } else {
+                docker.refetch();
+              }
+            }}
+            disabled={isFetching}
             className="inline-flex items-center gap-2 rounded-lg border border-gray-700 px-3 py-1.5 text-sm font-medium text-gray-300 transition-colors hover:bg-gray-800 disabled:opacity-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${docker.isFetching ? "animate-spin" : ""}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
             Refresh
           </button>
           <button
-            onClick={() => start.mutate(undefined)}
-            disabled={start.isPending}
+            onClick={() => {
+              if (deployMode === "local") {
+                localStart.mutate();
+              } else {
+                start.mutate(undefined);
+              }
+            }}
+            disabled={deployMode === "local" ? localStart.isPending : start.isPending}
             className="inline-flex items-center gap-2 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-brand-dark disabled:opacity-50"
           >
             <Play className="h-3.5 w-3.5" />
             Start All
           </button>
           <button
-            onClick={() => stop.mutate()}
-            disabled={stop.isPending}
+            onClick={() => {
+              if (deployMode === "local") {
+                localStop.mutate();
+              } else {
+                stop.mutate();
+              }
+            }}
+            disabled={deployMode === "local" ? localStop.isPending : stop.isPending}
             className="inline-flex items-center gap-2 rounded-lg border border-gray-600 px-3 py-1.5 text-sm font-medium text-gray-300 transition-colors hover:bg-gray-800 disabled:opacity-50"
           >
             <Square className="h-3.5 w-3.5" />
@@ -71,7 +144,7 @@ export default function Services() {
         </div>
       </div>
 
-      {docker.isLoading && (
+      {isLoading && (
         <p className="text-sm text-gray-400">Loading services...</p>
       )}
 
@@ -83,13 +156,15 @@ export default function Services() {
             <p className="text-red-400">
               {queryError ? String(queryError) : backendError}
             </p>
-            <button
-              onClick={handleShowConfig}
-              className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-red-300 underline hover:text-red-200"
-            >
-              <FolderOpen className="h-3 w-3" />
-              Set project directory
-            </button>
+            {deployMode !== "local" && (
+              <button
+                onClick={handleShowConfig}
+                className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-red-300 underline hover:text-red-200"
+              >
+                <FolderOpen className="h-3 w-3" />
+                Set project directory
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -152,9 +227,11 @@ export default function Services() {
         </div>
       )}
 
-      {services.length === 0 && !docker.isLoading && !queryError && !backendError && (
+      {services.length === 0 && !isLoading && !queryError && !backendError && (
         <p className="text-sm text-gray-500">
-          No Docker services detected. Click Start All to launch.
+          {deployMode === "local"
+            ? "No local services detected. Click Start All to launch."
+            : "No Docker services detected. Click Start All to launch."}
         </p>
       )}
     </div>

@@ -19,8 +19,10 @@ class BydProvider(VehicleProvider):
         self,
         username: str,
         password: str,
+        app_key: str = "byd_eu_app",
+        app_secret: str = "byd_eu_secret_2023",
     ):
-        self._client = BydClient(username=username, password=password)
+        self._client = BydClient(username=username, password=password, app_key=app_key, app_secret=app_secret)
         self._authenticated = False
         self._login_error: str | None = None
 

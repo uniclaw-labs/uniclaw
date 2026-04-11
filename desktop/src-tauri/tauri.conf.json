@@ -45,7 +45,9 @@
     "resources": [
       "../../docker-compose.yml",
       "../../Dockerfile",
-      "../../.env.example"
+      "../../.env.example",
+      "../../setup.sh",
+      "../../install-local.sh"
     ],
     "macOS": {
       "minimumSystemVersion": "10.15"

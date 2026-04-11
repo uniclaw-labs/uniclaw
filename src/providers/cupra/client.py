@@ -36,13 +36,13 @@ AUTH_BASE = "https://identity.vwgroup.io"
 TOKEN_URL = f"{AUTH_BASE}/oidc/v1/token"
 AUTHORIZE_URL = f"{AUTH_BASE}/oidc/v1/authorize"
 
-# Client configuration for CUPRA
-CLIENT_ID = "3c756d46-f1ba-4d78-9f9a-cff0d5292d51@apps_vw-dilab_com"
+# Client configuration for CUPRA (defaults — override via env/config)
+_DEFAULT_CLIENT_ID = "3c756d46-f1ba-4d78-9f9a-cff0d5292d51@apps_vw-dilab_com"
 REDIRECT_URI = "cupra://identity-kit/login"
 SCOPE = "openid profile address email phone"
 
-# Brand-specific API key
-API_KEY = "afb0f7a6-4f7f-4c9f-a0f9-8d2c0e2e4c1a"
+# Brand-specific API key (unused in current implementation)
+_DEFAULT_API_KEY = "afb0f7a6-4f7f-4c9f-a0f9-8d2c0e2e4c1a"
 
 _MIN_REQUEST_INTERVAL = 3.0  # seconds
 
@@ -59,9 +59,11 @@ class CupraClient:
         self,
         username: str,
         password: str,
+        client_id: str = _DEFAULT_CLIENT_ID,
     ):
         self.username = username
         self.password = password
+        self._client_id = client_id
 
         # Auth state
         self._access_token: str | None = None

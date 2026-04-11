@@ -20,9 +20,12 @@ class NioProvider(VehicleProvider):
         username: str,
         password: str,
         region: str = "cn",
+        client_id: str = "nio_app_default",
+        client_secret: str = "nio_app_secret_2023",
     ):
         self._client = NioClient(
-            username=username, password=password, region=region
+            username=username, password=password, region=region,
+            client_id=client_id, client_secret=client_secret,
         )
         self._authenticated = False
         self._login_error: str | None = None

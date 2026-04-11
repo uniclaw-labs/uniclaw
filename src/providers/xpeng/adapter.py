@@ -19,8 +19,10 @@ class XpengProvider(VehicleProvider):
         self,
         username: str,
         password: str,
+        client_id: str = "xpeng_app_default",
+        client_secret: str = "xpeng_app_secret",
     ):
-        self._client = XpengClient(username=username, password=password)
+        self._client = XpengClient(username=username, password=password, client_id=client_id, client_secret=client_secret)
         self._authenticated = False
         self._login_error: str | None = None
 

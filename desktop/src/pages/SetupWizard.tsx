@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { load } from "@tauri-apps/plugin-store";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -8,6 +9,7 @@ import {
   Check,
   ChevronRight,
   ChevronLeft,
+  Folder,
   Loader2,
   MessageSquare,
   Key,
@@ -561,6 +563,7 @@ export type { FieldDef, ProviderDef, ChannelDef };
 // ═══════════════════════════════════════════════════════════════════
 
 type Step =
+  | "deploy_mode"
   | "docker"
   | "provider"
   | "provider_creds"
@@ -570,6 +573,7 @@ type Step =
   | "launch";
 
 const STEP_LABELS: { step: Step; label: string; icon: React.ReactNode }[] = [
+  { step: "deploy_mode", label: "Deploy", icon: <Terminal className="h-4 w-4" /> },
   { step: "docker", label: "Docker", icon: <Rocket className="h-4 w-4" /> },
   { step: "provider", label: "Provider", icon: <Car className="h-4 w-4" /> },
   { step: "provider_creds", label: "Credentials", icon: <Key className="h-4 w-4" /> },
@@ -613,7 +617,10 @@ type LaunchPhase =
 export default function SetupWizard() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [step, setStep] = useState<Step>("docker");
+  const [step, setStep] = useState<Step>("deploy_mode");
+  const [deployMode, setDeployMode] = useState<"docker" | "local">("docker");
+  const [installDir, setInstallDir] = useState<string>("");
+  const [localInstallLog, setLocalInstallLog] = useState<string[]>([]);
   const [selectedProvider, setSelectedProvider] = useState<string | null>(null);
   const [selectedChannels, setSelectedChannels] = useState<Set<string>>(new Set());
   const [channelsNeedingCreds, setChannelsNeedingCreds] = useState<string[]>([]);
@@ -784,9 +791,11 @@ export default function SetupWizard() {
 
   const showProviderCredentialsStep =
     selectedProvider !== "demo" && (provider?.fields.length ?? 0) > 0;
-  const visibleStepLabels = STEP_LABELS.filter(
-    (s) => s.step !== "provider_creds" || showProviderCredentialsStep,
-  );
+  const visibleStepLabels = STEP_LABELS.filter((s) => {
+    if (s.step === "provider_creds" && !showProviderCredentialsStep) return false;
+    if (s.step === "docker" && deployMode === "local") return false;
+    return true;
+  });
   const stepIndex = visibleStepLabels.findIndex((s) => s.step === step);
 
   const goBack = () => {
@@ -805,12 +814,14 @@ export default function SetupWizard() {
     const store = await load("app-state.json");
     await store.set("setup_complete", true);
     await store.set("oauth_client_id", "desktop");
+    await store.set("deploy_mode", deployMode);
+    await store.set("install_dir", deployMode === "local" ? installDir : "");
     const encrypted = await invoke<string>("encrypt_store_value", { value: secret });
     await store.set("oauth_client_secret", encrypted);
     await store.save();
     queryClient.setQueryData(["setup-complete"], true);
     navigate("/");
-  }, [navigate, queryClient]);
+  }, [deployMode, installDir, navigate, queryClient]);
 
   const handleLaunch = async () => {
     setError(null);
@@ -832,7 +843,9 @@ export default function SetupWizard() {
 
       // Core
       entries["VEHICLE_API_TOKEN"] = apiToken;
-      entries["VEHICLE_SERVICE_URL"] = "http://vehicle-service:8100";
+      entries["VEHICLE_SERVICE_URL"] = deployMode === "local"
+        ? "http://127.0.0.1:8100"
+        : "http://vehicle-service:8100";
       entries["DEMO_ENABLED"] = selectedProvider === "demo" ? "true" : "false";
 
       // OAuth
@@ -869,32 +882,63 @@ export default function SetupWizard() {
 
       // Tesla Personal Account uses cached token - no credentials needed
 
-      // Write .env
-      await invoke("write_env_file", { entries });
-
-      // Start services
+      // Write .env and start services
       setLaunchPhase("starting_services");
-      await invoke("docker_stop");
-      const profiles: string[] = aiMode === "command" ? ["command"] : aiMode === "gemma" ? ["gemma"] : [];
-      await dockerStart.mutateAsync({ build: true, profiles: profiles.length > 0 ? profiles : undefined });
+
+      if (deployMode === "local") {
+        // Stop Docker first so it doesn't hold port 8100
+        try { await invoke("docker_stop"); } catch { /* Docker may not be running — ignore */ }
+
+        // Clear previous log lines, then subscribe to streaming output
+        setLocalInstallLog([]);
+        const unlisten = await listen<string>("local-install-output", (event) => {
+          setLocalInstallLog((prev) => [...prev, event.payload]);
+        });
+        try {
+          await invoke("local_install_run", { installDir, entries });
+        } finally {
+          unlisten();
+        }
+
+        // Start the local services now that install-local.sh has finished setup
+        const startOutput = await invoke<string>("local_start", { installDir });
+        if (startOutput) {
+          setLocalInstallLog((prev) => [...prev, "", "── bin/start ──", ...startOutput.split("\n")]);
+        }
+      } else {
+        // Docker path
+        await invoke("write_env_file", { entries });
+        await invoke("docker_stop");
+        const profiles: string[] = aiMode === "command" ? ["command"] : aiMode === "gemma" ? ["gemma"] : [];
+        await dockerStart.mutateAsync({ build: true, profiles: profiles.length > 0 ? profiles : undefined });
+      }
 
       // For gemma mode, show model download phase (Ollama pulls on first start)
       if (aiMode === "gemma") {
         setLaunchPhase("downloading_model");
       }
 
-      // Health check
+      // Health check — up to 90 attempts × 2 s = 3 min
       setLaunchPhase("health_check");
       let healthy = false;
-      for (let attempt = 0; attempt < 30; attempt++) {
+      for (let attempt = 0; attempt < 90; attempt++) {
         await new Promise((r) => setTimeout(r, 2000));
         try {
-          const ok = await invoke<boolean>("api_health_check");
+          const ok = deployMode === "local"
+            ? await invoke<boolean>("local_health_check")
+            : await invoke<boolean>("api_health_check");
           if (ok) { healthy = true; break; }
         } catch { /* service not ready yet */ }
       }
       if (!healthy) {
-        throw new Error("Services did not become healthy within 60 seconds");
+        // Surface the log so the user can see what went wrong
+        const logSnippet = deployMode === "local"
+          ? await invoke<string>("local_tail_log", { installDir, lines: 40 }).catch(() => "")
+          : "";
+        throw new Error(
+          "Services did not become healthy within 3 minutes." +
+          (logSnippet ? `\n\nvehicle-service.log (last 40 lines):\n${logSnippet}` : "")
+        );
       }
 
       // Desktop OAuth
@@ -1151,6 +1195,84 @@ export default function SetupWizard() {
                 Dismiss
               </button>
             </div>
+          )}
+
+          {/* ── Step 0: Deploy Mode Selection ────────── */}
+          {step === "deploy_mode" && (
+            <StepCard
+              title="Deployment Mode"
+              description="Choose how to run UniClaw on this machine."
+            >
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {/* Docker option */}
+                <button
+                  onClick={() => setDeployMode("docker")}
+                  className={`flex flex-col items-center gap-2 rounded-xl border-2 p-5 text-left transition-colors ${
+                    deployMode === "docker"
+                      ? "border-blue-500 bg-blue-50 dark:bg-blue-950"
+                      : "border-gray-200 hover:border-gray-300 dark:border-gray-700"
+                  }`}
+                >
+                  <Rocket className="h-7 w-7 text-blue-500" />
+                  <span className="font-semibold">Docker</span>
+                  <span className="text-center text-xs text-gray-500">
+                    Recommended — runs everything in containers. Requires Docker Desktop.
+                  </span>
+                </button>
+
+                {/* Local option */}
+                <button
+                  onClick={() => setDeployMode("local")}
+                  className={`flex flex-col items-center gap-2 rounded-xl border-2 p-5 text-left transition-colors ${
+                    deployMode === "local"
+                      ? "border-green-500 bg-green-50 dark:bg-green-950"
+                      : "border-gray-200 hover:border-gray-300 dark:border-gray-700"
+                  }`}
+                >
+                  <Terminal className="h-7 w-7 text-green-500" />
+                  <span className="font-semibold">Local (no Docker)</span>
+                  <span className="text-center text-xs text-gray-500">
+                    Runs natively with Python. No Docker required. Rust recommended for AI chat.
+                  </span>
+                </button>
+              </div>
+
+              {/* Directory picker when local mode */}
+              {deployMode === "local" && (
+                <div className="mt-4 space-y-2">
+                  <label className="block text-sm font-medium">Installation directory</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={installDir}
+                      onChange={(e) => setInstallDir(e.target.value)}
+                      placeholder={`${typeof window !== "undefined" ? "~" : ""}/uniclaw-local`}
+                      className="flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800"
+                    />
+                    <button
+                      onClick={async () => {
+                        const picked = await invoke<string | null>("local_pick_dir");
+                        if (picked) setInstallDir(picked);
+                      }}
+                      className="flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-2 text-sm hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-700"
+                    >
+                      <Folder className="h-4 w-4" />
+                      Browse
+                    </button>
+                  </div>
+                  <p className="text-xs text-gray-500">
+                    The virtual environment, data, logs, and helper scripts will be placed here.
+                    Source code stays in the app bundle.
+                  </p>
+                </div>
+              )}
+
+              <NavButtons
+                onNext={() => setStep(deployMode === "docker" ? "docker" : "provider")}
+                nextDisabled={deployMode === "local" && installDir.trim() === ""}
+                nextLabel="Continue"
+              />
+            </StepCard>
           )}
 
           {/* ── Step 1: Docker Check ─────────────────── */}
@@ -1623,7 +1745,11 @@ export default function SetupWizard() {
               {launchPhase !== "idle" && (
                 <div className="space-y-2 pt-2">
                   <PhaseRow phase="writing_env" current={launchPhase} label="Writing configuration" />
-                  <PhaseRow phase="starting_services" current={launchPhase} label="Starting Docker services" />
+                  <PhaseRow
+                    phase="starting_services"
+                    current={launchPhase}
+                    label={deployMode === "local" ? "Installing local services" : "Starting Docker services"}
+                  />
                   {aiMode === "gemma" && (
                     <PhaseRow phase="downloading_model" current={launchPhase} label="Downloading Gemma 2B model" />
                   )}
@@ -1636,6 +1762,15 @@ export default function SetupWizard() {
                       label={`Authenticating ${provider?.name ?? "provider"}`}
                     />
                   )}
+                </div>
+              )}
+
+              {/* Local install log (streaming output) */}
+              {deployMode === "local" && localInstallLog.length > 0 && (
+                <div className="mt-3 max-h-40 overflow-y-auto rounded-lg border border-gray-700 bg-gray-950 p-3 font-mono text-xs text-gray-300">
+                  {localInstallLog.map((line, i) => (
+                    <div key={i}>{line}</div>
+                  ))}
                 </div>
               )}
 
@@ -1697,8 +1832,14 @@ export default function SetupWizard() {
 
               {/* Error */}
               {error && launchPhase === "error" && (
-                <div className="mt-4 rounded-lg border border-red-800 bg-red-950/30 p-3">
-                  <p className="text-sm text-red-400">{error}</p>
+                <div className="mt-4 rounded-lg border border-red-800 bg-red-950/30 p-3 space-y-2">
+                  {error.split("\n").map((line, i) =>
+                    line.startsWith("vehicle-service.log") ? (
+                      <p key={i} className="text-xs font-semibold text-red-300">{line}</p>
+                    ) : (
+                      <p key={i} className={`text-sm ${i === 0 ? "text-red-400" : "font-mono text-xs text-red-300/80"}`}>{line || "\u00a0"}</p>
+                    )
+                  )}
                 </div>
               )}
 

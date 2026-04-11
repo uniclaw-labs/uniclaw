@@ -51,6 +51,11 @@ vi.mock("@tauri-apps/plugin-notification", () => ({
   requestPermission: vi.fn(() => Promise.resolve("granted")),
 }));
 
+// @tauri-apps/api/path
+vi.mock("@tauri-apps/api/path", () => ({
+  homeDir: vi.fn(() => Promise.resolve("/home/user")),
+}));
+
 // @tauri-apps/plugin-process
 vi.mock("@tauri-apps/plugin-process", () => ({
   exit: vi.fn(),

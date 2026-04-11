@@ -1,0 +1,1155 @@
+#!/usr/bin/env bash
+#
+# UniClaw — Native (no-Docker) installer and process manager
+#
+# Sets up the entire stack in a target directory without root access:
+#   - Python virtualenv + all dependencies
+#   - ZeroClaw binary (built from source if Rust is present, otherwise
+#     downloaded from the latest GitHub release)
+#   - Secrets encryption
+#   - Helper scripts: bin/start  bin/stop  bin/status  bin/logs
+#   - Optional: systemd user service (Linux) or launchd agent (macOS)
+#
+# Usage:
+#   ./install-local.sh [--dir <path>] [--skip-config]
+#   ./install-local.sh --dir ~/uniclaw-workspace     # install to custom dir
+#   ./install-local.sh --start   [--dir <path>]        # start services
+#   ./install-local.sh --stop    [--dir <path>]        # stop services
+#   ./install-local.sh --restart [--dir <path>]        # restart services
+#   ./install-local.sh --status  [--dir <path>]        # show status + health
+#   ./install-local.sh --logs    [--dir <path>]        # tail logs
+#   ./install-local.sh --uninstall [--dir <path>]      # remove generated files
+#
+# --dir <path>       Where to install venv/bin/data/logs (default: repo root)
+# --skip-config      Skip interactive .env questions (for Mac App / CI use)
+#
+# Requirements: Python >= 3.12, git, curl or wget
+# Optional:     Rust (cargo) to build ZeroClaw from source with the
+#               WhatsApp chat-filter patch applied
+#
+# ShellCheck: ANSI color variables in printf format strings are
+# intentional and safe (escape sequences only, never user input).
+# shellcheck disable=SC2059
+
+set -euo pipefail
+
+# ── Source directory (repo root — never changes) ─────────────────────
+# SCRIPT_DIR = where install-local.sh lives = the uniclaw repo root
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+REPO_URL="https://github.com/uniclaw-labs/uniclaw.git"
+ZEROCLAW_REPO="https://github.com/zeroclaw-labs/zeroclaw.git"
+ZEROCLAW_RELEASES="https://api.github.com/repos/zeroclaw-labs/zeroclaw/releases/latest"
+
+# ── Pre-parse --dir and --skip-config before the command dispatch ─────
+INSTALL_DIR=""        # target install location; defaults to SCRIPT_DIR below
+SKIP_CONFIG_FLAG=""   # set to 1 when --skip-config is present
+CMD_ARGS=()
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dir|-d)
+      shift
+      [[ $# -gt 0 ]] || { printf "  ✗ --dir requires a path argument\n" >&2; exit 1; }
+      INSTALL_DIR="$(mkdir -p "$1" && cd "$1" && pwd)"
+      shift
+      ;;
+    --skip-config|--non-interactive)
+      SKIP_CONFIG_FLAG=1
+      shift
+      ;;
+    *)
+      CMD_ARGS+=("$1")
+      shift
+      ;;
+  esac
+done
+
+# Default install location = repo root (backward-compatible behaviour)
+INSTALL_DIR="${INSTALL_DIR:-$SCRIPT_DIR}"
+
+# ── Install-dir derived paths ─────────────────────────────────────────
+VENV_DIR="$INSTALL_DIR/venv"
+BIN_DIR="$INSTALL_DIR/bin"
+DATA_DIR="$INSTALL_DIR/data"
+LOGS_DIR="$INSTALL_DIR/logs"
+RUN_DIR="$INSTALL_DIR/run"
+SECRETS_DIR="$INSTALL_DIR/secrets"
+ZC_DIR="$DATA_DIR/zeroclaw"           # zeroclaw runtime config + state
+
+# ── Repo-root derived paths (never relocated) ─────────────────────────
+ZC_TEMPLATES="$SCRIPT_DIR/zeroclaw"   # template source files
+
+# ── Colors ───────────────────────────────────────────────────────────
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+BOLD='\033[1m'
+DIM='\033[2m'
+NC='\033[0m'
+
+info()    { printf "  ${BLUE}▸${NC} %s\n" "$1"; }
+success() { printf "  ${GREEN}✓${NC} %s\n" "$1"; }
+warn()    { printf "  ${YELLOW}!${NC} %s\n" "$1"; }
+die()     { printf "  ${RED}✗${NC} %s\n" "$1" >&2; exit 1; }
+step()    { printf "\n${BOLD}[%s] %s${NC}\n" "$1" "$2"; }
+
+# ── Helpers ──────────────────────────────────────────────────────────
+
+has() { command -v "$1" >/dev/null 2>&1; }
+
+ask() {
+  local prompt="$1" default="${2:-}"
+  if [[ -n "$default" ]]; then
+    printf "  ${BLUE}▸${NC} %s [%s]: " "$prompt" "$default"
+  else
+    printf "  ${BLUE}▸${NC} %s: " "$prompt"
+  fi
+  read -r REPLY
+  REPLY="${REPLY:-$default}"
+}
+
+ask_secret() {
+  printf "  ${BLUE}▸${NC} %s: " "$1"
+  read -rs REPLY
+  printf "\n"
+}
+
+python_bin() { "$VENV_DIR/bin/python3" "$@"; }
+pip_bin()    { "$VENV_DIR/bin/pip" "$@"; }
+
+# Resolve OS + CPU arch for binary downloads
+detect_platform() {
+  local os arch
+  os="$(uname -s)"
+  arch="$(uname -m)"
+
+  case "$os" in
+    Darwin) OS="darwin" ;;
+    Linux)  OS="linux"  ;;
+    *) die "Unsupported OS: $os" ;;
+  esac
+
+  case "$arch" in
+    x86_64)          ARCH="x86_64"  ;;
+    aarch64 | arm64) ARCH="aarch64" ;;
+    *) die "Unsupported architecture: $arch" ;;
+  esac
+}
+
+# ── Banner ────────────────────────────────────────────────────────────
+
+banner() {
+  printf "\n"
+  printf "${BOLD}    ___         __       ____  _ __     __ ${NC}\n"
+  printf "${BOLD}   /   | __  __/ /___   / __ \(_) /____/ /_${NC}\n"
+  printf "${BOLD}  / /| |/ / / / __/ _ \/ /_/ / / / __ / __/${NC}\n"
+  printf "${BOLD} / ___ / /_/ / /_/ (_) / ____/ / / /_/ / /_ ${NC}\n"
+  printf "${BOLD}/_/  |_\__,_/\__/\___/_/   /_/_/\____/\__/ ${NC}\n"
+  printf "\n"
+  printf "  ${DIM}Native (no-Docker) setup${NC}\n"
+  printf "\n"
+}
+
+# ═════════════════════════════════════════════════════════════════════
+# SETUP
+# ═════════════════════════════════════════════════════════════════════
+
+cmd_setup() {
+  banner
+
+  # Always cd to the repo root so pip install -e . works correctly
+  cd "$SCRIPT_DIR"
+
+  mkdir -p "$INSTALL_DIR"
+
+  if [[ "$INSTALL_DIR" != "$SCRIPT_DIR" ]]; then
+    info "Install directory: $INSTALL_DIR"
+    info "Repo source:       $SCRIPT_DIR"
+  fi
+
+  # ── Fresh wipe ───────────────────────────────────────────────────
+  # Always start clean — removes any broken venv or stale binaries.
+  # .env and secrets/ are intentionally kept (they hold credentials).
+  info "Clearing previous install artifacts..."
+  [[ -f "$BIN_DIR/stop" ]] && "$BIN_DIR/stop" 2>/dev/null || true
+  rm -rf "$VENV_DIR" "$BIN_DIR" "$DATA_DIR" "$LOGS_DIR" "$RUN_DIR"
+  success "Clean slate — .env and secrets/ preserved"
+  # ── Step 1: prerequisites ────────────────────────────────────────
+  step "1/6" "Checking prerequisites"
+
+  # Python
+  PY=""
+  for candidate in python3.13 python3.12 python3.11 python3.10 python3.9 python3; do
+    if has "$candidate"; then
+      ver=$("$candidate" -c 'import sys; print(sys.version_info[:2])' 2>/dev/null)
+      major=$(echo "$ver" | tr -d '()' | cut -d, -f1 | xargs)
+      minor=$(echo "$ver" | tr -d '()' | cut -d, -f2 | xargs)
+      if [[ "$major" -ge 3 && "$minor" -ge 12 ]]; then
+        PY="$candidate"
+        break
+      fi
+    fi
+  done
+  [[ -n "$PY" ]] || die "Python >= 3.12 not found. Install from https://python.org"
+  success "Python $($PY --version | cut -d' ' -f2)"
+
+  has git  || die "git not found"
+  success "git $(git --version | cut -d' ' -f3)"
+
+  has curl || has wget || die "curl or wget required"
+  has curl && success "curl $(curl --version | head -1 | cut -d' ' -f2)"
+
+  detect_platform
+  success "Platform: $OS/$ARCH"
+
+  # Optional: Rust for building zeroclaw from source
+  HAVE_RUST=0
+  if has cargo; then
+    HAVE_RUST=1
+    success "Rust $(rustc --version | cut -d' ' -f2) — will build ZeroClaw from source"
+  else
+    warn "Rust not found — will download ZeroClaw binary from GitHub releases"
+    warn "  (Install Rust from https://rustup.rs to build from source with the WhatsApp patch)"
+  fi
+
+  # ── Step 2: Python virtual environment ───────────────────────────
+  step "2/6" "Setting up Python environment"
+
+  # Wipe and recreate the venv if it is missing key packages (e.g. from a prior aborted run)
+  if [[ -d "$VENV_DIR" ]]; then
+    if ! "$VENV_DIR/bin/pip" show cryptography >/dev/null 2>&1; then
+      warn "Existing venv appears incomplete — recreating..."
+      rm -rf "$VENV_DIR"
+    fi
+  fi
+
+  if [[ ! -d "$VENV_DIR" ]]; then
+    info "Creating virtualenv in $VENV_DIR ..."
+    "$PY" -m venv "$VENV_DIR"
+    success "Virtualenv created"
+  else
+    success "Virtualenv exists and looks healthy"
+  fi
+
+  info "Installing Python dependencies..."
+  pip_bin install --upgrade pip setuptools wheel
+  pip_bin install -r "$SCRIPT_DIR/requirements.txt"
+
+  # Install the uniclaw package itself via a .pth file (avoids build-backend issues).
+  # This is equivalent to an editable install – adds src/ to sys.path permanently.
+  local site_packages
+  site_packages=$(python_bin -c "import site; print(site.getsitepackages()[0])")
+  printf '%s\n' "$SCRIPT_DIR/src" > "$site_packages/uniclaw.pth"
+  info "Registered uniclaw package via $site_packages/uniclaw.pth"
+  success "Python dependencies installed"
+
+  # ── Step 3: Configure environment ────────────────────────────────
+  step "3/6" "Configuring environment"
+
+  local env_file="$INSTALL_DIR/.env"
+
+  if [[ -n "$SKIP_CONFIG_FLAG" ]]; then
+    info "Skipping configuration (--skip-config)"
+    # If no .env exists at INSTALL_DIR, copy the template so encryption can run
+    if [[ ! -f "$env_file" ]]; then
+      [[ -f "$SCRIPT_DIR/.env.example" ]] && cp "$SCRIPT_DIR/.env.example" "$env_file" \
+        || die ".env not found at $env_file and no .env.example to copy"
+    fi
+    info "Using .env at $env_file"
+  else
+    SKIP_CONFIG=""
+    if [[ -f "$env_file" ]]; then
+      warn ".env already exists at $env_file"
+      ask "Reconfigure?" "N"
+      [[ "$REPLY" == [yY]* ]] || { info "Keeping existing .env"; SKIP_CONFIG=1; }
+    fi
+    SKIP_CONFIG="${SKIP_CONFIG:-}"
+
+    if [[ -z "$SKIP_CONFIG" ]]; then
+      [[ -f "$SCRIPT_DIR/.env.example" ]] || die ".env.example not found — run from the uniclaw repo root"
+      cp "$SCRIPT_DIR/.env.example" "$env_file"
+
+      # Generate a secure VEHICLE_API_TOKEN
+      TOKEN=$(python_bin -c "import secrets; print(secrets.token_hex(32))")
+      sed -i.bak "s|^VEHICLE_API_TOKEN=.*|VEHICLE_API_TOKEN=$TOKEN|" "$env_file" && rm -f "$env_file.bak"
+      success "Generated VEHICLE_API_TOKEN"
+
+      # Set the local service URL
+      sed -i.bak "s|^VEHICLE_SERVICE_URL=.*|VEHICLE_SERVICE_URL=http://127.0.0.1:8100|" "$env_file" && rm -f "$env_file.bak"
+      success "Set VEHICLE_SERVICE_URL=http://127.0.0.1:8100"
+
+      # AI mode
+      printf "\n  ${DIM}── AI Provider ──${NC}\n"
+      printf "    1) Anthropic Claude (API key required)\n"
+      printf "    2) OpenAI GPT-4o (API key required)\n"
+      printf "    3) Google Gemini (API key required)\n"
+      printf "    4) Ollama / Gemma 2B (local, no API cost)\n"
+      printf "    5) Command mode (no LLM, numbered menus)\n"
+      ask "Select AI mode" "1"
+      case "${REPLY:-1}" in
+        1)
+          sed -i.bak "s|^AI_MODE=.*|AI_MODE=anthropic|" "$env_file" && rm -f "$env_file.bak"
+          ask_secret "Anthropic API key (sk-ant-...)"; ANTHRO_KEY="$REPLY"
+          sed -i.bak "s|^ANTHROPIC_API_KEY=.*|ANTHROPIC_API_KEY=$ANTHRO_KEY|" "$env_file" && rm -f "$env_file.bak"
+          ;;
+        2)
+          sed -i.bak "s|^AI_MODE=.*|AI_MODE=openai|" "$env_file" && rm -f "$env_file.bak"
+          ask_secret "OpenAI API key (sk-...)"; OAI_KEY="$REPLY"
+          sed -i.bak "s|^OPENAI_API_KEY=.*|OPENAI_API_KEY=$OAI_KEY|" "$env_file" && rm -f "$env_file.bak"
+          ;;
+        3)
+          sed -i.bak "s|^AI_MODE=.*|AI_MODE=google|" "$env_file" && rm -f "$env_file.bak"
+          ask_secret "Google AI API key"; GOOG_KEY="$REPLY"
+          sed -i.bak "s|^GOOGLE_AI_API_KEY=.*|GOOGLE_AI_API_KEY=$GOOG_KEY|" "$env_file" && rm -f "$env_file.bak"
+          ;;
+        4)
+          sed -i.bak "s|^AI_MODE=.*|AI_MODE=gemma|" "$env_file" && rm -f "$env_file.bak"
+          has ollama || warn "Ollama not found — install from https://ollama.ai before starting"
+          ;;
+        5)
+          sed -i.bak "s|^AI_MODE=.*|AI_MODE=command|" "$env_file" && rm -f "$env_file.bak"
+          ;;
+      esac
+      success "AI mode configured"
+
+      # Vehicle provider
+      printf "\n  ${DIM}── Vehicle provider ──${NC}\n"
+      info "Edit $env_file to add your vehicle credentials."
+      info "All supported providers are listed with instructions in .env.example"
+      printf "\n"
+
+      # Messaging channel
+      printf "  ${DIM}── Messaging channel ──${NC}\n"
+      printf "    1) Telegram    2) WhatsApp Web  3) Discord\n"
+      printf "    4) Slack       5) None / configure later\n"
+      ask "Select channel" "1"
+      case "${REPLY:-1}" in
+        1)
+          ask "Telegram bot token"; TG_TOKEN="$REPLY"
+          ask "Your Telegram username (without @)"; TG_USER="$REPLY"
+          {
+            printf '\nENABLE_TELEGRAM=true\n'
+            printf 'TELEGRAM_BOT_TOKEN=%s\n' "$TG_TOKEN"
+            printf 'TELEGRAM_ALLOWED_USER=%s\n' "$TG_USER"
+          } >> "$env_file"
+          success "Telegram configured"
+          ;;
+        2)
+          ask "Your WhatsApp phone number (with country code, e.g. 15551234567)"; WA_PHONE="$REPLY"
+          {
+            printf '\nENABLE_WHATSAPP=true\n'
+            printf 'WHATSAPP_PHONE=%s\n' "$WA_PHONE"
+            printf 'WHATSAPP_ALLOWED=\n'
+            printf 'WHATSAPP_ALLOWED_CHAT=\n'
+          } >> "$env_file"
+          success "WhatsApp configured — you will need to scan a QR code / pair with a phone number on first run"
+          ;;
+        3)
+          ask "Discord bot token"; DC_TOKEN="$REPLY"
+          ask "Allowed Discord user IDs (comma-separated)"; DC_USERS="$REPLY"
+          {
+            printf '\nENABLE_DISCORD=true\n'
+            printf 'DISCORD_BOT_TOKEN=%s\n' "$DC_TOKEN"
+            printf 'DISCORD_ALLOWED_USERS=%s\n' "$DC_USERS"
+          } >> "$env_file"
+          success "Discord configured"
+          ;;
+        4)
+          ask "Slack bot token (xoxb-...)"; SL_BOT="$REPLY"
+          ask "Slack app-level token (xapp-...)"; SL_APP="$REPLY"
+          ask "Allowed Slack user IDs (comma-separated)"; SL_USERS="$REPLY"
+          {
+            printf '\nENABLE_SLACK=true\n'
+            printf 'SLACK_BOT_TOKEN=%s\n' "$SL_BOT"
+            printf 'SLACK_APP_TOKEN=%s\n' "$SL_APP"
+            printf 'SLACK_ALLOWED_USERS=%s\n' "$SL_USERS"
+          } >> "$env_file"
+          success "Slack configured"
+          ;;
+        *)
+          info "Skipping channel — add credentials to $env_file manually when ready"
+          ;;
+      esac
+    fi
+  fi  # end SKIP_CONFIG_FLAG
+
+  # ── Step 4: Encrypt secrets ───────────────────────────────────────
+  step "4/6" "Encrypting secrets"
+
+  mkdir -p "$SECRETS_DIR"
+  chmod 700 "$SECRETS_DIR"
+
+  if [[ -z "${SKIP_CONFIG:-}" && -z "${SKIP_CONFIG_FLAG:-}" ]]; then
+    info "Running encryption..."
+    PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
+      TOKEN_PERSIST_PATH="$DATA_DIR/vehicle_session.json" \
+      SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
+      ENV_FILE="$INSTALL_DIR/.env" \
+      python_bin -m uniclaw.encrypt
+    success "Secrets encrypted — key stored in $SECRETS_DIR/encryption.key"
+  else
+    info "Skipping (using existing configuration)"
+  fi
+
+  # ── Step 5: ZeroClaw binary ───────────────────────────────────────
+  step "5/6" "Installing ZeroClaw"
+
+  mkdir -p "$BIN_DIR"
+
+  if [[ -f "$BIN_DIR/zeroclaw" ]]; then
+    success "ZeroClaw binary already present at bin/zeroclaw"
+  elif [[ "$HAVE_RUST" -eq 1 ]]; then
+    _install_zeroclaw_from_source
+  else
+    _install_zeroclaw_binary
+  fi
+
+  # Verify it runs
+  "$BIN_DIR/zeroclaw" --version >/dev/null 2>&1 \
+    && success "ZeroClaw $("$BIN_DIR/zeroclaw" --version 2>&1 | head -1)" \
+    || die "ZeroClaw binary does not run — check $BIN_DIR/zeroclaw"
+
+  # ── Ollama (only when AI_MODE=gemma) ─────────────────────────────
+  source "$env_file" 2>/dev/null || true
+  if [[ "${AI_MODE:-}" == "gemma" ]]; then
+    _install_ollama
+  fi
+
+  # ── Step 6: Helper scripts ────────────────────────────────────────
+  step "6/6" "Creating helper scripts"
+
+  mkdir -p "$DATA_DIR" "$LOGS_DIR" "$RUN_DIR" "$ZC_DIR/state" "$ZC_DIR/workspace"
+
+  _write_start_script
+  _write_telegram_fallback_script
+  _write_channel_suppression_monitor_script
+  _write_stop_script
+  _write_status_script
+  _write_logs_script
+  _write_restart_script
+
+  chmod +x "$BIN_DIR"/start "$BIN_DIR"/stop "$BIN_DIR"/status \
+           "$BIN_DIR"/logs  "$BIN_DIR"/restart "$BIN_DIR"/telegram_fallback.py \
+           "$BIN_DIR"/channel_suppression_monitor.py
+
+  success "Helper scripts created in $BIN_DIR/"
+
+  # Offer to register as a background service (skip in non-interactive mode)
+  if [[ -z "${SKIP_CONFIG_FLAG:-}" ]]; then
+    printf "\n"
+    ask "Register as background service (auto-start on login)?" "N"
+    if [[ "$REPLY" == [yY]* ]]; then
+      _register_service
+    fi
+  fi
+
+  # ── Done ─────────────────────────────────────────────────────────
+  printf "\n"
+  printf "  ${GREEN}${BOLD}UniClaw (local) is ready!${NC}\n"
+  printf "\n"
+  printf "  ${BOLD}Next steps:${NC}\n"
+  printf "  1. Add your vehicle credentials to ${DIM}%s${NC}\n" "$INSTALL_DIR/.env"
+  printf "     See ${DIM}%s${NC} for all supported providers\n" "$SCRIPT_DIR/.env.example"
+  printf "  2. Start the services:\n"
+  printf "     ${DIM}%s/bin/start${NC}\n" "$INSTALL_DIR"
+  printf "  3. Check status:\n"
+  printf "     ${DIM}%s/bin/status${NC}\n" "$INSTALL_DIR"
+  printf "  4. Tail logs:\n"
+  printf "     ${DIM}%s/bin/logs${NC}\n" "$INSTALL_DIR"
+  printf "\n"
+  printf "  ${DIM}Vehicle API docs: http://localhost:8100/docs${NC}\n"
+  printf "\n"
+}
+
+# ── Ollama: download binary + pull model ─────────────────────────────
+
+_install_ollama() {
+  mkdir -p "$LOGS_DIR"
+
+  if [[ -f "$BIN_DIR/ollama" ]]; then
+    success "Ollama already present at bin/ollama"
+  else
+    info "Downloading Ollama binary for macOS..."
+    local version
+    version=$(curl -fsSL "https://api.github.com/repos/ollama/ollama/releases/latest" \
+      | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'])" 2>/dev/null \
+      || echo "v0.20.3")
+    local tmp_tgz="/tmp/ollama-darwin-${version}.tgz"
+    curl -fsSL -o "$tmp_tgz" \
+      "https://github.com/ollama/ollama/releases/download/${version}/ollama-darwin.tgz"
+    mkdir -p "$BIN_DIR/ollama-lib"
+    tar -xzf "$tmp_tgz" -C "$BIN_DIR/ollama-lib"
+    mv "$BIN_DIR/ollama-lib/ollama" "$BIN_DIR/ollama"
+    chmod +x "$BIN_DIR/ollama"
+    rm -f "$tmp_tgz"
+    success "Ollama $("$BIN_DIR/ollama" --version 2>&1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1) installed to bin/ollama"
+  fi
+
+  # Pull the requested model (store in INSTALL_DIR/data/ollama)
+  local ollama_model="${OLLAMA_MODEL:-qwen2.5:3b}"
+  local model_dir="$DATA_DIR/ollama"
+  mkdir -p "$model_dir"
+
+  # Check if model is already downloaded
+  if OLLAMA_MODELS="$model_dir" "$BIN_DIR/ollama" list 2>/dev/null | grep -q "^${ollama_model}"; then
+    success "Model ${ollama_model} already present"
+    return
+  fi
+
+  info "Starting temporary Ollama server to pull ${ollama_model}..."
+  OLLAMA_MODELS="$model_dir" OLLAMA_HOST="127.0.0.1:8200" \
+    "$BIN_DIR/ollama" serve >> "$LOGS_DIR/ollama.log" 2>&1 &
+  local srv_pid=$!
+  local i
+  for i in $(seq 1 15); do
+    sleep 1
+    curl -sf http://127.0.0.1:8200/v1/models >/dev/null 2>&1 && break
+  done
+
+  info "Pulling ${ollama_model} (this may take a few minutes)..."
+  OLLAMA_MODELS="$model_dir" OLLAMA_HOST="127.0.0.1:8200" \
+    "$BIN_DIR/ollama" pull "${ollama_model}"
+
+  kill "$srv_pid" 2>/dev/null || true
+  success "Model ${ollama_model} downloaded to data/ollama/"
+}
+
+# ── ZeroClaw: build from source ───────────────────────────────────────
+
+_install_zeroclaw_from_source() {
+  local build_dir="/tmp/zeroclaw-local-build"
+  info "Cloning ZeroClaw repository..."
+  rm -rf "$build_dir"
+  git clone --depth 1 "$ZEROCLAW_REPO" "$build_dir"
+
+  # Apply the WhatsApp chat-filter patch if present
+  local patch="$ZC_TEMPLATES/whatsapp_chat_filter.patch"
+  if [[ -f "$patch" ]]; then
+    info "Applying WhatsApp chat-filter patch..."
+    cd "$build_dir"
+    git apply --3way "$patch" \
+      && success "Patch applied" \
+      || warn "Patch did not apply cleanly — building without it"
+    cd "$SCRIPT_DIR"
+  fi
+
+  info "Compiling ZeroClaw (this takes 5–15 minutes)..."
+  cd "$build_dir"
+  RUSTFLAGS="-C link-arg=-fuse-ld=lld" cargo build --release --features whatsapp-web -j2 \
+    2>&1 | grep -E "^(Compiling|Finished|error)" || true
+
+  # Fall back to plain linker if lld is unavailable
+  if [[ ! -f "target/release/zeroclaw" ]]; then
+    info "Retrying without lld..."
+    cargo build --release --features whatsapp-web -j2 2>&1 | grep -E "^(Compiling|Finished|error)" || true
+  fi
+
+  if [[ ! -f "target/release/zeroclaw" ]]; then
+    cd "$SCRIPT_DIR"
+    rm -rf "$build_dir"
+    warn "Source compilation failed (cc linker issue) — falling back to pre-built binary"
+    _install_zeroclaw_binary
+    return
+  fi
+  cp "target/release/zeroclaw" "$BIN_DIR/zeroclaw"
+  chmod +x "$BIN_DIR/zeroclaw"
+  rm -rf "$build_dir"
+  cd "$SCRIPT_DIR"
+  success "ZeroClaw compiled and installed to bin/zeroclaw"
+}
+
+# ── ZeroClaw: download pre-built binary ────────────────────────────────
+
+_install_zeroclaw_binary() {
+  info "Fetching latest ZeroClaw release info..."
+
+  local release_json asset_url asset_name
+  if has curl; then
+    release_json=$(curl -fsSL "$ZEROCLAW_RELEASES")
+  else
+    release_json=$(wget -qO- "$ZEROCLAW_RELEASES")
+  fi
+
+  # Map platform to the expected asset filename pattern
+  # zeroclaw-v0.6.8-x86_64-unknown-linux-musl.tar.gz
+  # zeroclaw-v0.6.8-aarch64-apple-darwin.tar.gz
+  local target
+  case "$OS/$ARCH" in
+    linux/x86_64)   target="x86_64-unknown-linux-musl" ;;
+    linux/aarch64)  target="aarch64-unknown-linux-musl" ;;
+    darwin/x86_64)  target="x86_64-apple-darwin" ;;
+    darwin/aarch64) target="aarch64-apple-darwin" ;;
+    *) die "No pre-built binary for $OS/$ARCH — install Rust to build from source" ;;
+  esac
+
+  asset_url=$(echo "$release_json" | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+assets = data.get('assets', [])
+target = '$target'
+for a in assets:
+    name = a['name']
+    if target in name and (name.endswith('.tar.gz') or name.endswith('.zip')):
+        print(a['browser_download_url'])
+        break
+" 2>/dev/null)
+
+  [[ -n "$asset_url" ]] || die "Could not find a ZeroClaw release binary for $OS/$ARCH. Install Rust to build from source."
+
+  asset_name="$(basename "$asset_url")"
+  local tmp_dir; tmp_dir="$(mktemp -d)"
+  info "Downloading $asset_name ..."
+
+  if has curl; then
+    curl -fsSL -o "$tmp_dir/$asset_name" "$asset_url"
+  else
+    wget -qO "$tmp_dir/$asset_name" "$asset_url"
+  fi
+
+  # Extract
+  case "$asset_name" in
+    *.tar.gz) tar -xzf "$tmp_dir/$asset_name" -C "$tmp_dir" ;;
+    *.zip)    unzip -q "$tmp_dir/$asset_name" -d "$tmp_dir" ;;
+  esac
+
+  # Find the binary
+  local bin_path
+  bin_path=$(find "$tmp_dir" -type f -name "zeroclaw" ! -name "*.tar.gz" | head -1)
+  [[ -n "$bin_path" ]] || die "Could not locate zeroclaw binary in archive"
+
+  cp "$bin_path" "$BIN_DIR/zeroclaw"
+  chmod +x "$BIN_DIR/zeroclaw"
+  rm -rf "$tmp_dir"
+  success "ZeroClaw binary installed to bin/zeroclaw"
+  warn "Note: pre-built binary does not include the WhatsApp chat-filter patch."
+  warn "Install Rust (https://rustup.rs) and delete bin/zeroclaw to rebuild with the patch."
+}
+
+# ── Write helper scripts ───────────────────────────────────────────────
+
+_write_start_script() {
+  # Write hardcoded path constants as a header, then append the literal script body.
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf '# Start vehicle-service and zeroclaw (generated by install-local.sh)\n'
+    printf 'REPO_DIR=%s\n' "$(printf '%q' "$SCRIPT_DIR")"
+    printf 'INSTALL_DIR=%s\n' "$(printf '%q' "$INSTALL_DIR")"
+  } > "$BIN_DIR/start"
+  cat >> "$BIN_DIR/start" <<'STARTSCRIPT'
+# -----------------------------------------------------------------------
+set -euo pipefail
+
+VENV="$INSTALL_DIR/venv"
+BIN="$INSTALL_DIR/bin"
+DATA="$INSTALL_DIR/data"
+LOGS="$INSTALL_DIR/logs"
+RUN="$INSTALL_DIR/run"
+SECRETS="$INSTALL_DIR/secrets"
+ZC_DIR="$DATA/zeroclaw"
+
+mkdir -p "$DATA" "$LOGS" "$RUN" "$ZC_DIR/state" "$ZC_DIR/workspace"
+
+# Load .env (from INSTALL_DIR)
+set -o allexport
+# shellcheck source=/dev/null
+source "$INSTALL_DIR/.env"
+set +o allexport
+
+# Decrypt secrets in-memory and export them
+eval "$( PYTHONPATH="$REPO_DIR/src:$REPO_DIR" \
+  TOKEN_PERSIST_PATH="$DATA/vehicle_session.json" \
+  SECRETS_KEY_PATH="$SECRETS/encryption.key" \
+  "$VENV/bin/python3" - <<'PYEOF'
+import os, sys
+from pathlib import Path
+sys.path.insert(0, os.environ.get("PYTHONPATH", "").split(":")[0])
+from uniclaw.crypto import decrypt_value, load_key
+
+key_path = Path(os.environ.get("SECRETS_KEY_PATH", "secrets/encryption.key"))
+if not key_path.exists():
+    sys.exit(0)
+key = load_key(key_path)
+env_path = Path(os.environ.get("INSTALL_DIR", ".")) / ".env"
+if not env_path.exists():
+    env_path = Path(".env")
+for line in env_path.read_text().splitlines():
+    stripped = line.strip()
+    if not stripped or stripped.startswith("#") or "=" not in stripped:
+        continue
+    k, _, v = stripped.partition("=")
+    if k.endswith("_ENCRYPTED") and v:
+        plain_key = k[:-len("_ENCRYPTED")]
+        try:
+            plain_val = decrypt_value(v, key)
+            print(f"export {plain_key}={plain_val!r}")
+        except Exception:
+            pass
+PYEOF
+)"
+
+# ── vehicle-service ──────────────────────────────────────────────────
+VEH_PID_FILE="$RUN/vehicle-service.pid"
+
+if [[ -f "$VEH_PID_FILE" ]] && kill -0 "$(cat "$VEH_PID_FILE")" 2>/dev/null; then
+  echo "  ▸ vehicle-service already running (PID $(cat "$VEH_PID_FILE"))"
+else
+  export TOKEN_PERSIST_PATH="$DATA/vehicle_session.json"
+  export SECRETS_KEY_PATH="$SECRETS/encryption.key"
+  export ENV_FILE="$INSTALL_DIR/.env"
+  export PYTHONPATH="$REPO_DIR/src:$REPO_DIR"
+
+  "$VENV/bin/python3" "$REPO_DIR/entrypoint.py" \
+    >> "$LOGS/vehicle-service.log" 2>&1 &
+  echo $! > "$VEH_PID_FILE"
+  echo "  ✓ vehicle-service started (PID $!)"
+fi
+
+# Wait for vehicle-service to become healthy
+echo "  ▸ Waiting for vehicle-service..."
+for _i in $(seq 1 20); do
+  if curl -sf "http://127.0.0.1:8100/health" >/dev/null 2>&1; then
+    echo "  ✓ vehicle-service is healthy"
+    break
+  fi
+  sleep 1
+done
+
+# ── ollama (gemma mode) ───────────────────────────────────────────────
+OLLAMA_PID_FILE="$RUN/ollama.pid"
+AI_MODE_CHECK="${AI_MODE:-}"
+if [[ "$AI_MODE_CHECK" == "gemma" ]] && [[ -f "$BIN/ollama" ]]; then
+  if [[ -f "$OLLAMA_PID_FILE" ]] && kill -0 "$(cat "$OLLAMA_PID_FILE")" 2>/dev/null; then
+    echo "  ▸ ollama already running (PID $(cat "$OLLAMA_PID_FILE"))"
+  else
+    OLLAMA_MODELS="$DATA/ollama" OLLAMA_HOST="127.0.0.1:11434" \
+      "$BIN/ollama" serve >> "$LOGS/ollama.log" 2>&1 &
+    echo $! > "$OLLAMA_PID_FILE"
+    echo "  ✓ ollama started (PID $!)"
+    for _oi in $(seq 1 15); do
+      curl -sf http://127.0.0.1:11434/api/tags >/dev/null 2>&1 && break
+      sleep 1
+    done
+  fi
+fi
+
+# ── zeroclaw ─────────────────────────────────────────────────────────
+ZC_PID_FILE="$RUN/zeroclaw.pid"
+
+if [[ -f "$ZC_PID_FILE" ]] && kill -0 "$(cat "$ZC_PID_FILE")" 2>/dev/null; then
+  echo "  ▸ zeroclaw already running (PID $(cat "$ZC_PID_FILE"))"
+else
+  # Build zeroclaw config.toml from templates
+  VEHICLE_API_TOKEN="${VEHICLE_API_TOKEN:-}"
+  TMPL="$REPO_DIR/zeroclaw"
+  mkdir -p "$ZC_DIR/state" "$ZC_DIR/workspace"
+
+  # Base config
+  envsubst '$VEHICLE_API_TOKEN' \
+    < "$TMPL/config.base.toml.tmpl" \
+    > "$ZC_DIR/config.toml"
+
+  # Patch config for selected AI_MODE
+  AI_MODE="${AI_MODE:-anthropic}"
+  case "$AI_MODE" in
+    command)
+      sed -i.bak 's|^default_provider = .*|default_provider = "custom:http://127.0.0.1:8200/v1"|' "$ZC_DIR/config.toml"
+      sed -i.bak 's/^default_model = .*/default_model = "command-router"/' "$ZC_DIR/config.toml"
+      sed -i.bak 's/^default_temperature = .*/default_temperature = 0.0/' "$ZC_DIR/config.toml"
+      export ZEROCLAW_API_KEY="not-needed"
+      ;;
+    gemma)
+      OLLAMA_MODEL="${OLLAMA_MODEL:-qwen2.5:3b}"
+      sed -i.bak 's|^default_provider = .*|default_provider = "custom:http://127.0.0.1:11434/v1"|' "$ZC_DIR/config.toml"
+      sed -i.bak "s/^default_model = .*/default_model = \"${OLLAMA_MODEL}\"/" "$ZC_DIR/config.toml"
+      sed -i.bak 's/^default_temperature = .*/default_temperature = 0.1/' "$ZC_DIR/config.toml"
+      export ZEROCLAW_API_KEY="ollama"
+      ;;
+    openai)
+      AI_MODEL="${AI_MODEL:-gpt-4o}"
+      sed -i.bak 's|^default_provider = .*|default_provider = "custom:https://api.openai.com/v1"|' "$ZC_DIR/config.toml"
+      sed -i.bak "s/^default_model = .*/default_model = \"${AI_MODEL}\"/" "$ZC_DIR/config.toml"
+      sed -i.bak "/^default_temperature/a api_key = \"${OPENAI_API_KEY}\"" "$ZC_DIR/config.toml"
+      export ZEROCLAW_API_KEY="${OPENAI_API_KEY:-}"
+      ;;
+    google)
+      AI_MODEL="${AI_MODEL:-gemini-2.0-flash}"
+      sed -i.bak 's|^default_provider = .*|default_provider = "custom:https://generativelanguage.googleapis.com/v1beta/openai"|' "$ZC_DIR/config.toml"
+      sed -i.bak "s/^default_model = .*/default_model = \"${AI_MODEL}\"/" "$ZC_DIR/config.toml"
+      sed -i.bak "/^default_temperature/a api_key = \"${GOOGLE_AI_API_KEY}\"" "$ZC_DIR/config.toml"
+      export ZEROCLAW_API_KEY="${GOOGLE_AI_API_KEY:-}"
+      ;;
+    *)
+      [[ -n "${AI_MODEL:-}" ]] && sed -i.bak "s/^default_model = .*/default_model = \"${AI_MODEL}\"/" "$ZC_DIR/config.toml"
+      ;;
+  esac
+  rm -f "$ZC_DIR/config.toml.bak"
+
+  # Append enabled channel configs
+  if [[ "${ENABLE_TELEGRAM:-false}" == "true" ]]; then
+    envsubst '$TELEGRAM_BOT_TOKEN $TELEGRAM_ALLOWED_USER' \
+      < "$TMPL/config.telegram.toml.tmpl" >> "$ZC_DIR/config.toml"
+  fi
+  if [[ "${ENABLE_WHATSAPP:-false}" == "true" ]]; then
+    envsubst '$WHATSAPP_PHONE $WHATSAPP_ALLOWED $WHATSAPP_ALLOWED_CHAT' \
+      < "$TMPL/config.whatsapp.toml.tmpl" >> "$ZC_DIR/config.toml"
+  fi
+  if [[ "${ENABLE_DISCORD:-false}" == "true" ]]; then
+    envsubst '$DISCORD_BOT_TOKEN $DISCORD_ALLOWED_USERS' \
+      < "$TMPL/config.discord.toml.tmpl" >> "$ZC_DIR/config.toml"
+  fi
+  if [[ "${ENABLE_SLACK:-false}" == "true" ]]; then
+    envsubst '$SLACK_BOT_TOKEN $SLACK_APP_TOKEN $SLACK_ALLOWED_USERS' \
+      < "$TMPL/config.slack.toml.tmpl" >> "$ZC_DIR/config.toml"
+  fi
+  if [[ "${ENABLE_MATTERMOST:-false}" == "true" ]]; then
+    envsubst '$MATTERMOST_URL $MATTERMOST_TOKEN $MATTERMOST_ALLOWED_USERS' \
+      < "$TMPL/config.mattermost.toml.tmpl" >> "$ZC_DIR/config.toml"
+  fi
+  if [[ "${ENABLE_MATRIX:-false}" == "true" ]]; then
+    envsubst '$MATRIX_HOMESERVER $MATRIX_ACCESS_TOKEN $MATRIX_ALLOWED_USERS' \
+      < "$TMPL/config.matrix.toml.tmpl" >> "$ZC_DIR/config.toml"
+  fi
+  if [[ "${ENABLE_IRC:-false}" == "true" ]]; then
+    envsubst '$IRC_SERVER $IRC_PORT $IRC_NICK $IRC_CHANNELS $IRC_ALLOWED_USERS' \
+      < "$TMPL/config.irc.toml.tmpl" >> "$ZC_DIR/config.toml"
+  fi
+  if [[ "${ENABLE_WEBHOOK:-false}" == "true" ]]; then
+    envsubst '$WEBHOOK_SECRET $WEBHOOK_PORT $WEBHOOK_ALLOWED_IPS' \
+      < "$TMPL/config.webhook.toml.tmpl" >> "$ZC_DIR/config.toml"
+  fi
+  if [[ "${ENABLE_EMAIL:-false}" == "true" ]]; then
+    envsubst '$EMAIL_IMAP_HOST $EMAIL_SMTP_HOST $EMAIL_USERNAME $EMAIL_PASSWORD $EMAIL_ALLOWED_SENDERS' \
+      < "$TMPL/config.email.toml.tmpl" >> "$ZC_DIR/config.toml"
+  fi
+
+  # Render SOUL.md and AGENTS.md into the workspace
+  ZC_SOUL_TMPL="$TMPL/SOUL.md.tmpl"
+  case "${AI_MODE:-anthropic}" in
+    command) ZC_SOUL_TMPL="$TMPL/SOUL.command.md" ;;
+    gemma)   ZC_SOUL_TMPL="$TMPL/SOUL.gemma.md.tmpl" ;;
+  esac
+  envsubst '$VEHICLE_API_TOKEN' < "$ZC_SOUL_TMPL" > "$ZC_DIR/workspace/SOUL.md"
+  cp "$TMPL/AGENTS.md" "$ZC_DIR/workspace/AGENTS.md"
+  cat >> "$ZC_DIR/workspace/SOUL.md" <<'SOULLOCAL'
+
+## Local Channel Reliability Policy
+- Environment: local setup only.
+- Do not suppress replies for status/menu/selection/action commands on real-time channels.
+- Always send a user-facing response for: status, vehicle selection, lock, unlock, refresh, charge, climate.
+- If a command cannot be completed, reply with a short error and next-step hint.
+SOULLOCAL
+
+  # Use --config-dir so zeroclaw reads our config instead of ~/.zeroclaw
+  chmod 600 "$ZC_DIR/config.toml" 2>/dev/null || true
+  OPENAI_API_KEY="${ZEROCLAW_API_KEY:-ollama}" "$BIN/zeroclaw" --config-dir "$ZC_DIR" daemon \
+    >> "$LOGS/zeroclaw.log" 2>&1 &
+  echo $! > "$ZC_PID_FILE"
+  echo "  ✓ zeroclaw started (PID $!)"
+fi
+
+  # ── telegram fallback (local-only) ──────────────────────────────────
+  TG_FB_PID_FILE="$RUN/telegram-fallback.pid"
+  if [[ "${ENABLE_TELEGRAM:-false}" == "true" ]]; then
+    if [[ -f "$TG_FB_PID_FILE" ]] && kill -0 "$(cat "$TG_FB_PID_FILE")" 2>/dev/null; then
+    echo "  ▸ telegram-fallback already running (PID $(cat "$TG_FB_PID_FILE"))"
+    else
+    chmod +x "$BIN/telegram_fallback.py" 2>/dev/null || true
+    INSTALL_DIR="$INSTALL_DIR" UNICLAW_DEPLOY_MODE="local" \
+      "$VENV/bin/python3" "$BIN/telegram_fallback.py" \
+      >> "$LOGS/telegram-fallback.log" 2>&1 &
+    echo $! > "$TG_FB_PID_FILE"
+    echo "  ✓ telegram-fallback started (PID $!)"
+    fi
+  fi
+
+  # ── channel suppression monitor (local-only) ───────────────────────
+  CH_MON_PID_FILE="$RUN/channel-suppression-monitor.pid"
+  if [[ "${ENABLE_TELEGRAM:-false}" == "true" || "${ENABLE_WHATSAPP:-false}" == "true" || "${ENABLE_DISCORD:-false}" == "true" || "${ENABLE_SLACK:-false}" == "true" || "${ENABLE_MATTERMOST:-false}" == "true" || "${ENABLE_MATRIX:-false}" == "true" || "${ENABLE_IRC:-false}" == "true" || "${ENABLE_WEBHOOK:-false}" == "true" || "${ENABLE_EMAIL:-false}" == "true" ]]; then
+    if [[ -f "$CH_MON_PID_FILE" ]] && kill -0 "$(cat "$CH_MON_PID_FILE")" 2>/dev/null; then
+      echo "  ▸ channel-suppression-monitor already running (PID $(cat "$CH_MON_PID_FILE"))"
+    else
+      chmod +x "$BIN/channel_suppression_monitor.py" 2>/dev/null || true
+      INSTALL_DIR="$INSTALL_DIR" UNICLAW_DEPLOY_MODE="local" \
+        "$VENV/bin/python3" "$BIN/channel_suppression_monitor.py" \
+        >> "$LOGS/channel-suppression.log" 2>&1 &
+      echo $! > "$CH_MON_PID_FILE"
+      echo "  ✓ channel-suppression-monitor started (PID $!)"
+    fi
+  fi
+
+echo ""
+echo "  Use $INSTALL_DIR/bin/logs to tail logs, $INSTALL_DIR/bin/status to check health."
+STARTSCRIPT
+}
+
+_write_telegram_fallback_script() {
+  local src_script="$SCRIPT_DIR/scripts/telegram_fallback.py"
+  if [[ ! -f "$src_script" ]]; then
+    error "Missing fallback script source: $src_script"
+    return 1
+  fi
+  cp "$src_script" "$BIN_DIR/telegram_fallback.py"
+  chmod +x "$BIN_DIR/telegram_fallback.py"
+}
+
+_write_channel_suppression_monitor_script() {
+  local src_script="$SCRIPT_DIR/scripts/channel_suppression_monitor.py"
+  if [[ ! -f "$src_script" ]]; then
+    error "Missing suppression monitor source: $src_script"
+    return 1
+  fi
+  cp "$src_script" "$BIN_DIR/channel_suppression_monitor.py"
+  chmod +x "$BIN_DIR/channel_suppression_monitor.py"
+}
+
+_write_stop_script() {
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf '# Stop vehicle-service and zeroclaw (generated by install-local.sh)\n'
+    printf 'INSTALL_DIR=%s\n' "$(printf '%q' "$INSTALL_DIR")"
+  } > "$BIN_DIR/stop"
+  cat >> "$BIN_DIR/stop" <<'STOPSCRIPT'
+# -----------------------------------------------------------------------
+set -uo pipefail
+
+RUN="$INSTALL_DIR/run"
+
+_stop_service() {
+  local name="$1" pid_file="$RUN/$1.pid"
+  if [[ -f "$pid_file" ]]; then
+    local pid; pid="$(cat "$pid_file")"
+    if kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" && echo "  ✓ $name stopped (PID $pid)"
+    else
+      echo "  ▸ $name was not running"
+    fi
+    rm -f "$pid_file"
+  else
+    echo "  ▸ $name: no PID file found"
+  fi
+}
+
+_stop_service "zeroclaw"
+_stop_service "telegram-fallback"
+_stop_service "channel-suppression-monitor"
+_stop_service "ollama"
+_stop_service "vehicle-service"
+STOPSCRIPT
+}
+
+_write_status_script() {
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf '# Show status of vehicle-service and zeroclaw (generated by install-local.sh)\n'
+    printf 'INSTALL_DIR=%s\n' "$(printf '%q' "$INSTALL_DIR")"
+  } > "$BIN_DIR/status"
+  cat >> "$BIN_DIR/status" <<'STATUSSCRIPT'
+# -----------------------------------------------------------------------
+set -uo pipefail
+
+RUN="$INSTALL_DIR/run"
+GREEN='\033[0;32m'; RED='\033[0;31m'; YELLOW='\033[1;33m'; NC='\033[0m'
+
+_check() {
+  local name="$1" pid_file="$RUN/$1.pid" url="${2:-}"
+  if [[ -f "$pid_file" ]]; then
+    local pid; pid="$(cat "$pid_file")"
+    if kill -0 "$pid" 2>/dev/null; then
+      local health=""
+      if [[ -n "$url" ]]; then
+        curl -sf "$url" >/dev/null 2>&1 \
+          && health=" ${GREEN}(healthy)${NC}" \
+          || health=" ${YELLOW}(not responding)${NC}"
+      fi
+      printf "  ${GREEN}●${NC} %-20s running  PID %-6s%b\n" "$name" "$pid" "$health"
+    else
+      printf "  ${RED}●${NC} %-20s dead     (stale PID $pid)\n" "$name"
+      rm -f "$pid_file"
+    fi
+  else
+    printf "  ${RED}●${NC} %-20s stopped\n" "$name"
+  fi
+}
+
+printf "\n"
+_check vehicle-service "http://127.0.0.1:8100/health"
+_check zeroclaw        "http://127.0.0.1:3000/health"
+_check telegram-fallback
+_check channel-suppression-monitor
+printf "\n"
+STATUSSCRIPT
+}
+
+_write_logs_script() {
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf '# Tail vehicle-service and zeroclaw logs (generated by install-local.sh)\n'
+    printf 'INSTALL_DIR=%s\n' "$(printf '%q' "$INSTALL_DIR")"
+  } > "$BIN_DIR/logs"
+  cat >> "$BIN_DIR/logs" <<'LOGSSCRIPT'
+# -----------------------------------------------------------------------
+LOGS="$INSTALL_DIR/logs"
+
+printf "── vehicle-service + zeroclaw logs (Ctrl-C to stop) ─────\n\n"
+tail -f "$LOGS/vehicle-service.log" "$LOGS/zeroclaw.log" "$LOGS/telegram-fallback.log" "$LOGS/channel-suppression.log" 2>/dev/null \
+  || { echo "No log files yet — start services first with $INSTALL_DIR/bin/start"; exit 1; }
+LOGSSCRIPT
+}
+
+_write_restart_script() {
+  {
+    printf '#!/usr/bin/env bash\n'
+    printf '# Restart vehicle-service and zeroclaw (generated by install-local.sh)\n'
+    printf 'INSTALL_DIR=%s\n' "$(printf '%q' "$INSTALL_DIR")"
+  } > "$BIN_DIR/restart"
+  cat >> "$BIN_DIR/restart" <<'RESTARTSCRIPT'
+# -----------------------------------------------------------------------
+"$INSTALL_DIR/bin/stop"
+sleep 1
+"$INSTALL_DIR/bin/start"
+RESTARTSCRIPT
+}
+
+# ═════════════════════════════════════════════════════════════════════
+# BACKGROUND SERVICE REGISTRATION
+# ═════════════════════════════════════════════════════════════════════
+
+_register_service() {
+  case "$(uname -s)" in
+    Darwin) _register_launchd ;;
+    Linux)  _register_systemd ;;
+    *)      warn "Auto-start not supported on this OS — start manually with ./bin/start" ;;
+  esac
+}
+
+_register_launchd() {
+  local label="com.uniclaw.local"
+  local plist="$HOME/Library/LaunchAgents/$label.plist"
+
+  mkdir -p "$HOME/Library/LaunchAgents"
+  cat > "$plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>$label</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>$BIN_DIR/start</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <false/>
+  <key>StandardOutPath</key>
+  <string>$LOGS_DIR/launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>$LOGS_DIR/launchd.log</string>
+  <key>WorkingDirectory</key>
+  <string>$INSTALL_DIR</string>
+</dict>
+</plist>
+PLIST
+
+  launchctl load -w "$plist" 2>/dev/null || launchctl bootstrap gui/"$(id -u)" "$plist" 2>/dev/null || true
+  success "launchd agent registered — services will start on login"
+  info "Remove with: launchctl remove $label && rm $plist"
+}
+
+_register_systemd() {
+  local unit_dir="$HOME/.config/systemd/user"
+  mkdir -p "$unit_dir"
+
+  cat > "$unit_dir/uniclaw.service" <<UNIT
+[Unit]
+Description=UniClaw vehicle service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=forking
+WorkingDirectory=$INSTALL_DIR
+ExecStart=$BIN_DIR/start
+ExecStop=$BIN_DIR/stop
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
+UNIT
+
+  systemctl --user daemon-reload
+  systemctl --user enable uniclaw.service
+  success "systemd user service registered — will start on login"
+  info "Start now:   systemctl --user start uniclaw"
+  info "Remove with: systemctl --user disable uniclaw && rm $unit_dir/uniclaw.service"
+}
+
+# ═════════════════════════════════════════════════════════════════════
+# RUNTIME COMMANDS
+# ═════════════════════════════════════════════════════════════════════
+
+cmd_start()   { "$BIN_DIR/start";   }
+cmd_stop()    { "$BIN_DIR/stop";    }
+cmd_restart() { "$BIN_DIR/restart"; }
+cmd_status()  { "$BIN_DIR/status";  }
+cmd_logs()    { "$BIN_DIR/logs";    }
+
+cmd_uninstall() {
+  warn "This will remove venv/, bin/, data/, logs/, run/ and deregister background services."
+  read -rp "  Are you sure? (yes/N): " CONFIRM
+  [[ "$CONFIRM" == "yes" ]] || { echo "Aborted."; exit 0; }
+
+  # Stop first
+  [[ -f "$BIN_DIR/stop" ]] && "$BIN_DIR/stop" 2>/dev/null || true
+
+  # Deregister services
+  local label="com.uniclaw.local"
+  launchctl remove "$label" 2>/dev/null || true
+  rm -f "$HOME/Library/LaunchAgents/$label.plist" 2>/dev/null || true
+  systemctl --user disable uniclaw 2>/dev/null || true
+  rm -f "$HOME/.config/systemd/user/uniclaw.service" 2>/dev/null || true
+
+  rm -rf "$VENV_DIR" "$BIN_DIR" "$DATA_DIR" "$LOGS_DIR" "$RUN_DIR"
+  warn "Removed generated files. .env and secrets/ are preserved."
+}
+
+# ═════════════════════════════════════════════════════════════════════
+# MAIN DISPATCH
+# ═════════════════════════════════════════════════════════════════════
+
+case "${CMD_ARGS[0]:-setup}" in
+  setup | --setup | "")
+    _check_installed() {
+      [[ -f "$BIN_DIR/start" ]] && [[ -f "$VENV_DIR/bin/python3" ]] && [[ -f "$BIN_DIR/zeroclaw" ]]
+    }
+    if _check_installed && [[ "${CMD_ARGS[0]:-}" != "--setup" ]]; then
+      printf "\n${BOLD}UniClaw local installation detected.${NC}\n"
+      printf "  Install dir: ${DIM}%s${NC}\n" "$INSTALL_DIR"
+      printf "  Use ${DIM}%s/bin/start${NC}   to start services\n" "$INSTALL_DIR"
+      printf "      ${DIM}%s/bin/status${NC}  to check running state\n" "$INSTALL_DIR"
+      printf "      ${DIM}%s --setup${NC}     to re-run setup\n\n" "$(basename "$0")"
+      exit 0
+    fi
+    cmd_setup
+    ;;
+  --start)    cmd_start ;;
+  --stop)     cmd_stop ;;
+  --restart)  cmd_restart ;;
+  --status)   cmd_status ;;
+  --logs)     cmd_logs ;;
+  --uninstall) cmd_uninstall ;;
+  -h | --help)
+    printf "Usage: %s [--dir <path>] [--skip-config] [--start|--stop|--restart|--status|--logs|--uninstall]\n" "$(basename "$0")"
+    printf "       --dir <path>      Install venv/bin/data/logs into <path> (default: repo root)\n"
+    printf "       --skip-config     Skip interactive config questions (use existing .env)\n"
+    printf "       Omit subcommand (or use --setup) to run interactive setup.\n"
+    ;;
+  *)
+    die "Unknown command: ${CMD_ARGS[0]}  (try --help)"
+    ;;
+esac

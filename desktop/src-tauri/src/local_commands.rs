@@ -1,0 +1,350 @@
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use tauri::{AppHandle, Emitter, Manager};
+
+fn pid_is_running(pid_file: &Path) -> bool {
+    let pid_text = match std::fs::read_to_string(pid_file) {
+        Ok(v) => v,
+        Err(_) => return false,
+    };
+    let pid = pid_text.trim();
+    if pid.is_empty() {
+        return false;
+    }
+    std::process::Command::new("kill")
+        .arg("-0")
+        .arg(pid)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+// ── helpers ───────────────────────────────────────────────────────────────────
+
+/// Absolute path to setup.sh in the embedded Resources bundle,
+/// falling back to a repo-relative path when running in dev mode.
+fn script_path(app: &AppHandle) -> PathBuf {
+    // In production the app bundle ships setup.sh under Resources/
+    if let Ok(res) = app.path().resource_dir() {
+        let candidate: PathBuf = res.join("setup.sh");
+        if candidate.exists() {
+            return candidate;
+        }
+    }
+    // Dev / test fallback: walk up the ancestor chain looking for setup.sh
+    if let Ok(exe) = std::env::current_exe() {
+        for ancestor in exe.ancestors().skip(1) {
+            let candidate = ancestor.join("setup.sh");
+            if candidate.exists() {
+                return candidate;
+            }
+        }
+    }
+    PathBuf::from("setup.sh")
+}
+
+/// Merge supplied key/value entries into `.env` using shared encryption logic.
+fn write_env(install_dir: &Path, entries: &HashMap<String, String>) -> Result<(), String> {
+    std::fs::create_dir_all(install_dir)
+        .map_err(|e| format!("Cannot create install dir: {e}"))?;
+
+    let env_path = install_dir.join(".env");
+    let existing = std::fs::read_to_string(&env_path).unwrap_or_default();
+    let fernet = crate::config::load_or_generate_fernet(install_dir)?;
+    let merged = crate::config::apply_env_entries(&existing, entries, &fernet)?;
+
+    std::fs::write(&env_path, merged)
+        .map_err(|e| format!("Failed to write .env to {}: {e}", env_path.display()))
+}
+
+// ── commands ──────────────────────────────────────────────────────────────────
+
+/// Open a native folder-picker dialog and return the chosen path (or null).
+#[tauri::command]
+pub async fn local_pick_dir(_app: AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    _app.dialog()
+        .file()
+        .set_title("Choose installation directory")
+        .pick_folder(move |path| {
+            let _ = tx.send(path.map(|p| p.to_string()));
+        });
+    rx.await.map_err(|e| format!("Dialog channel error: {e}"))
+}
+
+/// Write `.env` to `install_dir`, then run `setup.sh --local --dir <install_dir> --skip-config`.
+/// Each line of stdout/stderr is forwarded as a `"local-install-output"` event to the window.
+#[tauri::command]
+pub async fn local_install_run(
+    app: AppHandle,
+    install_dir: String,
+    entries: HashMap<String, String>,
+) -> Result<(), String> {
+    let install_path = PathBuf::from(&install_dir);
+
+    // Stop any already-running instance before overwriting .env
+    let stop_bin = install_path.join("bin").join("stop");
+    if stop_bin.exists() {
+        let _ = tokio::process::Command::new("bash")
+            .arg(&stop_bin)
+            .output()
+            .await;
+    }
+
+    // Write configuration
+    write_env(&install_path, &entries)?;
+
+    let script = script_path(&app);
+    if !script.exists() {
+        return Err(format!("setup.sh not found at {}", script.display()));
+    }
+
+    let mut child = std::process::Command::new("bash")
+        .arg(&script)
+        .arg("--local")
+        .arg("--dir")
+        .arg(&install_dir)
+        .arg("--skip-config")
+        .env("TERM", "dumb") // disable colour codes in streamed output
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Failed to spawn setup.sh: {e}"))?;
+
+    // Stream stdout
+    if let Some(stdout) = child.stdout.take() {
+        let app_clone = app.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                let _ = app_clone.emit("local-install-output", &line);
+            }
+        });
+    }
+    // Stream stderr into the same channel so pip errors are visible
+    if let Some(stderr) = child.stderr.take() {
+        let app_clone = app.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                let _ = app_clone.emit("local-install-output", &format!("[err] {line}"));
+            }
+        });
+    }
+
+    let status = child
+        .wait()
+        .map_err(|e| format!("setup.sh wait error: {e}"))?;
+
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "setup.sh exited with code {}",
+            status.code().unwrap_or(-1)
+        ))
+    }
+}
+
+/// Start services by running `<install_dir>/bin/start`.
+/// Force-stops any previously running instance first so fresh secrets are picked up.
+#[tauri::command]
+pub async fn local_start(app: AppHandle, install_dir: String) -> Result<String, String> {
+    let install_path = PathBuf::from(&install_dir);
+    let start_bin = install_path.join("bin").join("start");
+
+    // Self-heal partial local installs created by interrupted setup runs.
+    // If helper scripts are missing, rerun install-local.sh in non-interactive mode.
+    if !start_bin.exists() {
+        let script = script_path(&app);
+        if !script.exists() {
+            return Err(format!(
+                "setup.sh not found at {}",
+                script.display()
+            ));
+        }
+
+        let install_output = tokio::process::Command::new("bash")
+            .arg(&script)
+            .arg("--local")
+            .arg("--dir")
+            .arg(&install_dir)
+            .arg("--skip-config")
+            .output()
+            .await
+            .map_err(|e| format!("Failed to run setup.sh: {e}"))?;
+
+        if !install_output.status.success() {
+            let stdout = String::from_utf8_lossy(&install_output.stdout).into_owned();
+            let stderr = String::from_utf8_lossy(&install_output.stderr).into_owned();
+            return Err(format!(
+                "setup.sh --local failed while recovering local setup:\n{stdout}\n{stderr}"
+            ));
+        }
+    }
+
+    let stop_bin = install_path.join("bin").join("stop");
+    if stop_bin.exists() {
+        let _ = tokio::process::Command::new("bash")
+            .arg(&stop_bin)
+            .output()
+            .await; // best-effort — ignore errors
+    }
+
+    let output = tokio::process::Command::new("bash")
+        .arg(&start_bin)
+        .output()
+        .await
+        .map_err(|e| format!("Failed to run bin/start: {e}"))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+
+    if output.status.success() {
+        Ok(stdout)
+    } else {
+        Err(format!("bin/start failed:\n{stdout}\n{stderr}"))
+    }
+}
+
+/// Stop services by running `<install_dir>/bin/stop`.
+#[tauri::command]
+pub async fn local_stop(install_dir: String) -> Result<(), String> {
+    let bin = PathBuf::from(&install_dir).join("bin").join("stop");
+    let output = tokio::process::Command::new("bash")
+        .arg(&bin)
+        .output()
+        .await
+        .map_err(|e| format!("Failed to run bin/stop: {e}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).into_owned())
+    }
+}
+
+/// Return the last `lines` lines of vehicle-service.log for diagnostics.
+#[tauri::command]
+pub async fn local_tail_log(install_dir: String, lines: usize) -> Result<String, String> {
+    let log_path = PathBuf::from(&install_dir)
+        .join("logs")
+        .join("vehicle-service.log");
+    if !log_path.exists() {
+        return Ok("(log file not found — service may not have started yet)".into());
+    }
+    let content = std::fs::read_to_string(&log_path)
+        .map_err(|e| format!("Cannot read log: {e}"))?;
+    let tail: Vec<&str> = content.lines().rev().take(lines).collect();
+    Ok(tail.into_iter().rev().collect::<Vec<_>>().join("\n"))
+}
+
+/// Check if vehicle-service is reachable at http://127.0.0.1:8100/health.
+#[tauri::command]
+pub async fn local_health_check() -> Result<bool, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(3))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let ok = client
+        .get("http://127.0.0.1:8100/health")
+        .send()
+        .await
+        .map(|r| r.status().is_success())
+        .unwrap_or(false);
+    Ok(ok)
+}
+
+/// Check whether local setup artifacts required for startup/auth exist.
+#[tauri::command]
+pub async fn local_install_ready(install_dir: String) -> Result<bool, String> {
+    let install = PathBuf::from(install_dir);
+    let ready = install.join(".env").exists()
+        && install.join("bin").join("start").exists()
+        && install.join("venv").join("bin").join("python3").exists();
+    Ok(ready)
+}
+
+/// Return local service status in the same shape used by the Docker UI.
+#[tauri::command]
+pub async fn local_status(install_dir: String) -> Result<crate::docker::DockerStatus, String> {
+    let run_dir = PathBuf::from(&install_dir).join("run");
+
+    let veh_running = pid_is_running(&run_dir.join("vehicle-service.pid"));
+    let zc_running = pid_is_running(&run_dir.join("zeroclaw.pid"));
+    let tg_running = pid_is_running(&run_dir.join("telegram-fallback.pid"));
+
+    let health_client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(2))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let veh_healthy = if veh_running {
+        health_client
+            .get("http://127.0.0.1:8100/health")
+            .send()
+            .await
+            .map(|r| r.status().is_success())
+            .unwrap_or(false)
+    } else {
+        false
+    };
+
+    let zc_healthy = if zc_running {
+        health_client
+            .get("http://127.0.0.1:3000/health")
+            .send()
+            .await
+            .map(|r| r.status().is_success())
+            .unwrap_or(false)
+    } else {
+        false
+    };
+
+    let mut services = vec![
+        crate::docker::ServiceStatus {
+            name: "vehicle-service".to_string(),
+            status: if veh_running { "running" } else { "stopped" }.to_string(),
+            health: if veh_running {
+                if veh_healthy {
+                    "healthy".to_string()
+                } else {
+                    "not responding".to_string()
+                }
+            } else {
+                "".to_string()
+            },
+        },
+        crate::docker::ServiceStatus {
+            name: "zeroclaw".to_string(),
+            status: if zc_running { "running" } else { "stopped" }.to_string(),
+            health: if zc_running {
+                if zc_healthy {
+                    "healthy".to_string()
+                } else {
+                    "not responding".to_string()
+                }
+            } else {
+                "".to_string()
+            },
+        },
+    ];
+
+    if run_dir.join("telegram-fallback.pid").exists() || tg_running {
+        services.push(crate::docker::ServiceStatus {
+            name: "telegram-fallback".to_string(),
+            status: if tg_running { "running" } else { "stopped" }.to_string(),
+            health: if tg_running {
+                "healthy".to_string()
+            } else {
+                "".to_string()
+            },
+        });
+    }
+
+    Ok(crate::docker::DockerStatus {
+        services,
+        compose_available: false,
+        error: None,
+    })
+}

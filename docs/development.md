@@ -8,6 +8,10 @@ This guide covers setting up a local development environment, running tests, and
 - Docker and Docker Compose v2
 - Git
 
+## Security Release Checklist
+
+Before production releases, run through [Security Release Gates](./security-release-gates.md).
+
 ## Project Layout
 
 ```
@@ -152,6 +156,86 @@ TOKEN_PERSIST_PATH=/tmp/dev_session.json \
 The `--reload` flag enables auto-reload on code changes. Interactive API docs are available at `http://localhost:8100/docs`.
 
 To test with a real vehicle provider, add the provider's credentials as environment variables (e.g., `BMW_USERNAME`, `BMW_PASSWORD` for BMW).
+
+---
+
+## Running Without Docker (Production-style local install)
+
+`install-local.sh` sets up the full stack — vehicle service **and** ZeroClaw — in the
+current directory, with no root access or Docker required.
+
+### Quick start
+
+```bash
+./install-local.sh          # interactive setup wizard
+```
+
+The wizard will:
+
+1. Check prerequisites (Python ≥ 3.12, git, curl)
+2. Create `./venv/` and install all Python dependencies
+3. Ask for AI mode (Anthropic / OpenAI / Google / Ollama / command) and channel (Telegram / WhatsApp / Discord / Slack)
+4. Encrypt secrets into `./secrets/`
+5. Install the ZeroClaw binary:
+   - **With Rust installed**: builds from source and applies the WhatsApp chat-filter patch
+   - **Without Rust**: downloads the latest release binary from GitHub
+6. Generate helper scripts in `./bin/`
+7. Optionally register a systemd user service (Linux) or launchd agent (macOS) for auto-start on login
+
+### Day-to-day commands
+
+```bash
+./bin/start     # start vehicle-service + zeroclaw
+./bin/stop      # stop both services
+./bin/restart   # stop then start
+./bin/status    # show running state + health
+./bin/logs      # tail logs from both services
+```
+
+Or via the installer:
+
+```bash
+./install-local.sh --start
+./install-local.sh --stop
+./install-local.sh --status
+./install-local.sh --logs
+```
+
+### Where files live
+
+| Path | Purpose |
+|---|---|
+| `venv/` | Python virtual environment |
+| `bin/zeroclaw` | ZeroClaw binary |
+| `bin/start` `stop` `status` `logs` | Helper scripts |
+| `data/vehicle_session.json` | Vehicle OAuth session (persisted) |
+| `data/zeroclaw/config.toml` | Generated ZeroClaw config |
+| `data/zeroclaw/state/` | ZeroClaw conversation state |
+| `secrets/encryption.key` | Fernet encryption key |
+| `logs/vehicle-service.log` | vehicle-service stdout/stderr |
+| `logs/zeroclaw.log` | ZeroClaw stdout/stderr |
+| `run/*.pid` | PID files for process management |
+
+### Prerequisites
+
+| Tool | Required | Notes |
+|---|---|---|
+| Python ≥ 3.12 | ✅ | `python3 --version` |
+| git | ✅ | |
+| curl or wget | ✅ | For release downloads |
+| Rust / cargo | optional | To build ZeroClaw from source with the WhatsApp patch |
+| lld | optional (Linux) | Faster linker; `apt install lld` |
+| envsubst | ✅ macOS/Linux | Pre-installed on macOS; `apt install gettext` on Debian/Ubuntu |
+
+### Uninstall
+
+```bash
+./install-local.sh --uninstall
+```
+
+Stops services, deregisters the background service, and removes `venv/`, `bin/`, `data/`, `logs/`, `run/`. Your `.env` and `secrets/` are preserved.
+
+---
 
 ## Running Tests
 
