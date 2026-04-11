@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 900" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 916" fill="none">
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
     .title { font-size: 14px; font-weight: 600; }
@@ -24,7 +24,7 @@
   </defs>
 
   <!-- Background -->
-  <rect width="900" height="900" fill="white"/>
+  <rect width="900" height="916" fill="white"/>
 
   <!-- ── Desktop App ──────────────────────────────────────────── -->
 
@@ -100,13 +100,13 @@
   <rect x="100" y="120" width="590" height="350" rx="10"
         fill="#f0f9ff" fill-opacity="0.4"
         stroke="#7dd3fc" stroke-width="1.5" stroke-dasharray="8 4"/>
-  <text x="670" y="137" class="label" fill="#0ea5e9">Docker</text>
+  <text x="670" y="137" class="label" fill="#0ea5e9">Docker · Local</text>
 
   <!-- Encrypt-Decrypt Service (init container) -->
   <rect x="505" y="248" width="170" height="40" rx="6"
         fill="#fef2f2" stroke="#fca5a5" stroke-width="1.2"/>
   <text x="590" y="266" text-anchor="middle" class="label" fill="#991b1b">Encrypt / Decrypt</text>
-  <text x="590" y="280" text-anchor="middle" class="label-sm" fill="#dc2626">Fernet AES · Init Service</text>
+  <text x="590" y="280" text-anchor="middle" class="label-sm" fill="#dc2626">Fernet AES · Docker init · bin/start local</text>
 
   <!-- ZeroClaw AI Agent -->
   <rect x="135" y="140" width="350" height="60" rx="8"
@@ -251,7 +251,7 @@
 
   <!-- ── Security Legend ────────────────────────────────────────── -->
 
-  <rect x="50" y="628" width="810" height="100" rx="8"
+  <rect x="50" y="628" width="810" height="120" rx="8"
         fill="#fef2f2" fill-opacity="0.3" stroke="#fecaca" stroke-width="1.2"/>
   <text x="70" y="648" class="label" fill="#991b1b">Security Hardening</text>
 
@@ -265,38 +265,44 @@
   <text x="80" y="700" class="label-sm" fill="#64748b">Rate limiting (5/min auth · 10/min commands · 30/min reads)</text>
 
   <circle cx="70" cy="712" r="3" fill="#991b1b"/>
-  <text x="80" y="716" class="label-sm" fill="#64748b">No host-exposed ports · Non-root containers · HMAC token comparison · Log redaction</text>
+  <text x="80" y="716" class="label-sm" fill="#64748b">Non-root containers · HMAC token comparison · Log redaction (no credential names or PII in logs)</text>
+
+  <circle cx="70" cy="728" r="3" fill="#991b1b"/>
+  <text x="80" y="732" class="label-sm" fill="#64748b">.env at mode 600 · runtime dirs (data/ logs/ run/) at mode 700 · bot tokens collected via silent prompt (no shell echo)</text>
+
+  <circle cx="70" cy="744" r="3" fill="#991b1b"/>
+  <text x="80" y="748" class="label-sm" fill="#64748b">Local mode rejects VEHICLE_SERVICE_HOST=0.0.0.0 at startup (loopback only) · Docker mode permits wildcard for container networking</text>
 
   <!-- ── Stats ────────────────────────────────────────────────────── -->
 
-  <rect x="50" y="748" width="126" height="42" rx="6"
+  <rect x="50" y="764" width="126" height="42" rx="6"
         fill="#f0fdf4" stroke="#bbf7d0" stroke-width="1"/>
-  <text x="113" y="768" text-anchor="middle" class="title" fill="#166534">27 Providers</text>
-  <text x="113" y="782" text-anchor="middle" class="label-sm" fill="#16a34a">+ Demo</text>
+  <text x="113" y="784" text-anchor="middle" class="title" fill="#166534">27 Providers</text>
+  <text x="113" y="798" text-anchor="middle" class="label-sm" fill="#16a34a">+ Demo</text>
 
-  <rect x="188" y="748" width="126" height="42" rx="6"
+  <rect x="188" y="764" width="126" height="42" rx="6"
         fill="#eff6ff" stroke="#93c5fd" stroke-width="1"/>
-  <text x="251" y="768" text-anchor="middle" class="title" fill="#1e40af">12 Channels</text>
-  <text x="251" y="782" text-anchor="middle" class="label-sm" fill="#60a5fa">+ OAuth2 connect</text>
+  <text x="251" y="784" text-anchor="middle" class="title" fill="#1e40af">12 Channels</text>
+  <text x="251" y="798" text-anchor="middle" class="label-sm" fill="#60a5fa">+ OAuth2 connect</text>
 
-  <rect x="326" y="748" width="126" height="42" rx="6"
+  <rect x="326" y="764" width="126" height="42" rx="6"
         fill="#fef3c7" stroke="#fcd34d" stroke-width="1"/>
-  <text x="389" y="768" text-anchor="middle" class="title" fill="#92400e">2 Voice Skills</text>
-  <text x="389" y="782" text-anchor="middle" class="label-sm" fill="#d97706">Alexa + Google Home</text>
+  <text x="389" y="784" text-anchor="middle" class="title" fill="#92400e">2 Voice Skills</text>
+  <text x="389" y="798" text-anchor="middle" class="label-sm" fill="#d97706">Alexa + Google Home</text>
 
-  <rect x="464" y="748" width="126" height="42" rx="6"
+  <rect x="464" y="764" width="126" height="42" rx="6"
         fill="#f0fdfa" stroke="#5eead4" stroke-width="1"/>
-  <text x="527" y="768" text-anchor="middle" class="title" fill="#0f766e">Desktop App</text>
-  <text x="527" y="782" text-anchor="middle" class="label-sm" fill="#14b8a6">Tauri v2 + React</text>
+  <text x="527" y="784" text-anchor="middle" class="title" fill="#0f766e">Desktop App</text>
+  <text x="527" y="798" text-anchor="middle" class="label-sm" fill="#14b8a6">Tauri v2 + React</text>
 
-  <rect x="602" y="748" width="138" height="42" rx="6"
+  <rect x="602" y="764" width="138" height="42" rx="6"
         fill="#fff7ed" stroke="#fdba74" stroke-width="1"/>
-  <text x="671" y="768" text-anchor="middle" class="title" fill="#9a3412">OAuth2 Server</text>
-  <text x="671" y="782" text-anchor="middle" class="label-sm" fill="#ea580c">JWT + scoped tokens</text>
+  <text x="671" y="784" text-anchor="middle" class="title" fill="#9a3412">OAuth2 Server</text>
+  <text x="671" y="798" text-anchor="middle" class="label-sm" fill="#ea580c">JWT + scoped tokens</text>
 
-  <rect x="752" y="748" width="108" height="42" rx="6"
+  <rect x="752" y="764" width="108" height="42" rx="6"
         fill="#fef2f2" stroke="#fca5a5" stroke-width="1"/>
-  <text x="806" y="768" text-anchor="middle" class="title" fill="#991b1b">97% Coverage</text>
-  <text x="806" y="782" text-anchor="middle" class="label-sm" fill="#dc2626">4,400+ tests</text>
+  <text x="806" y="784" text-anchor="middle" class="title" fill="#991b1b">97% Coverage</text>
+  <text x="806" y="798" text-anchor="middle" class="label-sm" fill="#dc2626">4,400+ tests</text>
 
 </svg>

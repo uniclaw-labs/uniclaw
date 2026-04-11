@@ -36,7 +36,7 @@
   <rect width="900" height="680" fill="white"/>
 
   <!-- Title -->
-  <text x="450" y="30" text-anchor="middle" class="title" fill="#1e293b" font-size="16">Test Architecture — 4,400+ Tests</text>
+  <text x="450" y="30" text-anchor="middle" class="title" fill="#1e293b" font-size="16">Test Architecture — 4,600+ Tests</text>
   <text x="450" y="46" text-anchor="middle" class="subtitle" fill="#94a3b8">Python · Rust · Frontend · Integration</text>
 
   <!-- ══════════════════════════════════════════════════════════════ -->
@@ -46,7 +46,7 @@
   <!-- Python stat -->
   <rect x="60" y="62" width="180" height="56" rx="8"
         fill="#f0fdf4" stroke="#6ee7b7" stroke-width="1.3"/>
-  <text x="150" y="84" text-anchor="middle" class="stat" fill="#059669">4,042</text>
+  <text x="150" y="84" text-anchor="middle" class="stat" fill="#059669">4,203</text>
   <text x="150" y="100" text-anchor="middle" class="stat-label" fill="#059669">Python tests · 97% cov</text>
 
   <!-- Rust stat -->
@@ -121,7 +121,7 @@
   <rect x="66" y="262" width="238" height="44" rx="7"
         fill="#f0fdf4" stroke="#6ee7b7" stroke-width="1.2"/>
   <text x="185" y="280" text-anchor="middle" class="title" fill="#059669">Core Tests</text>
-  <text x="185" y="296" text-anchor="middle" class="label-sm" fill="#059669">API · Auth · Config · OAuth · Models · Security</text>
+  <text x="185" y="296" text-anchor="middle" class="label-sm" fill="#059669">API · Auth · Config · OAuth · Security · Install · Scripts</text>
 
   <!-- Provider tests -->
   <rect x="66" y="316" width="238" height="44" rx="7"

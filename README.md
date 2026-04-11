@@ -121,10 +121,15 @@ Voice assistants run as standalone extension services that call the Vehicle API.
 
 ## Prerequisites
 
+**Docker-based install (default)**
 - Docker and Docker Compose v2
 - A vehicle provider account (any of the 27 supported brands) — or use the demo provider for testing
 - An Anthropic API key ([console.anthropic.com](https://console.anthropic.com)) — required for `anthropic` mode; not needed for `command` or `gemma` modes
 - At least one messaging channel or voice assistant configured
+
+**No-Docker / native install**
+- Python ≥ 3.12, git, curl/wget
+- Rust/cargo (optional — to build ZeroClaw with the WhatsApp patch; otherwise a pre-built binary is downloaded)
 
 ## Quick Start
 
@@ -141,7 +146,7 @@ The setup script will:
 4. Auto-encrypt your passwords and generate a secure API token
 5. Build the containers and start everything
 
-### Manual setup
+### Manual setup (Docker)
 
 ```bash
 # 1. Clone the repo
@@ -157,6 +162,34 @@ mkdir -p secrets
 docker compose up -d                      # Build & start (encrypts automatically)
 docker compose logs -f zeroclaw           # Watch the logs
 ```
+
+### No-Docker / native install (Linux & macOS)
+
+For machines without Docker — or when you prefer a plain Python process with systemd/launchd auto-start:
+
+```bash
+./install-local.sh          # interactive setup: venv, secrets, ZeroClaw binary, helper scripts
+```
+
+The wizard installs everything into the repo directory (or `--dir <path>`) and generates `bin/start`, `bin/stop`, `bin/status`, `bin/logs`, and `bin/restart`. After install:
+
+```bash
+./bin/start     # start vehicle-service + ZeroClaw (+ Telegram fallback if enabled)
+./bin/status    # show running processes + health checks
+./bin/logs      # tail all logs
+./bin/stop      # stop services
+```
+
+Additional flags:
+
+```bash
+./install-local.sh --dir ~/uniclaw-workspace   # install to a custom directory
+./install-local.sh --skip-config                 # non-interactive (CI / macOS App)
+./install-local.sh --start|--stop|--restart|--status|--logs
+./install-local.sh --uninstall                   # remove generated files (preserves .env + secrets/)
+```
+
+For full details including systemd/launchd service registration and file layout, see [docs/development.md](docs/development.md#running-without-docker-production-style-local-install).
 
 ## Configuration
 

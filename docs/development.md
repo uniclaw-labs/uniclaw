@@ -207,14 +207,30 @@ Or via the installer:
 |---|---|
 | `venv/` | Python virtual environment |
 | `bin/zeroclaw` | ZeroClaw binary |
-| `bin/start` `stop` `status` `logs` | Helper scripts |
+| `bin/start` `stop` `status` `logs` `restart` | Helper scripts |
+| `bin/telegram_fallback.py` | Telegram fallback responder (auto-copied from `scripts/`) |
+| `bin/channel_suppression_monitor.py` | Suppression monitor (auto-copied from `scripts/`) |
 | `data/vehicle_session.json` | Vehicle OAuth session (persisted) |
 | `data/zeroclaw/config.toml` | Generated ZeroClaw config |
 | `data/zeroclaw/state/` | ZeroClaw conversation state |
+| `run/telegram-fallback.offset` | Telegram fallback read position in session JSONL |
+| `run/channel-suppression.offsets.json` | Suppression monitor read positions |
 | `secrets/encryption.key` | Fernet encryption key |
 | `logs/vehicle-service.log` | vehicle-service stdout/stderr |
 | `logs/zeroclaw.log` | ZeroClaw stdout/stderr |
+| `logs/telegram-fallback.log` | Telegram fallback stdout/stderr |
+| `logs/channel-suppression.log` | Suppression monitor stdout/stderr |
 | `run/*.pid` | PID files for process management |
+
+### Additional local-mode services
+
+When Telegram (or other messaging channels) is enabled, `bin/start` automatically launches two additional local-only helper processes:
+
+**`bin/telegram_fallback.py`** — A lightweight Telegram responder that monitors ZeroClaw's JSONL session files. When ZeroClaw suppresses a channel reply (the `[No reply sent:` pattern), this fallback generates a direct response to the Telegram user using the Vehicle API. It supports all core commands: vehicle selection, `status`, `lock`, `unlock`, `refresh`, `start charging`, `stop charging`, `start climate`, `stop climate`.
+
+**`bin/channel_suppression_monitor.py`** — Scans session JSONL files and counts suppressed replies per channel, writing a live summary to `run/channel-suppression.summary.json`. Useful for diagnosing when ZeroClaw is silencing messages unexpectedly.
+
+Both processes are started only when `UNICLAW_DEPLOY_MODE=local` and are stopped by `bin/stop`.
 
 ### Prerequisites
 

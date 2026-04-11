@@ -1,6 +1,6 @@
 # Test Suite
 
-4,042+ tests across Python, Rust, and Frontend at 97% combined source coverage. All tests are fully mocked — no real API calls are made.
+4,200+ tests across Python, Rust, and Frontend at 97% combined source coverage. All tests are fully mocked — no real API calls are made.
 
 <p align="center">
   <img src="architecture.svg" alt="Test Architecture" width="800" />
@@ -28,7 +28,10 @@ tests/
 │   ├── test_oauth.py        # OAuth2 authorization server (JWT, scopes, client registry)
 │   ├── test_channel_oauth.py # Channel OAuth2 (Slack, Discord, WA Business, Lark)
 │   ├── test_startup.py      # Startup sequence and provider registration
-│   └── test_coverage_gaps.py # Coverage gap identification
+│   ├── test_coverage_gaps.py # Coverage gap identification
+│   ├── test_install_local.py # install-local.sh: syntax, security hardening, encryption lifecycle (57 tests)
+│   ├── test_local_scripts.py # telegram_fallback.py + channel_suppression_monitor.py unit tests (88 tests)
+│   └── test_entrypoint_security.py # entrypoint.py: wildcard-bind guard, secret logging hygiene (12 tests)
 ├── providers/               # One test file per vehicle provider (29 files)
 │   ├── conftest.py          # Shared constants, assertion helpers, adapter factories
 │   ├── test_contract.py     # Cross-provider parametrized interface tests
