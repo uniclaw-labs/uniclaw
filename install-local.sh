@@ -157,94 +157,26 @@ banner() {
 # SETUP
 # ═════════════════════════════════════════════════════════════════════
 
-# ── _fresh_wipe ───────────────────────────────────────────────────────
-# Called at the start of cmd_setup.  Three phases:
-#   1. Graceful stop via bin/stop; force-kill anything that survives 5 s.
-#   2. Confirm every service port (8100, 3000, 11434, 8200) is free.
-#   3. Delete the entire INSTALL_DIR.
-_fresh_wipe() {
-  # ── Phase 1: stop ──────────────────────────────────────────────
-  step "0/6" "Stopping existing services"
-
-  if [[ -f "$BIN_DIR/stop" ]]; then
-    info "Running graceful stop..."
-    "$BIN_DIR/stop" 2>/dev/null || true
-
-    # Give processes up to 5 s to exit
-    local _waited=0
-    while [[ $_waited -lt 5 ]]; do
-      local _still_alive=0
-      for _pidfile in "$RUN_DIR/"*.pid; do
-        [[ -f "$_pidfile" ]] || continue
-        local _pid; _pid="$(cat "$_pidfile" 2>/dev/null)" || continue
-        kill -0 "$_pid" 2>/dev/null && { _still_alive=1; break; }
-      done
-      [[ $_still_alive -eq 0 ]] && break
-      sleep 1; (( _waited++ )) || true
-    done
-  fi
-
-  # Force-kill any survivors by PID file
-  for _pidfile in "$RUN_DIR/"*.pid; do
-    [[ -f "$_pidfile" ]] || continue
-    local _pid; _pid="$(cat "$_pidfile" 2>/dev/null)" || continue
-    if kill -0 "$_pid" 2>/dev/null; then
-      warn "Force-killing PID $_pid ($(basename "$_pidfile" .pid))..."
-      kill -9 "$_pid" 2>/dev/null || true
-    fi
-    rm -f "$_pidfile"
-  done
-
-  # Force-kill anything still bound to the known service ports
-  for _port in 8100 3000 11434 8200; do
-    local _pids
-    _pids="$(lsof -ti ":$_port" 2>/dev/null)" || true
-    if [[ -n "$_pids" ]]; then
-      warn "Force-killing process(es) on port $_port: $_pids"
-      echo "$_pids" | xargs kill -9 2>/dev/null || true
-    fi
-  done
-
-  success "All services stopped"
-
-  # ── Phase 2: confirm ports are free ────────────────────────────
-  info "Confirming service ports are available..."
-  local _busy=0
-  for _port in 8100 3000 11434 8200; do
-    if lsof -ti ":$_port" >/dev/null 2>&1; then
-      warn "Port $_port is still in use — cannot proceed"
-      _busy=1
-    else
-      info "  Port $_port — free"
-    fi
-  done
-  [[ $_busy -eq 0 ]] || die "One or more ports are still occupied. Free them and re-run setup."
-  success "All ports available"
-
-  # ── Phase 3: delete install directory ──────────────────────────
-  if [[ -d "$INSTALL_DIR" ]]; then
-    info "Removing install directory: $INSTALL_DIR"
-    rm -rf "$INSTALL_DIR"
-    success "Install directory removed"
-  fi
-}
-
 cmd_setup() {
   banner
 
   # Always cd to the repo root so pip install -e . works correctly
   cd "$SCRIPT_DIR"
 
+  mkdir -p "$INSTALL_DIR"
+
   if [[ "$INSTALL_DIR" != "$SCRIPT_DIR" ]]; then
     info "Install directory: $INSTALL_DIR"
     info "Repo source:       $SCRIPT_DIR"
   fi
 
-  # ── Step 0: stop, clean, confirm ────────────────────────────────
-  _fresh_wipe
-
-  mkdir -p "$INSTALL_DIR"
-
+  # ── Fresh wipe ───────────────────────────────────────────────────
+  # Always start clean — removes any broken venv or stale binaries.
+  # .env and secrets/ are intentionally kept (they hold credentials).
+  info "Clearing previous install artifacts..."
+  [[ -f "$BIN_DIR/stop" ]] && "$BIN_DIR/stop" 2>/dev/null || true
+  rm -rf "$VENV_DIR" "$BIN_DIR" "$DATA_DIR" "$LOGS_DIR" "$RUN_DIR"
+  success "Clean slate — .env and secrets/ preserved"
   # ── Step 1: prerequisites ────────────────────────────────────────
   step "1/6" "Checking prerequisites"
 
@@ -1163,6 +1095,70 @@ cmd_uninstall() {
 }
 
 # ═════════════════════════════════════════════════════════════════════
+# FRESH INSTALL — stop everything, wipe install dir, re-run setup
+# ═════════════════════════════════════════════════════════════════════
+
+cmd_fresh() {
+  # ── Step 1: Stop all services gracefully, kill stragglers, free ports ──
+  step "─" "Stopping running services"
+
+  # Graceful stop via generated bin/stop (if it exists)
+  if [[ -x "$BIN_DIR/stop" ]]; then
+    "$BIN_DIR/stop" 2>/dev/null || true
+    sleep 2
+  fi
+
+  # Kill any process still holding a tracked PID file
+  for _pidfile in "$RUN_DIR"/*.pid; do
+    [[ -f "$_pidfile" ]] || continue
+    local _stale_pid; _stale_pid="$(cat "$_pidfile" 2>/dev/null)" || continue
+    if kill -0 "$_stale_pid" 2>/dev/null; then
+      warn "Force-killing stale process PID $_stale_pid ($(basename "$_pidfile"))"
+      kill -9 "$_stale_pid" 2>/dev/null || true
+    fi
+    rm -f "$_pidfile"
+  done
+
+  # Kill any uniclaw/zeroclaw/ollama processes not tracked by a PID file
+  for _pat in "uniclaw.main" "entrypoint.py" "zeroclaw" "telegram_fallback" "channel_suppression_monitor" "ollama serve"; do
+    pgrep -f "$_pat" | while read -r _p; do
+      warn "Force-killing untracked process PID $_p ($_pat)"
+      kill -9 "$_p" 2>/dev/null || true
+    done
+  done
+
+  sleep 1
+
+  # Confirm ports are free
+  local _all_clear=true
+  for _port in 8100 3000 11434 8200; do
+    if lsof -i :"$_port" -P -n >/dev/null 2>&1; then
+      local _blocker; _blocker="$(lsof -ti :"$_port" 2>/dev/null)"
+      warn "Port $_port still occupied by PID $_blocker — force-killing"
+      kill -9 "$_blocker" 2>/dev/null || true
+      sleep 1
+      lsof -i :"$_port" -P -n >/dev/null 2>&1 && { die "Port $_port cannot be freed — aborting fresh install"; } || true
+    fi
+  done
+  success "All ports are free"
+
+  # ── Step 2: Delete the working directory ──────────────────────────
+  step "─" "Removing install directory: $INSTALL_DIR"
+  if [[ "$INSTALL_DIR" == "$SCRIPT_DIR" ]]; then
+    # Install dir is the repo itself — only remove generated subdirs, not the whole repo
+    warn "Install dir is the repo root — removing only generated subdirs (venv/ bin/ data/ logs/ run/)"
+    rm -rf "$VENV_DIR" "$BIN_DIR" "$DATA_DIR" "$LOGS_DIR" "$RUN_DIR"
+  else
+    rm -rf "$INSTALL_DIR"
+  fi
+  success "Install directory removed"
+
+  # ── Step 3: Fresh setup ───────────────────────────────────────────
+  step "─" "Starting fresh install"
+  cmd_setup
+}
+
+# ═════════════════════════════════════════════════════════════════════
 # ADD PROVIDER / ADD CHANNEL — targeted update without full reinstall
 # ═════════════════════════════════════════════════════════════════════
 
@@ -1643,12 +1639,14 @@ case "${CMD_ARGS[0]:-setup}" in
   --uninstall) cmd_uninstall ;;
   --add-provider) cmd_add_provider ;;
   --add-channel)  cmd_add_channel ;;
+  --fresh)        cmd_fresh ;;
   -h | --help)
-    printf "Usage: %s [--dir <path>] [--skip-config] [--start|--stop|--restart|--status|--logs|--uninstall]\n" "$(basename "$0")"
+    printf "Usage: %s [--dir <path>] [--skip-config] [--start|--stop|--restart|--status|--logs|--uninstall|--fresh]\n" "$(basename "$0")"
     printf "       --dir <path>       Install venv/bin/data/logs into <path> (default: repo root)\n"
     printf "       --skip-config      Skip interactive config questions (use existing .env)\n"
     printf "       --add-provider     Add a vehicle provider to existing install (no full reinstall)\n"
     printf "       --add-channel      Add a messaging channel to existing install (no full reinstall)\n"
+    printf "       --fresh            Stop all services, wipe install dir, run a clean setup.\n"
     printf "       Omit subcommand (or use --setup) to run interactive setup.\n"
     ;;
   *)
