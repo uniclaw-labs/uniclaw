@@ -7,7 +7,13 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from ..deps import _VALID_PROVIDER_ID, _providers_read_dep, _providers_write_dep, limiter
+from ..deps import (
+    _VALID_PROVIDER_ID,
+    _providers_otp_dep,
+    _providers_read_dep,
+    _providers_write_dep,
+    limiter,
+)
 from ..logging import get_logger
 from ..models import OtpSubmit, ProviderRegistrationRequest, TeslaAuthRequest
 from ..registry import ProviderNotFoundError, VehicleRegistry
@@ -72,7 +78,7 @@ async def provider_auth_otp(
     request: Request,
     provider_id: str,
     body: OtpSubmit,
-    reg: VehicleRegistry = Depends(_providers_write_dep()),
+    reg: VehicleRegistry = Depends(_providers_otp_dep()),
 ):
     _validate_provider_id(provider_id)
     provider = reg.get_provider(provider_id)

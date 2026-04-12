@@ -26,12 +26,15 @@ class AuthManager:
         vehicle_id: str = "",
         token_path: str = "./vehicle_session.json",
         default_notify: str = "EMAIL",
+        encryption_key: bytes | None = None,
     ):
         self.vehicle_id = vehicle_id
         self.token_path = token_path
         self.default_notify = default_notify
+        self._encryption_key = encryption_key
         self.client = KiaClient.load_session(
-            path=token_path, username=username, password=password
+            path=token_path, username=username, password=password,
+            encryption_key=encryption_key,
         )
         self._authenticated = False
 
@@ -211,7 +214,7 @@ class AuthManager:
         self.client.session_id = None
 
     def _persist(self):
-        self.client.save_session(self.token_path)
+        self.client.save_session(self.token_path, encryption_key=self._encryption_key)
 
     def get_status(self) -> dict:
         return {

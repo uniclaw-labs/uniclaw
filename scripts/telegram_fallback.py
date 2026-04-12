@@ -33,6 +33,8 @@ _OAUTH_TOKEN = ""
 _OAUTH_TOKEN_EXPIRES_AT = 0
 _HAS_ACTIVE_SELECTION = False
 
+_GREETING = "Hi, this is UniClaw, connecting Auto Assistant to ZeroClaw."
+
 
 def _http_json(url: str, headers: dict[str, str], method: str = "GET", body: dict | None = None):
     data = None
@@ -707,10 +709,37 @@ def _action_from_message(text: str) -> tuple[str, str, dict | None] | None:
     return None
 
 
+def _main_menu(rows: list[dict]) -> str:
+    """Top-level menu: vehicle chooser for multi-vehicle, command list for single."""
+    if len(rows) > 1:
+        return _vehicles_help(rows, header="Choose a vehicle:")
+    return _help_text(rows)
+
+
+def _main_menu(rows: list[dict]) -> str:
+    """Top-level menu: vehicle chooser for multi-vehicle, command list for single."""
+    if len(rows) > 1:
+        return _vehicles_help(rows, header="Choose a vehicle:")
+    return _help_text(rows)
+
+
 def _help_text(rows: list[dict] | None = None) -> str:
+    # Build the vehicle selector hint from actual registered vehicles
+    if rows:
+        selectors = []
+        for i, row in enumerate(rows, start=1):
+            selectors.append(str(i))
+            # Prefer model name, fall back to provider for a recognisable keyword
+            label = (str(row.get("model") or "") or str(row.get("provider") or "")).lower()
+            if label:
+                selectors.append(label)
+        selector_hint = ", ".join(selectors)
+    else:
+        selector_hint = "1, 2, ..."
+
     lines = [
         "Commands:",
-        "- select vehicle: 1, 2, kia, tesla",
+        f"- select vehicle: {selector_hint}",
         "- status",
         "- lock / unlock",
         "- refresh",
@@ -765,11 +794,11 @@ def _handle_message(user_message: str) -> str:
         if not text:
             return _help_text(rows)
 
-        # For multi-vehicle setups, bare "status" always shows the chooser
-        # regardless of any previous selection -- so users are not silently
-        # routed to a stale active vehicle (e.g. powerwall from last session).
-        if len(rows) > 1 and _is_status_command(text) and len(text.split()) == 1:
-            return _vehicles_help(rows, header="Choose a vehicle:")
+        # Greetings and top-level status both return the greeting banner
+        # followed by the main menu (vehicle chooser or command list).
+        if text in {"hi", "hello", "hey", "howdy", "hiya", "yo", "sup"} or \
+                (len(rows) > 1 and _is_status_command(text) and len(text.split()) == 1):
+            return f"{_GREETING}\n\n{_main_menu(rows)}"
 
         target, select_notice = _get_target_vehicle(rows, text)
         if target is None:

@@ -24,6 +24,7 @@ class KiaProvider(VehicleProvider):
         token_path: str = "./vehicle_session.json",
         otp_notify: str = "EMAIL",
         vehicle_id_filter: str = "",
+        encryption_key: bytes | None = None,
     ):
         self._auth = AuthManager(
             username=username,
@@ -31,6 +32,7 @@ class KiaProvider(VehicleProvider):
             vehicle_id=vehicle_id_filter,
             token_path=token_path,
             default_notify=otp_notify,
+            encryption_key=encryption_key,
         )
         self._vehicle_id_filter = vehicle_id_filter
 

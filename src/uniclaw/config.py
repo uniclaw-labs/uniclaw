@@ -209,7 +209,10 @@ class Settings(BaseSettings):
         default=8100,
         validation_alias=AliasChoices("VEHICLE_SERVICE_PORT", "KIA_SERVICE_PORT"),
     )
-    token_persist_path: str = "./vehicle_session.json"
+    token_persist_path: str = Field(
+        default="./vehicle_session.json",
+        validation_alias=AliasChoices("TOKEN_PERSIST_PATH", "KIA_TOKEN_PATH"),
+    )
     secrets_key_path: str = "/app/secrets/encryption.key"
 
     # Demo provider

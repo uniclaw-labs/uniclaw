@@ -126,12 +126,19 @@ async def startup():
     # ── Kia Connect USA ─────────────────────────────────────────
     kia_username = settings.get_kia_username()
     if kia_username:
+        from uniclaw.crypto import load_key as _load_key
+        _key_path = settings.secrets_key_path
+        try:
+            _enc_key: bytes | None = _load_key(_key_path)
+        except Exception:
+            _enc_key = None
         kia = KiaProvider(
             username=kia_username,
             password=settings.get_password(),
             token_path=settings.token_persist_path,
             otp_notify=settings.get_kia_otp_notify_type(),
             vehicle_id_filter=settings.get_kia_vehicle_id(),
+            encryption_key=_enc_key,
         )
         registry.register_provider("kia", kia)
 

@@ -117,6 +117,25 @@ def _providers_write_dep():
     return dep
 
 
+def _providers_otp_dep():
+    """OTP submission: allow legacy static token in addition to providers:write JWT.
+
+    Submitting an OTP code is a safe, local-process operation — the code
+    arrives in the same message channel (Telegram/email) as the OTP itself
+    and the endpoint is rate-limited to 5/minute.  Legacy token holders who
+    can already read vehicle state are trusted to complete their own auth.
+    """
+    async def dep(request: Request) -> VehicleRegistry:
+        token = _extract_bearer(request)
+        settings = request.app.state.settings
+        registry = request.app.state.registry
+        legacy_token = settings.get_vehicle_api_token()
+        if legacy_token and hmac.compare_digest(token, legacy_token):
+            return registry
+        return await _require_scope(request, "providers:write")
+    return dep
+
+
 async def get_provider(
     vehicle_id: str, reg: VehicleRegistry,
 ) -> VehicleProvider:

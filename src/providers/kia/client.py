@@ -544,7 +544,7 @@ class KiaClient:
 
     # ── Session Persistence ─────────────────────────────────────────
 
-    def save_session(self, path: str | Path):
+    def save_session(self, path: str | Path, encryption_key: bytes | None = None):
         import os
 
         data = {
@@ -553,7 +553,15 @@ class KiaClient:
             "session_id": self.session_id,
         }
         p = Path(path)
-        p.write_text(json.dumps(data))
+        plaintext = json.dumps(data)
+        if encryption_key:
+            from cryptography.fernet import Fernet
+            payload = Fernet(encryption_key).encrypt(plaintext.encode()).decode()
+            # Wrap in a single-key JSON so load_session can detect encryption
+            content = json.dumps({"enc": payload})
+        else:
+            content = plaintext
+        p.write_text(content)
         try:
             os.chmod(p, 0o600)
         except OSError as e:
@@ -562,7 +570,7 @@ class KiaClient:
                 "(session file may be readable by other users)",
                 path, e,
             )
-        logger.info("Session saved to %s", path)
+        logger.info("Session saved to %s (encrypted=%s)", path, bool(encryption_key))
 
     @classmethod
     def load_session(
@@ -570,6 +578,7 @@ class KiaClient:
         path: str | Path,
         username: str,
         password: str,
+        encryption_key: bytes | None = None,
     ) -> "KiaClient":
         """Create a client with a persisted session if the file exists."""
         p = Path(path)
@@ -577,10 +586,22 @@ class KiaClient:
         refresh_token = None
         session_id = None
         if p.exists():
-            data = json.loads(p.read_text())
-            device_id = data.get("device_id")
-            refresh_token = data.get("refresh_token")
-            session_id = data.get("session_id")
+            raw = json.loads(p.read_text())
+            if "enc" in raw:
+                if encryption_key:
+                    from cryptography.fernet import Fernet
+                    try:
+                        plaintext = Fernet(encryption_key).decrypt(raw["enc"].encode()).decode()
+                        raw = json.loads(plaintext)
+                    except Exception as e:
+                        logger.warning("Could not decrypt session file %s: %s — ignoring", path, e)
+                        raw = {}
+                else:
+                    logger.warning("Session file %s is encrypted but no key provided — ignoring", path)
+                    raw = {}
+            device_id = raw.get("device_id")
+            refresh_token = raw.get("refresh_token")
+            session_id = raw.get("session_id")
             logger.info("Loaded session from %s (sid=%s)", path, bool(session_id))
         client = cls(
             username=username,
