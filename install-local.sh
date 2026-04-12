@@ -383,6 +383,13 @@ cmd_setup() {
 
   success "Helper scripts created in $BIN_DIR/"
 
+  # ── Start services and validate ───────────────────────────────────
+  step "─" "Starting services"
+  "$BIN_DIR/start"
+
+  printf "\n"
+  "$BIN_DIR/status"
+
   # Offer to register as a background service (skip in non-interactive mode)
   if [[ -z "${SKIP_CONFIG_FLAG:-}" ]]; then
     printf "\n"
@@ -393,18 +400,12 @@ cmd_setup() {
   fi
 
   # ── Done ─────────────────────────────────────────────────────────
-  printf "\n"
   printf "  ${GREEN}${BOLD}UniClaw (local) is ready!${NC}\n"
   printf "\n"
-  printf "  ${BOLD}Next steps:${NC}\n"
-  printf "  1. Add your vehicle credentials to ${DIM}%s${NC}\n" "$INSTALL_DIR/.env"
-  printf "     See ${DIM}%s${NC} for all supported providers\n" "$SCRIPT_DIR/.env.example"
-  printf "  2. Start the services:\n"
-  printf "     ${DIM}%s/bin/start${NC}\n" "$INSTALL_DIR"
-  printf "  3. Check status:\n"
-  printf "     ${DIM}%s/bin/status${NC}\n" "$INSTALL_DIR"
-  printf "  4. Tail logs:\n"
-  printf "     ${DIM}%s/bin/logs${NC}\n" "$INSTALL_DIR"
+  printf "  ${DIM}%s/bin/stop${NC}     — stop all services\n"    "$INSTALL_DIR"
+  printf "  ${DIM}%s/bin/status${NC}   — check running state\n"  "$INSTALL_DIR"
+  printf "  ${DIM}%s/bin/logs${NC}     — tail logs\n"            "$INSTALL_DIR"
+  printf "  ${DIM}%s/bin/restart${NC}  — restart all services\n" "$INSTALL_DIR"
   printf "\n"
   printf "  ${DIM}Vehicle API docs: http://localhost:8100/docs${NC}\n"
   printf "\n"
