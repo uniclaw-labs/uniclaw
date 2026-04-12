@@ -5,11 +5,11 @@ from __future__ import annotations
 
 import json
 import os
-import time
 import sys
-from datetime import datetime, timezone
+import time
+from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Iterable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -348,7 +348,7 @@ def _fmt_num(value, digits: int = 2) -> str:
 
 def _fmt_miles(value) -> str:
     try:
-        return f"{int(round(float(value))):,}"
+        return f"{round(float(value)):,}"
     except Exception:
         return "0"
 
@@ -360,12 +360,12 @@ def _fmt_last_synced_utc(value) -> str:
     dt = None
     try:
         if raw.isdigit() and len(raw) == 14:
-            dt = datetime.strptime(raw, "%Y%m%d%H%M%S").replace(tzinfo=timezone.utc)
+            dt = datetime.strptime(raw, "%Y%m%d%H%M%S").replace(tzinfo=UTC)
         else:
             dt = datetime.fromisoformat(raw)
             if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
-            dt = dt.astimezone(timezone.utc)
+                dt = dt.replace(tzinfo=UTC)
+            dt = dt.astimezone(UTC)
     except Exception:
         return raw
     hour = dt.hour % 12 or 12
@@ -375,14 +375,14 @@ def _fmt_last_synced_utc(value) -> str:
 
 def _fmt_charge_eta(minutes) -> str:
     try:
-        mins = int(round(float(minutes)))
+        mins = round(float(minutes))
     except Exception:
         return ""
     if mins <= 0:
         return ""
     hours = mins / 60.0
     if hours >= 1:
-        return f"~{int(round(hours))} hrs remaining to full"
+        return f"~{round(hours)} hrs remaining to full"
     return f"~{mins} min remaining to full"
 
 
@@ -499,9 +499,9 @@ def _format_kia_status(row: dict, status: dict) -> str:
 
     if battery is not None:
         if ev_range is not None:
-            lines.append(f"🔋 Battery: {int(round(float(battery)))}% — {_fmt_miles(ev_range)} miles of range")
+            lines.append(f"🔋 Battery: {round(float(battery))}% — {_fmt_miles(ev_range)} miles of range")
         else:
-            lines.append(f"🔋 Battery: {int(round(float(battery)))}%")
+            lines.append(f"🔋 Battery: {round(float(battery))}%")
 
     charging_text = "Yes" if is_charging else "No"
     if is_charging and charge_eta:
@@ -524,7 +524,7 @@ def _format_kia_status(row: dict, status: dict) -> str:
     lines.append(f"❄️ Climate: {'On' if climate_on else 'Off'}")
 
     if battery_12v is not None:
-        lines.append(f"🌡️ 12V Battery: {int(round(float(battery_12v)))}%")
+        lines.append(f"🌡️ 12V Battery: {round(float(battery_12v))}%")
 
     maps_line = "📍 Location: unavailable"
     if isinstance(location, dict):
@@ -608,6 +608,7 @@ def _format_generic_status(row: dict, status: dict) -> str:
 
     provider = row.get("provider") or "vehicle"
     model = row.get("model") or row.get("name") or "Vehicle"
+    vid = _vehicle_id(row)
     lines = [f"{model} ({provider}, {vid})", ""]
     if battery is not None:
         if ev_range is not None:
@@ -764,9 +765,11 @@ def _handle_message(user_message: str) -> str:
         if not text:
             return _help_text(rows)
 
-        # For multi-vehicle setups, first plain status should always show chooser.
-        if len(rows) > 1 and _is_status_command(text) and len(text.split()) == 1 and not _HAS_ACTIVE_SELECTION:
-            return _vehicles_help(rows, header="Choose a vehicle first.")
+        # For multi-vehicle setups, bare "status" always shows the chooser
+        # regardless of any previous selection -- so users are not silently
+        # routed to a stale active vehicle (e.g. powerwall from last session).
+        if len(rows) > 1 and _is_status_command(text) and len(text.split()) == 1:
+            return _vehicles_help(rows, header="Choose a vehicle:")
 
         target, select_notice = _get_target_vehicle(rows, text)
         if target is None:
@@ -776,8 +779,12 @@ def _handle_message(user_message: str) -> str:
             _clear_active_selection()
             _HAS_ACTIVE_SELECTION = False
             if len(rows) > 1:
-                return _vehicles_help(rows, header="Main menu")
-            return "Main menu"
+                return _vehicles_help(rows, header="Main menu — choose a vehicle:")
+            # Single vehicle: re-show its status + command menu
+            if rows:
+                _HAS_ACTIVE_SELECTION = True
+                return _selection_response(None, rows[0])
+            return _help_text(rows)
 
         # Powerwall submenu (1-6/keywords) after explicit selection.
         if _is_powerwall_row(target) and _HAS_ACTIVE_SELECTION and not select_notice:
