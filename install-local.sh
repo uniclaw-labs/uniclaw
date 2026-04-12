@@ -630,6 +630,7 @@ set +o allexport
 eval "$( PYTHONPATH="$REPO_DIR/src:$REPO_DIR" \
   TOKEN_PERSIST_PATH="$DATA/vehicle_session.json" \
   SECRETS_KEY_PATH="$SECRETS/encryption.key" \
+  INSTALL_DIR="$INSTALL_DIR" \
   "$VENV/bin/python3" - <<'PYEOF'
 import os, sys, re as _re, shlex as _shlex
 from pathlib import Path
@@ -661,6 +662,11 @@ for line in env_path.read_text().splitlines():
             pass
 PYEOF
 )"
+
+# In local mode, 0.0.0.0 exposes the API on all interfaces — use loopback only
+if [[ "${VEHICLE_SERVICE_HOST:-}" == "0.0.0.0" ]] || [[ "${VEHICLE_SERVICE_HOST:-}" == "::" ]]; then
+  VEHICLE_SERVICE_HOST="127.0.0.1"
+fi
 
 # ── vehicle-service ──────────────────────────────────────────────────
 VEH_PID_FILE="$RUN/vehicle-service.pid"
