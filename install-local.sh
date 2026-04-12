@@ -1121,23 +1121,27 @@ cmd_fresh() {
 
   # Kill any uniclaw/zeroclaw/ollama processes not tracked by a PID file
   for _pat in "uniclaw.main" "entrypoint.py" "zeroclaw" "telegram_fallback" "channel_suppression_monitor" "ollama serve"; do
-    pgrep -f "$_pat" | while read -r _p; do
-      warn "Force-killing untracked process PID $_p ($_pat)"
-      kill -9 "$_p" 2>/dev/null || true
-    done
+    local _pids; _pids="$(pgrep -f "$_pat" 2>/dev/null || true)"
+    if [[ -n "$_pids" ]]; then
+      echo "$_pids" | while read -r _p; do
+        warn "Force-killing untracked process PID $_p ($_pat)"
+        kill -9 "$_p" 2>/dev/null || true
+      done
+    fi
   done
 
   sleep 1
 
   # Confirm ports are free
-  local _all_clear=true
   for _port in 8100 3000 11434 8200; do
     if lsof -i :"$_port" -P -n >/dev/null 2>&1; then
-      local _blocker; _blocker="$(lsof -ti :"$_port" 2>/dev/null)"
+      local _blocker; _blocker="$(lsof -ti :"$_port" 2>/dev/null || true)"
       warn "Port $_port still occupied by PID $_blocker — force-killing"
       kill -9 "$_blocker" 2>/dev/null || true
       sleep 1
-      lsof -i :"$_port" -P -n >/dev/null 2>&1 && { die "Port $_port cannot be freed — aborting fresh install"; } || true
+      if lsof -i :"$_port" -P -n >/dev/null 2>&1; then
+        die "Port $_port cannot be freed — aborting fresh install"
+      fi
     fi
   done
   success "All ports are free"
