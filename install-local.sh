@@ -157,26 +157,94 @@ banner() {
 # SETUP
 # ═════════════════════════════════════════════════════════════════════
 
+# ── _fresh_wipe ───────────────────────────────────────────────────────
+# Called at the start of cmd_setup.  Three phases:
+#   1. Graceful stop via bin/stop; force-kill anything that survives 5 s.
+#   2. Confirm every service port (8100, 3000, 11434, 8200) is free.
+#   3. Delete the entire INSTALL_DIR.
+_fresh_wipe() {
+  # ── Phase 1: stop ──────────────────────────────────────────────
+  step "0/6" "Stopping existing services"
+
+  if [[ -f "$BIN_DIR/stop" ]]; then
+    info "Running graceful stop..."
+    "$BIN_DIR/stop" 2>/dev/null || true
+
+    # Give processes up to 5 s to exit
+    local _waited=0
+    while [[ $_waited -lt 5 ]]; do
+      local _still_alive=0
+      for _pidfile in "$RUN_DIR/"*.pid; do
+        [[ -f "$_pidfile" ]] || continue
+        local _pid; _pid="$(cat "$_pidfile" 2>/dev/null)" || continue
+        kill -0 "$_pid" 2>/dev/null && { _still_alive=1; break; }
+      done
+      [[ $_still_alive -eq 0 ]] && break
+      sleep 1; (( _waited++ )) || true
+    done
+  fi
+
+  # Force-kill any survivors by PID file
+  for _pidfile in "$RUN_DIR/"*.pid; do
+    [[ -f "$_pidfile" ]] || continue
+    local _pid; _pid="$(cat "$_pidfile" 2>/dev/null)" || continue
+    if kill -0 "$_pid" 2>/dev/null; then
+      warn "Force-killing PID $_pid ($(basename "$_pidfile" .pid))..."
+      kill -9 "$_pid" 2>/dev/null || true
+    fi
+    rm -f "$_pidfile"
+  done
+
+  # Force-kill anything still bound to the known service ports
+  for _port in 8100 3000 11434 8200; do
+    local _pids
+    _pids="$(lsof -ti ":$_port" 2>/dev/null)" || true
+    if [[ -n "$_pids" ]]; then
+      warn "Force-killing process(es) on port $_port: $_pids"
+      echo "$_pids" | xargs kill -9 2>/dev/null || true
+    fi
+  done
+
+  success "All services stopped"
+
+  # ── Phase 2: confirm ports are free ────────────────────────────
+  info "Confirming service ports are available..."
+  local _busy=0
+  for _port in 8100 3000 11434 8200; do
+    if lsof -ti ":$_port" >/dev/null 2>&1; then
+      warn "Port $_port is still in use — cannot proceed"
+      _busy=1
+    else
+      info "  Port $_port — free"
+    fi
+  done
+  [[ $_busy -eq 0 ]] || die "One or more ports are still occupied. Free them and re-run setup."
+  success "All ports available"
+
+  # ── Phase 3: delete install directory ──────────────────────────
+  if [[ -d "$INSTALL_DIR" ]]; then
+    info "Removing install directory: $INSTALL_DIR"
+    rm -rf "$INSTALL_DIR"
+    success "Install directory removed"
+  fi
+}
+
 cmd_setup() {
   banner
 
   # Always cd to the repo root so pip install -e . works correctly
   cd "$SCRIPT_DIR"
 
-  mkdir -p "$INSTALL_DIR"
-
   if [[ "$INSTALL_DIR" != "$SCRIPT_DIR" ]]; then
     info "Install directory: $INSTALL_DIR"
     info "Repo source:       $SCRIPT_DIR"
   fi
 
-  # ── Fresh wipe ───────────────────────────────────────────────────
-  # Always start clean — removes any broken venv or stale binaries.
-  # .env and secrets/ are intentionally kept (they hold credentials).
-  info "Clearing previous install artifacts..."
-  [[ -f "$BIN_DIR/stop" ]] && "$BIN_DIR/stop" 2>/dev/null || true
-  rm -rf "$VENV_DIR" "$BIN_DIR" "$DATA_DIR" "$LOGS_DIR" "$RUN_DIR"
-  success "Clean slate — .env and secrets/ preserved"
+  # ── Step 0: stop, clean, confirm ────────────────────────────────
+  _fresh_wipe
+
+  mkdir -p "$INSTALL_DIR"
+
   # ── Step 1: prerequisites ────────────────────────────────────────
   step "1/6" "Checking prerequisites"
 
