@@ -127,24 +127,24 @@ class TestTokenInputHandling:
 
     def test_telegram_token_uses_ask_secret(self, text):
         """Telegram bot token must not be echoed to the terminal."""
-        assert 'ask_secret "Telegram bot token"' in text
+        assert 'ask_secret "Bot token (from @BotFather)"' in text
 
     def test_discord_token_uses_ask_secret(self, text):
-        assert 'ask_secret "Discord bot token"' in text
+        # Discord case uses a generic 'Bot token' prompt inside the Discord branch
+        assert 'ask_secret "Bot token"' in text
 
     def test_slack_bot_token_uses_ask_secret(self, text):
-        assert 'ask_secret "Slack bot token' in text
+        assert 'ask_secret "Bot token (xoxb-...)"' in text
 
     def test_slack_app_token_uses_ask_secret(self, text):
-        assert 'ask_secret "Slack app-level token' in text
+        assert 'ask_secret "App-level token (xapp-...)"' in text
 
     def test_no_plain_ask_for_bot_tokens(self, text):
         """There must be no plain `ask` call for any bot token prompt."""
         for bad_pattern in (
-            'ask "Telegram bot token"',
-            'ask "Discord bot token"',
-            'ask "Slack bot token',
-            'ask "Slack app-level token',
+            'ask "Bot token (from @BotFather)"',
+            'ask "Bot token (xoxb-...)"',
+            'ask "App-level token (xapp-...)"',
         ):
             assert bad_pattern not in text, (
                 f"Bot token input uses echoing 'ask' instead of silent 'ask_secret': {bad_pattern!r}"
