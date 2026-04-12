@@ -318,63 +318,10 @@ cmd_setup() {
       success "AI mode configured"
 
       # Vehicle provider
-      printf "\n  ${DIM}── Vehicle provider ──${NC}\n"
-      info "Edit $env_file to add your vehicle credentials."
-      info "All supported providers are listed with instructions in .env.example"
-      printf "\n"
+      _local_configure_provider "$env_file"
 
       # Messaging channel
-      printf "  ${DIM}── Messaging channel ──${NC}\n"
-      printf "    1) Telegram    2) WhatsApp Web  3) Discord\n"
-      printf "    4) Slack       5) None / configure later\n"
-      ask "Select channel" "1"
-      case "${REPLY:-1}" in
-        1)
-          ask_secret "Telegram bot token"; TG_TOKEN="$REPLY"
-          ask "Your Telegram username (without @)"; TG_USER="$REPLY"
-          {
-            printf '\nENABLE_TELEGRAM=true\n'
-            printf 'TELEGRAM_BOT_TOKEN=%s\n' "$TG_TOKEN"
-            printf 'TELEGRAM_ALLOWED_USER=%s\n' "$TG_USER"
-          } >> "$env_file"
-          success "Telegram configured"
-          ;;
-        2)
-          ask_secret "Your WhatsApp phone number (with country code, e.g. 15551234567)"; WA_PHONE="$REPLY"
-          {
-            printf '\nENABLE_WHATSAPP=true\n'
-            printf 'WHATSAPP_PHONE=%s\n' "$WA_PHONE"
-            printf 'WHATSAPP_ALLOWED=\n'
-            printf 'WHATSAPP_ALLOWED_CHAT=\n'
-          } >> "$env_file"
-          success "WhatsApp configured — you will need to scan a QR code / pair with a phone number on first run"
-          ;;
-        3)
-          ask_secret "Discord bot token"; DC_TOKEN="$REPLY"
-          ask "Allowed Discord user IDs (comma-separated)"; DC_USERS="$REPLY"
-          {
-            printf '\nENABLE_DISCORD=true\n'
-            printf 'DISCORD_BOT_TOKEN=%s\n' "$DC_TOKEN"
-            printf 'DISCORD_ALLOWED_USERS=%s\n' "$DC_USERS"
-          } >> "$env_file"
-          success "Discord configured"
-          ;;
-        4)
-          ask_secret "Slack bot token (xoxb-...)"; SL_BOT="$REPLY"
-          ask_secret "Slack app-level token (xapp-...)"; SL_APP="$REPLY"
-          ask "Allowed Slack user IDs (comma-separated)"; SL_USERS="$REPLY"
-          {
-            printf '\nENABLE_SLACK=true\n'
-            printf 'SLACK_BOT_TOKEN=%s\n' "$SL_BOT"
-            printf 'SLACK_APP_TOKEN=%s\n' "$SL_APP"
-            printf 'SLACK_ALLOWED_USERS=%s\n' "$SL_USERS"
-          } >> "$env_file"
-          success "Slack configured"
-          ;;
-        *)
-          info "Skipping channel — add credentials to $env_file manually when ready"
-          ;;
-      esac
+      _local_configure_channels "$env_file"
     fi
   fi  # end SKIP_CONFIG_FLAG
 
@@ -1169,19 +1116,12 @@ open(path, 'w').write(text)
 PYEOF
 }
 
-cmd_add_provider() {
-  local env_file="$INSTALL_DIR/.env"
-
-  if [[ ! -f "$env_file" ]]; then
-    die "No .env at $env_file — run a fresh setup first"
-  fi
-  if [[ ! -f "$VENV_DIR/bin/python3" ]]; then
-    die "Python environment not found at $VENV_DIR — run a fresh setup first"
-  fi
-
-  step "─" "Adding a vehicle provider"
-
-  printf "\n  ${DIM}── Select provider ──${NC}\n"
+# ── Shared interactive provider configure ──────────────────────────────────
+# Usage: _local_configure_provider <env_file>
+# Prompts user to pick a provider and writes credentials via _upsert_env_line_local.
+_local_configure_provider() {
+  local env_file="$1"
+  printf "\n  ${DIM}── Vehicle provider ──${NC}\n"
   printf "    ${BOLD}Asian brands:${NC}\n"
   printf "      1) Kia Connect     2) Hyundai/Genesis  3) Toyota\n"
   printf "      4) Honda           5) Nissan           6) Mazda\n"
@@ -1198,11 +1138,12 @@ cmd_add_provider() {
   printf "     26) BYD            27) NIO             28) XPeng\n"
   printf "    ${BOLD}Other:${NC}\n"
   printf "     29) Jaguar/Land Rover\n"
-  ask "Choice" "1"; local _prov="$REPLY"
+  printf "     30) Demo mode (fake vehicles) / skip for now\n"
+  ask "Choice" "30"
+  local _prov="$REPLY"
 
   case "$_prov" in
-    1)  # Kia Connect
-        printf "\n  ${DIM}── Kia Connect USA ──${NC}\n"
+    1)  printf "\n  ${DIM}── Kia Connect USA ──${NC}\n"
         ask "Email"; local _email="$REPLY"
         ask_secret "Password"; local _pass="$REPLY"
         ask "OTP delivery (EMAIL or SMS)" "EMAIL"; local _otp="$REPLY"
@@ -1211,8 +1152,7 @@ cmd_add_provider() {
         _upsert_env_line_local "KIA_VEHICLE_ID"      ""        "$env_file"
         _upsert_env_line_local "KIA_OTP_NOTIFY_TYPE" "$_otp"   "$env_file"
         success "Kia Connect configured" ;;
-    2)  # Hyundai/Genesis
-        printf "\n  ${DIM}── Hyundai / Genesis ──${NC}\n"
+    2)  printf "\n  ${DIM}── Hyundai / Genesis ──${NC}\n"
         ask "Email"; local _email="$REPLY"
         ask_secret "Password"; local _pass="$REPLY"
         ask "Brand (1=Kia,2=Hyundai,3=Genesis)" "2"; local _brand="$REPLY"
@@ -1224,40 +1164,35 @@ cmd_add_provider() {
         _upsert_env_line_local "HYUNDAI_KIA_REGION"   "$_region" "$env_file"
         _upsert_env_line_local "HYUNDAI_KIA_PIN"      "$_pin"    "$env_file"
         success "Hyundai/Genesis configured" ;;
-    3)  # Toyota
-        printf "\n  ${DIM}── Toyota ──${NC}\n"
+    3)  printf "\n  ${DIM}── Toyota ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         ask "Region (NA, EU, JP)" "NA"; local _region="$REPLY"
         _upsert_env_line_local "TOYOTA_USERNAME" "$_email"  "$env_file"
         _upsert_env_line_local "TOYOTA_PASSWORD" "$_pass"   "$env_file"
         _upsert_env_line_local "TOYOTA_REGION"   "$_region" "$env_file"
         success "Toyota configured" ;;
-    4)  # Honda
-        printf "\n  ${DIM}── Honda ──${NC}\n"
+    4)  printf "\n  ${DIM}── Honda ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         ask "Region (NA, EU)" "NA"; local _region="$REPLY"
         _upsert_env_line_local "HONDA_USERNAME" "$_email"  "$env_file"
         _upsert_env_line_local "HONDA_PASSWORD" "$_pass"   "$env_file"
         _upsert_env_line_local "HONDA_REGION"   "$_region" "$env_file"
         success "Honda configured" ;;
-    5)  # Nissan
-        printf "\n  ${DIM}── Nissan ──${NC}\n"
+    5)  printf "\n  ${DIM}── Nissan ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         ask "Region (US, EU, JP, AU)" "US"; local _region="$REPLY"
         _upsert_env_line_local "NISSAN_USERNAME" "$_email"  "$env_file"
         _upsert_env_line_local "NISSAN_PASSWORD" "$_pass"   "$env_file"
         _upsert_env_line_local "NISSAN_REGION"   "$_region" "$env_file"
         success "Nissan configured" ;;
-    6)  # Mazda
-        printf "\n  ${DIM}── Mazda ──${NC}\n"
+    6)  printf "\n  ${DIM}── Mazda ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         ask "Region (MNAO, MME, MJO)" "MNAO"; local _region="$REPLY"
         _upsert_env_line_local "MAZDA_EMAIL"    "$_email"  "$env_file"
         _upsert_env_line_local "MAZDA_PASSWORD" "$_pass"   "$env_file"
         _upsert_env_line_local "MAZDA_REGION"   "$_region" "$env_file"
         success "Mazda configured" ;;
-    7)  # Subaru
-        printf "\n  ${DIM}── Subaru ──${NC}\n"
+    7)  printf "\n  ${DIM}── Subaru ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         ask_secret "PIN"; local _pin="$REPLY"; ask "Device name" "UniClaw"; local _dev="$REPLY"
         _upsert_env_line_local "SUBARU_USERNAME"    "$_email" "$env_file"
@@ -1266,26 +1201,23 @@ cmd_add_provider() {
         _upsert_env_line_local "SUBARU_PIN"         "$_pin"   "$env_file"
         _upsert_env_line_local "SUBARU_DEVICE_NAME" "$_dev"   "$env_file"
         success "Subaru configured" ;;
-    8)  # BMW
-        printf "\n  ${DIM}── BMW / Mini ──${NC}\n"
+    8)  printf "\n  ${DIM}── BMW / Mini ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         ask "Region (NORTH_AMERICA, REST_OF_WORLD, CHINA)" "NORTH_AMERICA"; local _region="$REPLY"
         _upsert_env_line_local "BMW_USERNAME" "$_email"  "$env_file"
         _upsert_env_line_local "BMW_PASSWORD" "$_pass"   "$env_file"
         _upsert_env_line_local "BMW_REGION"   "$_region" "$env_file"
         success "BMW configured" ;;
-    9)  # Mercedes
-        printf "\n  ${DIM}── Mercedes-Benz ──${NC}\n"
+    9)  printf "\n  ${DIM}── Mercedes-Benz ──${NC}\n"
         info "Requires Mercedes Developer API credentials (developer.mercedes-benz.com)"
         ask "Client ID"; local _cid="$REPLY"; ask_secret "Client secret"; local _csec="$REPLY"
         ask_secret "Access token"; local _tok="$REPLY"; ask_secret "Refresh token (optional)"; local _ref="$REPLY"
-        _upsert_env_line_local "MERCEDES_CLIENT_ID"      "$_cid"  "$env_file"
-        _upsert_env_line_local "MERCEDES_CLIENT_SECRET"  "$_csec" "$env_file"
-        _upsert_env_line_local "MERCEDES_ACCESS_TOKEN"   "$_tok"  "$env_file"
-        _upsert_env_line_local "MERCEDES_REFRESH_TOKEN"  "$_ref"  "$env_file"
+        _upsert_env_line_local "MERCEDES_CLIENT_ID"     "$_cid"  "$env_file"
+        _upsert_env_line_local "MERCEDES_CLIENT_SECRET" "$_csec" "$env_file"
+        _upsert_env_line_local "MERCEDES_ACCESS_TOKEN"  "$_tok"  "$env_file"
+        _upsert_env_line_local "MERCEDES_REFRESH_TOKEN" "$_ref"  "$env_file"
         success "Mercedes-Benz configured" ;;
-    10) # Audi
-        printf "\n  ${DIM}── Audi ──${NC}\n"
+    10) printf "\n  ${DIM}── Audi ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         ask "Country code" "US"; local _country="$REPLY"; ask_secret "S-PIN"; local _pin="$REPLY"
         _upsert_env_line_local "AUDI_USERNAME" "$_email"   "$env_file"
@@ -1293,28 +1225,24 @@ cmd_add_provider() {
         _upsert_env_line_local "AUDI_COUNTRY"  "$_country" "$env_file"
         _upsert_env_line_local "AUDI_SPIN"     "$_pin"     "$env_file"
         success "Audi configured" ;;
-    11) # Volkswagen
-        printf "\n  ${DIM}── Volkswagen ──${NC}\n"
+    11) printf "\n  ${DIM}── Volkswagen ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         _upsert_env_line_local "VOLKSWAGEN_USERNAME" "$_email" "$env_file"
         _upsert_env_line_local "VOLKSWAGEN_PASSWORD" "$_pass"  "$env_file"
         success "Volkswagen configured" ;;
-    12) # Porsche
-        printf "\n  ${DIM}── Porsche ──${NC}\n"
+    12) printf "\n  ${DIM}── Porsche ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         _upsert_env_line_local "PORSCHE_USERNAME" "$_email" "$env_file"
         _upsert_env_line_local "PORSCHE_PASSWORD" "$_pass"  "$env_file"
         success "Porsche configured" ;;
-    13) # Volvo
-        printf "\n  ${DIM}── Volvo ──${NC}\n"
+    13) printf "\n  ${DIM}── Volvo ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         ask "VCC API key (optional)" ""; local _vcc="$REPLY"
         _upsert_env_line_local "VOLVO_USERNAME"    "$_email" "$env_file"
         _upsert_env_line_local "VOLVO_PASSWORD"    "$_pass"  "$env_file"
         _upsert_env_line_local "VOLVO_VCC_API_KEY" "$_vcc"   "$env_file"
         success "Volvo configured" ;;
-    14) # Renault
-        printf "\n  ${DIM}── Renault ──${NC}\n"
+    14) printf "\n  ${DIM}── Renault ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         ask "Locale" "en_US"; local _locale="$REPLY"; ask "Account ID (optional)" ""; local _acct="$REPLY"
         _upsert_env_line_local "RENAULT_USERNAME"   "$_email"  "$env_file"
@@ -1322,32 +1250,27 @@ cmd_add_provider() {
         _upsert_env_line_local "RENAULT_LOCALE"     "$_locale" "$env_file"
         _upsert_env_line_local "RENAULT_ACCOUNT_ID" "$_acct"   "$env_file"
         success "Renault configured" ;;
-    15) # Polestar
-        printf "\n  ${DIM}── Polestar ──${NC}\n"
+    15) printf "\n  ${DIM}── Polestar ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         _upsert_env_line_local "POLESTAR_USERNAME" "$_email" "$env_file"
         _upsert_env_line_local "POLESTAR_PASSWORD" "$_pass"  "$env_file"
         success "Polestar configured" ;;
-    16) # Skoda
-        printf "\n  ${DIM}── Skoda ──${NC}\n"
+    16) printf "\n  ${DIM}── Skoda ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         _upsert_env_line_local "SKODA_USERNAME" "$_email" "$env_file"
         _upsert_env_line_local "SKODA_PASSWORD" "$_pass"  "$env_file"
         success "Skoda configured" ;;
-    17) # SEAT
-        printf "\n  ${DIM}── SEAT ──${NC}\n"
+    17) printf "\n  ${DIM}── SEAT ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         _upsert_env_line_local "SEAT_USERNAME" "$_email" "$env_file"
         _upsert_env_line_local "SEAT_PASSWORD" "$_pass"  "$env_file"
         success "SEAT configured" ;;
-    18) # CUPRA
-        printf "\n  ${DIM}── CUPRA ──${NC}\n"
+    18) printf "\n  ${DIM}── CUPRA ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         _upsert_env_line_local "CUPRA_USERNAME" "$_email" "$env_file"
         _upsert_env_line_local "CUPRA_PASSWORD" "$_pass"  "$env_file"
         success "CUPRA configured" ;;
-    19) # Stellantis
-        printf "\n  ${DIM}── Stellantis ──${NC}\n"
+    19) printf "\n  ${DIM}── Stellantis ──${NC}\n"
         info "Covers Citroen, Peugeot, DS, Opel, Vauxhall, Fiat, Jeep, Alfa Romeo"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         ask "Brand (citroen,peugeot,ds,opel,vauxhall,fiat,jeep,alfaromeo)" "peugeot"; local _brand="$REPLY"
@@ -1358,22 +1281,19 @@ cmd_add_provider() {
         _upsert_env_line_local "STELLANTIS_CLIENT_ID"     "$_cid"   "$env_file"
         _upsert_env_line_local "STELLANTIS_CLIENT_SECRET" "$_csec"  "$env_file"
         success "Stellantis configured" ;;
-    20) # Tesla Fleet
-        printf "\n  ${DIM}── Tesla (Fleet API) ──${NC}\n"
+    20) printf "\n  ${DIM}── Tesla (Fleet API) ──${NC}\n"
         info "Requires a Fleet API access token (developer.tesla.com)"
         ask_secret "Access token"; local _tok="$REPLY"
         _upsert_env_line_local "TESLA_ACCESS_TOKEN" "$_tok" "$env_file"
         success "Tesla (Fleet) configured" ;;
-    21) # Ford
-        printf "\n  ${DIM}── Ford (FordPass) ──${NC}\n"
+    21) printf "\n  ${DIM}── Ford (FordPass) ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         ask "VIN (optional)" ""; local _vin="$REPLY"
         _upsert_env_line_local "FORD_USERNAME" "$_email" "$env_file"
         _upsert_env_line_local "FORD_PASSWORD" "$_pass"  "$env_file"
         _upsert_env_line_local "FORD_VIN"      "$_vin"   "$env_file"
         success "Ford configured" ;;
-    22) # GM / OnStar
-        printf "\n  ${DIM}── Chevrolet / GM (OnStar) ──${NC}\n"
+    22) printf "\n  ${DIM}── Chevrolet / GM (OnStar) ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         ask_secret "PIN"; local _pin="$REPLY"; ask "VIN (optional)" ""; local _vin="$REPLY"
         _upsert_env_line_local "ONSTAR_USERNAME" "$_email" "$env_file"
@@ -1381,56 +1301,186 @@ cmd_add_provider() {
         _upsert_env_line_local "ONSTAR_PIN"      "$_pin"   "$env_file"
         _upsert_env_line_local "ONSTAR_VIN"      "$_vin"   "$env_file"
         success "GM/OnStar configured" ;;
-    23) # Rivian
-        printf "\n  ${DIM}── Rivian ──${NC}\n"
+    23) printf "\n  ${DIM}── Rivian ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         ask "OTP delivery (EMAIL or SMS)" "EMAIL"; local _otp="$REPLY"
         _upsert_env_line_local "RIVIAN_USERNAME"        "$_email" "$env_file"
         _upsert_env_line_local "RIVIAN_PASSWORD"        "$_pass"  "$env_file"
         _upsert_env_line_local "RIVIAN_OTP_NOTIFY_TYPE" "$_otp"   "$env_file"
         success "Rivian configured" ;;
-    24) # Lucid
-        printf "\n  ${DIM}── Lucid Motors ──${NC}\n"
+    24) printf "\n  ${DIM}── Lucid Motors ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         _upsert_env_line_local "LUCID_USERNAME" "$_email" "$env_file"
         _upsert_env_line_local "LUCID_PASSWORD" "$_pass"  "$env_file"
         success "Lucid configured" ;;
-    25) # Tesla Personal
-        printf "\n  ${DIM}── Tesla Personal Account ──${NC}\n"
+    25) printf "\n  ${DIM}── Tesla Personal Account ──${NC}\n"
         info "Uses your tesla.com account — enables Powerwall and vehicle control"
         ask "Email (tesla.com)"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         _upsert_env_line_local "TESLA_USERNAME" "$_email" "$env_file"
         _upsert_env_line_local "TESLA_PASSWORD" "$_pass"  "$env_file"
         success "Tesla Personal Account configured" ;;
-    26) # BYD
-        printf "\n  ${DIM}── BYD ──${NC}\n"
+    26) printf "\n  ${DIM}── BYD ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         _upsert_env_line_local "BYD_USERNAME" "$_email" "$env_file"
         _upsert_env_line_local "BYD_PASSWORD" "$_pass"  "$env_file"
         success "BYD configured" ;;
-    27) # NIO
-        printf "\n  ${DIM}── NIO ──${NC}\n"
+    27) printf "\n  ${DIM}── NIO ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         _upsert_env_line_local "NIO_USERNAME" "$_email" "$env_file"
         _upsert_env_line_local "NIO_PASSWORD" "$_pass"  "$env_file"
         success "NIO configured" ;;
-    28) # XPeng
-        printf "\n  ${DIM}── XPeng ──${NC}\n"
+    28) printf "\n  ${DIM}── XPeng ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         _upsert_env_line_local "XPENG_USERNAME" "$_email" "$env_file"
         _upsert_env_line_local "XPENG_PASSWORD" "$_pass"  "$env_file"
         success "XPeng configured" ;;
-    29) # JLR
-        printf "\n  ${DIM}── Jaguar / Land Rover ──${NC}\n"
+    29) printf "\n  ${DIM}── Jaguar / Land Rover ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         _upsert_env_line_local "JLR_USERNAME" "$_email" "$env_file"
         _upsert_env_line_local "JLR_PASSWORD" "$_pass"  "$env_file"
         success "Jaguar/Land Rover configured" ;;
-    *)
-        warn "Unknown choice — add credentials manually to $env_file"
-        info "See .env.example for all supported env var names"
-        ;;
+    *)  info "Skipping vehicle provider — add credentials to $env_file manually when ready"
+        info "(See .env.example for all supported env var names)" ;;
   esac
+}
+
+# ── Shared interactive channel configure ───────────────────────────────────
+# Usage: _local_configure_channels <env_file>
+# Prompts user to pick one or more channels and writes config via _upsert_env_line_local.
+_local_configure_channels() {
+  local env_file="$1"
+  printf "\n  ${DIM}── Messaging channels ──${NC}\n"
+  printf "      1) WhatsApp Web         2) Telegram\n"
+  printf "      3) Discord              4) Slack\n"
+  printf "      5) Matrix               6) Mattermost\n"
+  printf "      7) IRC                  8) Lark\n"
+  printf "      9) Email               10) Webhook\n"
+  printf "     11) WhatsApp Business   12) None / configure later\n"
+  ask "Enter channel numbers (comma-separated, e.g. 2,4)" "2"
+  local _input="$REPLY"
+
+  local _ch_num
+  IFS=',' read -ra _ch_nums <<< "$_input"
+  for _ch_num in "${_ch_nums[@]}"; do
+    _ch_num=$(echo "$_ch_num" | tr -d ' ')
+    case "$_ch_num" in
+      1)  printf "\n  ${DIM}── WhatsApp Web ──${NC}\n"
+          ask "Phone number (digits only, with country code, no +)"; local _phone="$REPLY"
+          _upsert_env_line_local "ENABLE_WHATSAPP"       "true"     "$env_file"
+          _upsert_env_line_local "WHATSAPP_PHONE"        "$_phone"  "$env_file"
+          _upsert_env_line_local "WHATSAPP_ALLOWED"      "+$_phone" "$env_file"
+          _upsert_env_line_local "WHATSAPP_ALLOWED_CHAT" ""         "$env_file"
+          success "WhatsApp Web configured" ;;
+      2)  printf "\n  ${DIM}── Telegram ──${NC}\n"
+          ask_secret "Bot token (from @BotFather)"; local _tok="$REPLY"
+          ask "Your Telegram user ID or @username"; local _user="$REPLY"
+          _upsert_env_line_local "ENABLE_TELEGRAM"       "true"   "$env_file"
+          _upsert_env_line_local "TELEGRAM_BOT_TOKEN"    "$_tok"  "$env_file"
+          _upsert_env_line_local "TELEGRAM_ALLOWED_USER" "$_user" "$env_file"
+          success "Telegram configured" ;;
+      3)  printf "\n  ${DIM}── Discord ──${NC}\n"
+          ask_secret "Bot token"; local _tok="$REPLY"
+          ask "Allowed user IDs (comma-separated)"; local _users="$REPLY"
+          _upsert_env_line_local "ENABLE_DISCORD"        "true"    "$env_file"
+          _upsert_env_line_local "DISCORD_BOT_TOKEN"     "$_tok"   "$env_file"
+          _upsert_env_line_local "DISCORD_ALLOWED_USERS" "$_users" "$env_file"
+          success "Discord configured" ;;
+      4)  printf "\n  ${DIM}── Slack ──${NC}\n"
+          ask_secret "Bot token (xoxb-...)"; local _bot="$REPLY"
+          ask_secret "App-level token (xapp-...)"; local _app="$REPLY"
+          ask "Allowed user IDs (optional)" ""; local _users="$REPLY"
+          _upsert_env_line_local "ENABLE_SLACK"        "true"    "$env_file"
+          _upsert_env_line_local "SLACK_BOT_TOKEN"     "$_bot"   "$env_file"
+          _upsert_env_line_local "SLACK_APP_TOKEN"     "$_app"   "$env_file"
+          _upsert_env_line_local "SLACK_ALLOWED_USERS" "$_users" "$env_file"
+          success "Slack configured" ;;
+      5)  printf "\n  ${DIM}── Matrix ──${NC}\n"
+          ask "Homeserver URL" "https://matrix.org"; local _home="$REPLY"
+          ask_secret "Access token"; local _tok="$REPLY"
+          ask "Allowed users (@user:server, comma-separated)"; local _users="$REPLY"
+          _upsert_env_line_local "ENABLE_MATRIX"        "true"    "$env_file"
+          _upsert_env_line_local "MATRIX_HOMESERVER"    "$_home"  "$env_file"
+          _upsert_env_line_local "MATRIX_ACCESS_TOKEN"  "$_tok"   "$env_file"
+          _upsert_env_line_local "MATRIX_ALLOWED_USERS" "$_users" "$env_file"
+          success "Matrix configured" ;;
+      6)  printf "\n  ${DIM}── Mattermost ──${NC}\n"
+          ask "Server URL (https://your-mattermost.example.com)"; local _url="$REPLY"
+          ask_secret "Bot token"; local _tok="$REPLY"
+          ask "Allowed user IDs (optional)" ""; local _users="$REPLY"
+          _upsert_env_line_local "ENABLE_MATTERMOST"        "true"    "$env_file"
+          _upsert_env_line_local "MATTERMOST_URL"           "$_url"   "$env_file"
+          _upsert_env_line_local "MATTERMOST_TOKEN"         "$_tok"   "$env_file"
+          _upsert_env_line_local "MATTERMOST_ALLOWED_USERS" "$_users" "$env_file"
+          success "Mattermost configured" ;;
+      7)  printf "\n  ${DIM}── IRC ──${NC}\n"
+          ask "Server" "irc.libera.chat"; local _srv="$REPLY"
+          ask "Port" "6697"; local _port="$REPLY"
+          ask "Nick" "uniclaw-bot"; local _nick="$REPLY"
+          ask "Channels (comma-separated)" "#uniclaw"; local _chans="$REPLY"
+          ask "Allowed nicks (optional)" ""; local _users="$REPLY"
+          _upsert_env_line_local "ENABLE_IRC"        "true"   "$env_file"
+          _upsert_env_line_local "IRC_SERVER"        "$_srv"  "$env_file"
+          _upsert_env_line_local "IRC_PORT"          "$_port" "$env_file"
+          _upsert_env_line_local "IRC_NICK"          "$_nick" "$env_file"
+          _upsert_env_line_local "IRC_CHANNELS"      "$_chans" "$env_file"
+          _upsert_env_line_local "IRC_ALLOWED_USERS" "$_users" "$env_file"
+          success "IRC configured" ;;
+      8)  printf "\n  ${DIM}── Lark / Feishu ──${NC}\n"
+          ask "App ID"; local _id="$REPLY"; ask_secret "App secret"; local _sec="$REPLY"
+          ask "Allowed user IDs (optional)" ""; local _users="$REPLY"
+          _upsert_env_line_local "ENABLE_LARK"        "true"    "$env_file"
+          _upsert_env_line_local "LARK_APP_ID"        "$_id"    "$env_file"
+          _upsert_env_line_local "LARK_APP_SECRET"    "$_sec"   "$env_file"
+          _upsert_env_line_local "LARK_ALLOWED_USERS" "$_users" "$env_file"
+          success "Lark configured" ;;
+      9)  printf "\n  ${DIM}── Email (IMAP + SMTP) ──${NC}\n"
+          ask "IMAP host" "imap.gmail.com"; local _imap="$REPLY"
+          ask "SMTP host" "smtp.gmail.com"; local _smtp="$REPLY"
+          ask "Email address"; local _user="$REPLY"
+          ask_secret "Password (or app password)"; local _pass="$REPLY"
+          ask "Allowed sender addresses (comma-separated)"; local _senders="$REPLY"
+          _upsert_env_line_local "ENABLE_EMAIL"          "true"      "$env_file"
+          _upsert_env_line_local "EMAIL_IMAP_HOST"       "$_imap"    "$env_file"
+          _upsert_env_line_local "EMAIL_SMTP_HOST"       "$_smtp"    "$env_file"
+          _upsert_env_line_local "EMAIL_USERNAME"        "$_user"    "$env_file"
+          _upsert_env_line_local "EMAIL_PASSWORD"        "$_pass"    "$env_file"
+          _upsert_env_line_local "EMAIL_ALLOWED_SENDERS" "$_senders" "$env_file"
+          success "Email configured" ;;
+      10) printf "\n  ${DIM}── Webhook ──${NC}\n"
+          ask "Port" "8080"; local _port="$REPLY"
+          ask_secret "Webhook secret (for HMAC verification)"; local _sec="$REPLY"
+          _upsert_env_line_local "ENABLE_WEBHOOK" "true"   "$env_file"
+          _upsert_env_line_local "WEBHOOK_SECRET" "$_sec"  "$env_file"
+          _upsert_env_line_local "WEBHOOK_PORT"   "$_port" "$env_file"
+          success "Webhook configured" ;;
+      11) printf "\n  ${DIM}── WhatsApp Business (Meta Cloud API) ──${NC}\n"
+          ask_secret "Permanent access token"; local _tok="$REPLY"
+          ask "Phone number ID"; local _pid="$REPLY"
+          ask "Verify token (for webhook validation)"; local _verify="$REPLY"
+          _upsert_env_line_local "ENABLE_WHATSAPP_BUSINESS"   "true"    "$env_file"
+          _upsert_env_line_local "WHATSAPP_BUSINESS_TOKEN"    "$_tok"   "$env_file"
+          _upsert_env_line_local "WHATSAPP_BUSINESS_PHONE_ID" "$_pid"   "$env_file"
+          _upsert_env_line_local "WHATSAPP_VERIFY_TOKEN"      "$_verify" "$env_file"
+          success "WhatsApp Business configured" ;;
+      12|"") info "Skipping channel — add credentials to $env_file manually when ready" ;;
+      *)  warn "Unknown channel number: $_ch_num — skipping" ;;
+    esac
+  done
+}
+
+cmd_add_provider() {
+  local env_file="$INSTALL_DIR/.env"
+
+  if [[ ! -f "$env_file" ]]; then
+    die "No .env at $env_file — run a fresh setup first"
+  fi
+  if [[ ! -f "$VENV_DIR/bin/python3" ]]; then
+    die "Python environment not found at $VENV_DIR — run a fresh setup first"
+  fi
+
+  step "─" "Adding a vehicle provider"
+
+  _local_configure_provider "$env_file"
 
   # Re-encrypt
   step "─" "Re-encrypting credentials"
@@ -1467,140 +1517,7 @@ cmd_add_channel() {
 
   step "─" "Adding a messaging channel"
 
-  printf "\n  ${DIM}── Select channel(s) to add ──${NC}\n"
-  printf "      1) WhatsApp Web         2) Telegram\n"
-  printf "      3) Discord              4) Slack\n"
-  printf "      5) Matrix               6) Mattermost\n"
-  printf "      7) IRC                  8) Lark\n"
-  printf "      9) Email               10) Webhook\n"
-  printf "     11) WhatsApp Business\n"
-  ask "Enter channel numbers (comma-separated, e.g. 1,2)" "2"
-  CHANNEL_INPUT="$REPLY"
-
-  local -a _selected=()
-  IFS=',' read -ra _parts <<< "$CHANNEL_INPUT"
-  for _p in "${_parts[@]}"; do
-    _n=$(echo "$_p" | tr -d ' ')
-    case "$_n" in
-      1|2|3|4|5|6|7|8|9|10|11) _selected+=("$_n") ;;
-      *) warn "Ignoring invalid channel: $_n" ;;
-    esac
-  done
-  [[ ${#_selected[@]} -eq 0 ]] && die "No valid channels selected"
-
-  for _ch in "${_selected[@]}"; do
-    case "$_ch" in
-      1)  # WhatsApp Web
-          printf "\n  ${DIM}── WhatsApp Web ──${NC}\n"
-          ask "Phone number (digits only, with country code, no +)"; local _phone="$REPLY"
-          _upsert_env_line_local "ENABLE_WHATSAPP"       "true"         "$env_file"
-          _upsert_env_line_local "WHATSAPP_PHONE"        "$_phone"      "$env_file"
-          _upsert_env_line_local "WHATSAPP_ALLOWED"      "+$_phone"     "$env_file"
-          _upsert_env_line_local "WHATSAPP_ALLOWED_CHAT" ""             "$env_file"
-          success "WhatsApp Web configured" ;;
-      2)  # Telegram
-          printf "\n  ${DIM}── Telegram ──${NC}\n"
-          ask_secret "Bot token (from @BotFather)"; local _tok="$REPLY"
-          ask "Your Telegram user ID or @username"; local _user="$REPLY"
-          _upsert_env_line_local "ENABLE_TELEGRAM"       "true"   "$env_file"
-          _upsert_env_line_local "TELEGRAM_BOT_TOKEN"    "$_tok"  "$env_file"
-          _upsert_env_line_local "TELEGRAM_ALLOWED_USER" "$_user" "$env_file"
-          success "Telegram configured" ;;
-      3)  # Discord
-          printf "\n  ${DIM}── Discord ──${NC}\n"
-          ask_secret "Bot token"; local _tok="$REPLY"
-          ask "Allowed user IDs (comma-separated)"; local _users="$REPLY"
-          _upsert_env_line_local "ENABLE_DISCORD"        "true"   "$env_file"
-          _upsert_env_line_local "DISCORD_BOT_TOKEN"     "$_tok"  "$env_file"
-          _upsert_env_line_local "DISCORD_ALLOWED_USERS" "$_users" "$env_file"
-          success "Discord configured" ;;
-      4)  # Slack
-          printf "\n  ${DIM}── Slack ──${NC}\n"
-          ask_secret "Bot token (xoxb-...)"; local _bot="$REPLY"
-          ask_secret "App-level token (xapp-...)"; local _app="$REPLY"
-          ask "Allowed user IDs (optional)" ""; local _users="$REPLY"
-          _upsert_env_line_local "ENABLE_SLACK"          "true"   "$env_file"
-          _upsert_env_line_local "SLACK_BOT_TOKEN"       "$_bot"  "$env_file"
-          _upsert_env_line_local "SLACK_APP_TOKEN"       "$_app"  "$env_file"
-          _upsert_env_line_local "SLACK_ALLOWED_USERS"   "$_users" "$env_file"
-          success "Slack configured" ;;
-      5)  # Matrix
-          printf "\n  ${DIM}── Matrix ──${NC}\n"
-          ask "Homeserver URL" "https://matrix.org"; local _home="$REPLY"
-          ask_secret "Access token"; local _tok="$REPLY"
-          ask "Allowed users (@user:server, comma-separated)"; local _users="$REPLY"
-          _upsert_env_line_local "ENABLE_MATRIX"         "true"   "$env_file"
-          _upsert_env_line_local "MATRIX_HOMESERVER"     "$_home" "$env_file"
-          _upsert_env_line_local "MATRIX_ACCESS_TOKEN"   "$_tok"  "$env_file"
-          _upsert_env_line_local "MATRIX_ALLOWED_USERS"  "$_users" "$env_file"
-          success "Matrix configured" ;;
-      6)  # Mattermost
-          printf "\n  ${DIM}── Mattermost ──${NC}\n"
-          ask "Server URL (https://your-mattermost.example.com)"; local _url="$REPLY"
-          ask_secret "Bot token"; local _tok="$REPLY"
-          ask "Allowed user IDs (optional)" ""; local _users="$REPLY"
-          _upsert_env_line_local "ENABLE_MATTERMOST"        "true"   "$env_file"
-          _upsert_env_line_local "MATTERMOST_URL"           "$_url"  "$env_file"
-          _upsert_env_line_local "MATTERMOST_TOKEN"         "$_tok"  "$env_file"
-          _upsert_env_line_local "MATTERMOST_ALLOWED_USERS" "$_users" "$env_file"
-          success "Mattermost configured" ;;
-      7)  # IRC
-          printf "\n  ${DIM}── IRC ──${NC}\n"
-          ask "Server" "irc.libera.chat"; local _srv="$REPLY"
-          ask "Port" "6697"; local _port="$REPLY"
-          ask "Nick" "uniclaw-bot"; local _nick="$REPLY"
-          ask "Channels (comma-separated)" "#uniclaw"; local _chans="$REPLY"
-          ask "Allowed nicks (optional)" ""; local _users="$REPLY"
-          _upsert_env_line_local "ENABLE_IRC"          "true"   "$env_file"
-          _upsert_env_line_local "IRC_SERVER"          "$_srv"  "$env_file"
-          _upsert_env_line_local "IRC_PORT"            "$_port" "$env_file"
-          _upsert_env_line_local "IRC_NICK"            "$_nick" "$env_file"
-          _upsert_env_line_local "IRC_CHANNELS"        "$_chans" "$env_file"
-          _upsert_env_line_local "IRC_ALLOWED_USERS"   "$_users" "$env_file"
-          success "IRC configured" ;;
-      8)  # Lark
-          printf "\n  ${DIM}── Lark / Feishu ──${NC}\n"
-          ask "App ID"; local _id="$REPLY"; ask_secret "App secret"; local _sec="$REPLY"
-          ask "Allowed user IDs (optional)" ""; local _users="$REPLY"
-          _upsert_env_line_local "ENABLE_LARK"        "true"  "$env_file"
-          _upsert_env_line_local "LARK_APP_ID"        "$_id"  "$env_file"
-          _upsert_env_line_local "LARK_APP_SECRET"    "$_sec" "$env_file"
-          _upsert_env_line_local "LARK_ALLOWED_USERS" "$_users" "$env_file"
-          success "Lark configured" ;;
-      9)  # Email
-          printf "\n  ${DIM}── Email (IMAP + SMTP) ──${NC}\n"
-          ask "IMAP host" "imap.gmail.com"; local _imap="$REPLY"
-          ask "SMTP host" "smtp.gmail.com"; local _smtp="$REPLY"
-          ask "Email address"; local _user="$REPLY"
-          ask_secret "Password (or app password)"; local _pass="$REPLY"
-          ask "Allowed sender addresses (comma-separated)"; local _senders="$REPLY"
-          _upsert_env_line_local "ENABLE_EMAIL"           "true"     "$env_file"
-          _upsert_env_line_local "EMAIL_IMAP_HOST"        "$_imap"   "$env_file"
-          _upsert_env_line_local "EMAIL_SMTP_HOST"        "$_smtp"   "$env_file"
-          _upsert_env_line_local "EMAIL_USERNAME"         "$_user"   "$env_file"
-          _upsert_env_line_local "EMAIL_PASSWORD"         "$_pass"   "$env_file"
-          _upsert_env_line_local "EMAIL_ALLOWED_SENDERS"  "$_senders" "$env_file"
-          success "Email configured" ;;
-      10) # Webhook
-          printf "\n  ${DIM}── Webhook ──${NC}\n"
-          ask "Port" "8080"; local _port="$REPLY"
-          ask_secret "Webhook secret (for HMAC verification)"; local _sec="$REPLY"
-          _upsert_env_line_local "ENABLE_WEBHOOK"  "true"  "$env_file"
-          _upsert_env_line_local "WEBHOOK_SECRET"  "$_sec" "$env_file"
-          _upsert_env_line_local "WEBHOOK_PORT"    "$_port" "$env_file"
-          success "Webhook configured" ;;
-      11) # WhatsApp Business
-          printf "\n  ${DIM}── WhatsApp Business (Meta Cloud API) ──${NC}\n"
-          ask_secret "Permanent access token"; local _tok="$REPLY"
-          ask "Phone number ID"; local _pid="$REPLY"
-          ask "Verify token (for webhook validation)"; local _verify="$REPLY"
-          _upsert_env_line_local "ENABLE_WHATSAPP_BUSINESS"   "true"    "$env_file"
-          _upsert_env_line_local "WHATSAPP_BUSINESS_TOKEN"    "$_tok"   "$env_file"
-          _upsert_env_line_local "WHATSAPP_BUSINESS_PHONE_ID" "$_pid"   "$env_file"
-          _upsert_env_line_local "WHATSAPP_VERIFY_TOKEN"      "$_verify" "$env_file"
-          success "WhatsApp Business configured" ;;
-    esac
-  done
+  _local_configure_channels "$env_file"
 
   # Re-encrypt
   step "─" "Re-encrypting credentials"
@@ -1622,11 +1539,7 @@ cmd_add_channel() {
     info "Start services with: $BIN_DIR/start"
   fi
 
-  printf "\n  ${GREEN}${BOLD}Channel(s) added!${NC}\n"
-  for _ch in "${_selected[@]}"; do
-    [[ "$_ch" == "1" ]] && printf "  Pair WhatsApp: look for the pair code in the logs, then\n  WhatsApp > Linked Devices > Link with phone number\n"
-  done
-  printf "\n"
+  printf "\n  ${GREEN}${BOLD}Channel(s) added!${NC}\n\n"
 }
 
 # ═════════════════════════════════════════════════════════════════════
