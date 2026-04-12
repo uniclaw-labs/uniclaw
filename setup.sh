@@ -1105,7 +1105,7 @@ main() {
     case "${REPLY:-1}" in
       2) exec "$(dirname "${BASH_SOURCE[0]}")/install-local.sh" --dir "$INSTALL_DIR" --add-provider ;;
       3) exec "$(dirname "${BASH_SOURCE[0]}")/install-local.sh" --dir "$INSTALL_DIR" --add-channel ;;
-      *) exec "$(dirname "${BASH_SOURCE[0]}")/install-local.sh" --dir "$INSTALL_DIR" ;;
+      *) exec "$(dirname "${BASH_SOURCE[0]}")/install-local.sh" --dir "$INSTALL_DIR" --fresh ;;
     esac
   fi
 
