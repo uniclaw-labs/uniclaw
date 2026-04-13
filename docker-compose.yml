@@ -38,13 +38,15 @@ services:
     volumes:
       - ./.env:/app/.env:ro
       - ./secrets:/app/secrets:ro
-      - vehicle-session:/app/data
       - teslapy-cache:/app/.teslapy
+    tmpfs:
+      - /app/data:mode=0700,uid=999,gid=999,size=16m
     environment:
       - TOKEN_PERSIST_PATH=/app/data/vehicle_session.json
       - SECRETS_KEY_PATH=/app/secrets/encryption.key
       - VEHICLE_SERVICE_HOST=0.0.0.0
       - VEHICLE_SERVICE_PORT=8100
+      - UNICLAW_DEPLOY_MODE=docker
     depends_on:
       encrypt-decrypt:
         condition: service_completed_successfully
@@ -109,8 +111,10 @@ services:
       - ./zeroclaw/AGENTS.md:/templates/AGENTS.md:ro
       # Persistent state
       - zeroclaw-state:/home/zeroclaw/.zeroclaw/state
-      # Channel OAuth2 tokens written by vehicle-service (read-only)
-      - vehicle-session:/app/channel-data:ro
+      # Channel OAuth2 tokens sourced from vehicle-service's tmpfs at startup
+      # (in-memory only — no secrets persist to disk in Docker mode)
+    tmpfs:
+      - /app/channel-data:mode=0500,size=1m
     depends_on:
       encrypt-decrypt:
         condition: service_completed_successfully
@@ -342,7 +346,6 @@ networks:
     driver: bridge
 
 volumes:
-  vehicle-session:
   teslapy-cache:
   zeroclaw-state:
   ollama-models:

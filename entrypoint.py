@@ -19,13 +19,16 @@ from uniclaw.crypto import decrypt_value, load_key
 
 def decrypt_env():
     """Decrypt *_ENCRYPTED env vars and export them to current process."""
-    env_path = Path(os.environ.get("ENV_FILE", ""))
+    _env_file = os.environ.get("ENV_FILE", "")
+    env_path = Path(_env_file) if _env_file else None
     if not env_path or not env_path.exists():
         env_path = Path("/app/.env") if Path("/app/.env").exists() else Path(".env")
-    key_dir = Path(os.environ.get("SECRETS_KEY_PATH", "")).parent if os.environ.get("SECRETS_KEY_PATH") else None
-    if not key_dir or not key_dir.exists():
+    _key_path_str = os.environ.get("SECRETS_KEY_PATH", "")
+    if _key_path_str:
+        key_path = Path(_key_path_str)
+    else:
         key_dir = Path("/app/secrets") if Path("/app/secrets").exists() else Path("secrets")
-    key_path = key_dir / "encryption.key"
+        key_path = key_dir / "encryption.key"
 
     if not env_path.exists():
         print(f"Error: {env_path} not found", file=sys.stderr)
