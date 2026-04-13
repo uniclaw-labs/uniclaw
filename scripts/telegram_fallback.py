@@ -716,13 +716,6 @@ def _main_menu(rows: list[dict]) -> str:
     return _help_text(rows)
 
 
-def _main_menu(rows: list[dict]) -> str:
-    """Top-level menu: vehicle chooser for multi-vehicle, command list for single."""
-    if len(rows) > 1:
-        return _vehicles_help(rows, header="Choose a vehicle:")
-    return _help_text(rows)
-
-
 def _help_text(rows: list[dict] | None = None) -> str:
     # Build the vehicle selector hint from actual registered vehicles
     if rows:

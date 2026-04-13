@@ -58,6 +58,10 @@ _SEAT_MAP = {
 
 def _build_ssl_context() -> ssl.SSLContext:
     ctx = ssl.create_default_context(cafile=certifi.where())
+    # Kia Connect USA servers do not advertise TLS renegotiation_info (RFC 5746).
+    # OP_LEGACY_SERVER_CONNECT and SECLEVEL=1 are required for the connection to
+    # succeed. Certificate verification (chain + hostname) remains fully enabled —
+    # this only lowers the handshake cipher set, it does NOT disable cert checks.
     ctx.options |= ssl.OP_LEGACY_SERVER_CONNECT
     ctx.set_ciphers("DEFAULT:@SECLEVEL=1")
     return ctx

@@ -13,6 +13,8 @@ _SECRET_PATTERNS = [
     re.compile(r'(?i)"?password"?\s*[:=]\s*"?[^\s",}{]{3,}"?'),  # Password values
     re.compile(r"(?i)Bearer\s+[A-Za-z0-9_.~+/=-]{20,}"),   # Bearer tokens
     re.compile(r"(?i)(api[_-]?key\s*[:=]\s*)[A-Za-z0-9_-]{10,}"),  # API keys
+    # JSON-encoded secrets (e.g. {"password": "secret"} or {"token": "abc"})
+    re.compile(r'(?i)"(password|token|secret|api_key|apikey|access_token|refresh_token|client_secret)"\s*:\s*"[^"]{3,}"'),
 ]
 
 _REDACTED = "***REDACTED***"

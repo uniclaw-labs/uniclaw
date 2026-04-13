@@ -31,6 +31,18 @@ class ProviderRegistrationRequest(BaseModel):
     provider_type: str = Field(..., pattern=r"^[a-z_]+$")
     credentials: dict = Field(...)  # Provider-specific credentials
 
+    @field_validator("credentials")
+    @classmethod
+    def validate_credentials_size(cls, v: dict) -> dict:
+        if len(v) > 20:
+            raise ValueError("credentials must not contain more than 20 keys")
+        for key, val in v.items():
+            if not isinstance(key, str) or len(key) > 128:
+                raise ValueError("credentials keys must be strings of at most 128 characters")
+            if not isinstance(val, str) or len(val) > 4096:
+                raise ValueError("credentials values must be strings of at most 4096 characters")
+        return v
+
 
 class TeslaAuthRequest(BaseModel):
     callback_url: str | None = Field(default=None, max_length=4096)

@@ -8,6 +8,7 @@ services:
       - ./.env:/app/.env
       - ./secrets:/app/secrets
     command: python -m uniclaw.encrypt
+    read_only: false
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -23,6 +24,13 @@ services:
     volumes:
       - teslapy-cache:/app/.teslapy
     command: sh -c "mkdir -p /app/.teslapy && chown -R vehicle:vehicle /app/.teslapy"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - FOWNER
     networks:
       - internal
 
@@ -280,6 +288,8 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
     mem_limit: 8g
     cpus: 2.0
     healthcheck:
