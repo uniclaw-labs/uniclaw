@@ -6,8 +6,6 @@ import Dashboard from "../Dashboard";
 import { useAuthStore } from "../../stores/authStore";
 import * as vehicleHook from "../../hooks/useVehicles";
 import * as vehiclesApi from "../../api/vehicles";
-import { load } from "@tauri-apps/plugin-store";
-import { invoke } from "@tauri-apps/api/core";
 import * as router from "react-router-dom";
 
 vi.mock("react-router-dom", async (importOriginal) => {
@@ -65,31 +63,20 @@ describe("Dashboard", () => {
   });
 
   it("retry button loads store credentials and authenticates", async () => {
-    const mockAuthenticate = vi.fn();
+    const mockRefresh = vi.fn().mockResolvedValue(true);
     useAuthStore.setState({
       token: null,
       expiresAt: null,
       error: "Auth failed",
-      authenticate: mockAuthenticate,
-    });
-
-    const mockStore = (await vi.mocked(load)("test.json")) as unknown as {
-      get: ReturnType<typeof vi.fn>;
-    };
-    mockStore.get.mockImplementation(async (key: string) => {
-      if (key === "oauth_client_id") return "desktop";
-      if (key === "oauth_client_secret") return "secret123";
-      return null;
+      refreshFromStoredCredentials: mockRefresh,
     });
 
     const user = userEvent.setup();
     renderWithProviders(<Dashboard />);
-    // decrypt_store_value returns the plaintext secret
-    vi.mocked(invoke).mockResolvedValueOnce("secret123");
     await user.click(screen.getByText("Retry"));
 
     await waitFor(() => {
-      expect(mockAuthenticate).toHaveBeenCalledWith("desktop", "secret123");
+      expect(mockRefresh).toHaveBeenCalled();
     });
   });
 

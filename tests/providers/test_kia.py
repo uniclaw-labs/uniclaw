@@ -1415,6 +1415,7 @@ class TestKiaAuthManagerGaps:
         mgr._login_error = None
         mgr._otp_attempts = 0
         mgr._max_otp_attempts = 5
+        mgr._encryption_key = None
         return mgr
 
     @pytest.mark.asyncio

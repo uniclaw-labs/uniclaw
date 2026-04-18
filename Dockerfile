@@ -48,6 +48,8 @@ COPY --chown=vehicle:vehicle zeroclaw/SOUL.md.tmpl zeroclaw/SOUL.md.tmpl
 COPY --chown=vehicle:vehicle zeroclaw/config.base.toml.tmpl zeroclaw/config.base.toml.tmpl
 COPY --chown=vehicle:vehicle Dockerfile ./
 COPY --chown=vehicle:vehicle docker-compose.yml ./
+COPY --chown=vehicle:vehicle scripts/ scripts/
+COPY --chown=vehicle:vehicle install-local.sh ./
 
 ENV PYTHONPATH="/app:${PYTHONPATH}"
 

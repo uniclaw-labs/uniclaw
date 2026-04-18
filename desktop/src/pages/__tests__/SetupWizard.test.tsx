@@ -48,8 +48,14 @@ const mockSubmitProviderOtp = vi.mocked(submitProviderOtp);
 
 // ── Helpers ──────────────────────────────────────────────────────────
 
+/** Advance from deploy_mode step to docker step by clicking Continue. */
+async function goToDockerStep(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: /continue/i }));
+}
+
 /** Advance from docker step to provider step by clicking Next. */
 async function goToProviderStep(user: ReturnType<typeof userEvent.setup>) {
+  await goToDockerStep(user);
   const nextBtn = screen.getByRole("button", { name: /next/i });
   await user.click(nextBtn);
 }
@@ -282,67 +288,82 @@ describe("FieldInput", () => {
 // ═════════════════════════════════════════════════════════════════════
 
 describe("Docker Check step", () => {
-  it("shows loading state when checking Docker", () => {
+  it("shows loading state when checking Docker", async () => {
     mockDockerCheckReturn.data = undefined;
     mockDockerCheckReturn.isLoading = true;
+    const user = userEvent.setup();
     renderWithProviders(<SetupWizard />);
+    await goToDockerStep(user);
     expect(screen.getByText("Checking Docker...")).toBeInTheDocument();
   });
 
-  it("shows Docker running and compose available", () => {
+  it("shows Docker running and compose available", async () => {
+    const user = userEvent.setup();
     renderWithProviders(<SetupWizard />);
+    await goToDockerStep(user);
     expect(screen.getByText("Docker is running")).toBeInTheDocument();
     expect(screen.getByText(/Compose v2\.29\.1/)).toBeInTheDocument();
   });
 
-  it("shows Docker not running", () => {
+  it("shows Docker not running", async () => {
     mockDockerCheckReturn.data = {
       docker_running: false,
       compose_available: true,
       compose_version: "2.29.1",
     };
+    const user = userEvent.setup();
     renderWithProviders(<SetupWizard />);
+    await goToDockerStep(user);
     expect(screen.getByText("Docker is not running")).toBeInTheDocument();
   });
 
-  it("shows Compose not found", () => {
+  it("shows Compose not found", async () => {
     mockDockerCheckReturn.data = {
       docker_running: true,
       compose_available: false,
     };
+    const user = userEvent.setup();
     renderWithProviders(<SetupWizard />);
+    await goToDockerStep(user);
     expect(screen.getByText("Docker Compose not found")).toBeInTheDocument();
   });
 
-  it("disables Next when Docker is not running", () => {
+  it("disables Next when Docker is not running", async () => {
     mockDockerCheckReturn.data = {
       docker_running: false,
       compose_available: true,
     };
+    const user = userEvent.setup();
     renderWithProviders(<SetupWizard />);
+    await goToDockerStep(user);
     const nextBtn = screen.getByRole("button", { name: /next/i });
     expect(nextBtn).toBeDisabled();
   });
 
-  it("disables Next when Compose is not available", () => {
+  it("disables Next when Compose is not available", async () => {
     mockDockerCheckReturn.data = {
       docker_running: true,
       compose_available: false,
     };
+    const user = userEvent.setup();
     renderWithProviders(<SetupWizard />);
+    await goToDockerStep(user);
     const nextBtn = screen.getByRole("button", { name: /next/i });
     expect(nextBtn).toBeDisabled();
   });
 
-  it("enables Next when Docker and Compose are both available", () => {
+  it("enables Next when Docker and Compose are both available", async () => {
+    const user = userEvent.setup();
     renderWithProviders(<SetupWizard />);
+    await goToDockerStep(user);
     const nextBtn = screen.getByRole("button", { name: /next/i });
     expect(nextBtn).not.toBeDisabled();
   });
 
   it("renders sidebar with all step labels", () => {
     renderWithProviders(<SetupWizard />);
-    expect(screen.getByText("Docker")).toBeInTheDocument();
+    expect(screen.getByText("Deploy")).toBeInTheDocument();
+    expect(screen.getAllByText("Docker").length).toBeGreaterThan(0);
     expect(screen.getByText("Provider")).toBeInTheDocument();
     // "Credentials" step is only shown when a non-demo provider with fields is selected
     expect(screen.getByText("Channels")).toBeInTheDocument();
@@ -882,8 +903,8 @@ describe("handleLaunch - errors", () => {
 
     await user.click(screen.getByRole("button", { name: /launch uniclaw/i }));
 
-    // Advance through all 30 health check polls (30 * 2000ms = 60000ms)
-    for (let i = 0; i < 30; i++) {
+    // Advance through all 90 health check polls (90 * 2000ms = 3 min)
+    for (let i = 0; i < 90; i++) {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(2100);
       });

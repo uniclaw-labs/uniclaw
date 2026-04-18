@@ -1,6 +1,6 @@
 [package]
 name = "uniclaw-desktop"
-version = "0.2.0"
+version = "0.1.0"
 description = "UniClaw Desktop — Vehicle Dashboard"
 authors = ["UniClaw Contributors"]
 license = "Apache-2.0 OR MIT"

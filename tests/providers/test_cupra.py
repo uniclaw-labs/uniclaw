@@ -315,13 +315,14 @@ class TestCupraClient_ClientDeep1:
     """Tests for providers.cupra.client.CupraClient."""
 
     def _make(self):
-        from providers.cupra.client import CupraClient
+        from providers.cupra.client import _DEFAULT_CLIENT_ID, CupraClient
         c = _make_client(CupraClient)
         c.username = "user"
         c.password = "pass"
         c.vehicles = []
         c.last_request_id = None
         c._id_token = None
+        c._client_id = _DEFAULT_CLIENT_ID
         return c
 
     # -- Lines 51-52: _build_ssl_context

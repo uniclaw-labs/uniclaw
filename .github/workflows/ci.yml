@@ -136,7 +136,11 @@ jobs:
       - name: Rust coverage (lcov)
         if: always()
         working-directory: desktop/src-tauri
-        run: cargo llvm-cov --lcov --output-path rust-lcov.info --ignore-filename-regex='(tray|lib|main|_commands)\.rs'
+        run: |
+          # tauri::generate_context!() requires dist/ to exist at compile time.
+          # Create it in case the frontend build step was skipped due to an earlier failure.
+          mkdir -p ../dist
+          cargo llvm-cov --lcov --output-path rust-lcov.info --ignore-filename-regex='(tray|lib|main|_commands)\.rs'
 
       - name: Upload Rust coverage
         uses: actions/upload-artifact@v4
@@ -250,9 +254,12 @@ jobs:
           PY
 
       - name: Gitleaks scan
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          GL_VER=$(curl -sf https://api.github.com/repos/gitleaks/gitleaks/releases/latest \
+            | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'][1:])")
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GL_VER}/gitleaks_${GL_VER}_linux_x64.tar.gz" \
+            | tar -xz gitleaks
+          ./gitleaks detect --source . --redact --exit-code 1 --config .gitleaks.toml
 
       - name: Upload security reports
         if: always()

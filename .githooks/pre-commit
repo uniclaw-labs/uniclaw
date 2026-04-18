@@ -20,13 +20,25 @@ fi
 STAGED_TS_FULL=$(git diff --cached --name-only --diff-filter=ACM \
     | grep -E '^desktop/src/.*\.(ts|tsx|js|jsx)$' || true)
 
+# ── TypeScript/JavaScript: ESLint ─────────────────────────────────────────────
+# Collect only staged files under desktop/src/ to avoid linting config/build files
+STAGED_TS_FULL=$(git diff --cached --name-only --diff-filter=ACM \
+    | grep -E '^desktop/src/.*\.(ts|tsx|js|jsx)$' || true)
+
 if [ -n "$STAGED_TS_FULL" ]; then
-    echo "pre-commit: ESLint on staged TypeScript files..."
-    # Strip the leading "desktop/" so paths are relative to the desktop/ dir
-    TS_FILES=$(echo "$STAGED_TS_FULL" | sed 's|^desktop/||')
-    if ! (cd desktop && npx eslint --no-warn-ignored $TS_FILES); then
-        echo "pre-commit: ESLint found errors — fix them before committing."
-        PASS=false
+    # Skip if no ESLint config exists (project may not have it configured yet)
+    if [ ! -f desktop/eslint.config.js ] && [ ! -f desktop/eslint.config.mjs ] && \
+       [ ! -f desktop/eslint.config.cjs ] && [ ! -f desktop/.eslintrc.js ] && \
+       [ ! -f desktop/.eslintrc.json ] && [ ! -f desktop/.eslintrc.yml ]; then
+        echo "pre-commit: no ESLint config found in desktop/ — skipping TypeScript lint."
+    else
+        echo "pre-commit: ESLint on staged TypeScript files..."
+        # Strip the leading "desktop/" so paths are relative to the desktop/ dir
+        TS_FILES=$(echo "$STAGED_TS_FULL" | sed 's|^desktop/||')
+        if ! (cd desktop && npx eslint --no-warn-ignored $TS_FILES); then
+            echo "pre-commit: ESLint found errors — fix them before committing."
+            PASS=false
+        fi
     fi
 fi
 

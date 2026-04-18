@@ -89,7 +89,7 @@ if __name__ == "__main__":
     # In local (non-Docker) mode reject wildcard binds — they expose the API
     # on all network interfaces, including LAN/WiFi.
     deploy_mode = os.environ.get("UNICLAW_DEPLOY_MODE", "local").strip().lower()
-    if deploy_mode == "local" and bind_host in ("0.0.0.0", "::"):
+    if deploy_mode == "local" and bind_host in ("0.0.0.0", "::"):  # nosec B104 - rejecting wildcard, not binding
         print(
             "ERROR: VEHICLE_SERVICE_HOST=0.0.0.0 is not allowed in local mode — "
             "it would expose the vehicle API on all network interfaces. "

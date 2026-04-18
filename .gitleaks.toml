@@ -1,0 +1,25 @@
+title = "UniClaw gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+  description = "Allowlist for known false positives in UniClaw"
+
+  # Placeholder strings used in documentation and example files
+  stopwords = [
+    "YOUR_TOKEN",
+    # BYD protocol constant (public API identifier)
+    "byd_eu_secret_2023",
+    # Kia-service fake key used in test/protocol code
+    "sydnat-9kykci-Kuhtep-h5nK",
+    # Cupra public API UUID (not a secret)
+    "afb0f7a6-4f7f-4c9f-a0f9-8d2c0e2e4c1a",
+  ]
+
+  # Files that intentionally contain example/placeholder values
+  paths = [
+    '''(^|\/)\.env\.example$''',
+    '''(^|\/)README\.md$''',
+    '''(^|\/)SETUP\.md$''',
+  ]

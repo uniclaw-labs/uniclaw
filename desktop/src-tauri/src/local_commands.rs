@@ -47,8 +47,7 @@ fn script_path(app: &AppHandle) -> PathBuf {
 
 /// Merge supplied key/value entries into `.env` using shared encryption logic.
 fn write_env(install_dir: &Path, entries: &HashMap<String, String>) -> Result<(), String> {
-    std::fs::create_dir_all(install_dir)
-        .map_err(|e| format!("Cannot create install dir: {e}"))?;
+    std::fs::create_dir_all(install_dir).map_err(|e| format!("Cannot create install dir: {e}"))?;
 
     let env_path = install_dir.join(".env");
     let existing = std::fs::read_to_string(&env_path).unwrap_or_default();
@@ -159,10 +158,7 @@ pub async fn local_start(app: AppHandle, install_dir: String) -> Result<String, 
     if !start_bin.exists() {
         let script = script_path(&app);
         if !script.exists() {
-            return Err(format!(
-                "setup.sh not found at {}",
-                script.display()
-            ));
+            return Err(format!("setup.sh not found at {}", script.display()));
         }
 
         let install_output = tokio::process::Command::new("bash")
@@ -233,8 +229,8 @@ pub async fn local_tail_log(install_dir: String, lines: usize) -> Result<String,
     if !log_path.exists() {
         return Ok("(log file not found — service may not have started yet)".into());
     }
-    let content = std::fs::read_to_string(&log_path)
-        .map_err(|e| format!("Cannot read log: {e}"))?;
+    let content =
+        std::fs::read_to_string(&log_path).map_err(|e| format!("Cannot read log: {e}"))?;
     let tail: Vec<&str> = content.lines().rev().take(lines).collect();
     Ok(tail.into_iter().rev().collect::<Vec<_>>().join("\n"))
 }

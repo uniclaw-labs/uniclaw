@@ -1020,6 +1020,7 @@ _mode_add_provider() {
     success "Vehicle service restarted"
     local _tok
     _tok=$(grep '^VEHICLE_API_TOKEN=' secrets/runtime.env 2>/dev/null | head -1 | cut -d= -f2-)
+    # shellcheck disable=SC2016  # single-quotes intentional: showing a literal command the user can run
     [[ -z "$_tok" ]] && _tok='$(grep VEHICLE_API_TOKEN secrets/runtime.env | cut -d= -f2)'
     info "Check authentication:"
     printf "     ${DIM}curl -s localhost:8100/providers/%s/auth/status \\${NC}\n" "$PROVIDER_SLUG"

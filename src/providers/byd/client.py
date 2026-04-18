@@ -46,7 +46,7 @@ def _sign_request(params: dict, timestamp: str, app_secret: str) -> str:
     sorted_keys = sorted(params.keys())
     sign_str = "&".join(f"{k}={params[k]}" for k in sorted_keys if params[k])
     sign_str += f"&timestamp={timestamp}&key={app_secret}"
-    return hashlib.md5(sign_str.encode(), usedforsecurity=False).hexdigest()  # noqa: S324
+    return hashlib.md5(sign_str.encode(), usedforsecurity=False).hexdigest()
 
 
 class BydClient:
@@ -169,7 +169,7 @@ class BydClient:
         """
         try:
             timestamp = str(int(time.time() * 1000))
-            password_hash = hashlib.md5(self.password.encode(), usedforsecurity=False).hexdigest()  # noqa: S324 — BYD protocol requirement
+            password_hash = hashlib.md5(self.password.encode(), usedforsecurity=False).hexdigest()
             body = {
                 "username": self.username,
                 "password": password_hash,

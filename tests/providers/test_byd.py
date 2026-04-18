@@ -274,7 +274,7 @@ class TestBydClient:
 
     def test_sign_request(self):
         from providers.byd.client import _sign_request
-        result = _sign_request({"a": "1", "b": "2"}, "12345")
+        result = _sign_request({"a": "1", "b": "2"}, "12345", "secret")
         assert isinstance(result, str)
         assert len(result) == 32  # MD5 hex digest
 

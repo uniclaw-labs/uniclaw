@@ -114,6 +114,9 @@ sys.exit(0)
 
 
 TESLAPY_ADAPTER = REPO_ROOT / "src" / "providers" / "tesla" / "teslapy_adapter.py"
+# In Docker test container the src/ layout is flattened to providers/
+if not TESLAPY_ADAPTER.exists():
+    TESLAPY_ADAPTER = REPO_ROOT / "providers" / "tesla" / "teslapy_adapter.py"
 
 
 class TestTeslaPIILogs:

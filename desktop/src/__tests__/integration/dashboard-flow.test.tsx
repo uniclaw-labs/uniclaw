@@ -380,9 +380,9 @@ describe("Dashboard integration flow", () => {
     const addButton = screen.getByText("Add Vehicle");
     await user.click(addButton);
 
-    // SetupWizard should appear with Docker step
+    // SetupWizard should appear with deploy_mode step (Design: Deploy → Docker → ...)
     await waitFor(() => {
-      expect(screen.getByText("Docker")).toBeInTheDocument();
+      expect(screen.getByText("Deployment Mode")).toBeInTheDocument();
     });
   });
 });

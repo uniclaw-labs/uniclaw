@@ -219,7 +219,7 @@ class CupraClient:
         # Get the login page / CSRF token
         auth_params = {
             "response_type": "code id_token token",
-            "client_id": CLIENT_ID,
+            "client_id": self._client_id,
             "redirect_uri": REDIRECT_URI,
             "scope": SCOPE,
             "nonce": str(uuid.uuid4()),
@@ -271,7 +271,7 @@ class CupraClient:
             "hmac": hmac_value,
         }
 
-        login_submit_url = f"{AUTH_BASE}/signin-service/v1/{CLIENT_ID}/login/identifier"
+        login_submit_url = f"{AUTH_BASE}/signin-service/v1/{self._client_id}/login/identifier"
 
         logger.debug("POST %s (CUPRA login)", login_submit_url)
         try:
@@ -355,7 +355,7 @@ class CupraClient:
 
         token_body = {
             "grant_type": "authorization_code",
-            "client_id": CLIENT_ID,
+            "client_id": self._client_id,
             "code": auth_code,
             "redirect_uri": REDIRECT_URI,
         }
@@ -405,7 +405,7 @@ class CupraClient:
 
         refresh_body = {
             "grant_type": "refresh_token",
-            "client_id": CLIENT_ID,
+            "client_id": self._client_id,
             "refresh_token": self._refresh_token,
         }
 

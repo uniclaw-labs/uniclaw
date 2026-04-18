@@ -86,7 +86,12 @@ describe("SetupWizard integration flow", () => {
   });
 
   it("shows Docker check step first", async () => {
+    const user = userEvent.setup();
     renderApp();
+
+    // Navigate past deploy mode step
+    await waitFor(() => screen.getByRole("button", { name: /continue/i }));
+    await user.click(screen.getByRole("button", { name: /continue/i }));
 
     // Wait for docker check query to resolve and render
     await waitFor(() => {
@@ -99,6 +104,10 @@ describe("SetupWizard integration flow", () => {
   it("navigates from Docker step to Provider selection", async () => {
     const user = userEvent.setup();
     renderApp();
+
+    // Navigate past deploy mode step
+    await waitFor(() => screen.getByRole("button", { name: /continue/i }));
+    await user.click(screen.getByRole("button", { name: /continue/i }));
 
     // Wait for Docker step to render
     await waitFor(() => {
@@ -123,6 +132,10 @@ describe("SetupWizard integration flow", () => {
     const user = userEvent.setup();
     renderApp();
 
+    // Navigate past deploy mode step
+    await waitFor(() => screen.getByRole("button", { name: /continue/i }));
+    await user.click(screen.getByRole("button", { name: /continue/i }));
+
     // Step 1: Docker — wait and advance
     await waitFor(() => {
       expect(screen.getByText(/Docker is running/i)).toBeInTheDocument();
@@ -145,6 +158,10 @@ describe("SetupWizard integration flow", () => {
   it("shows provider credential fields for Kia", async () => {
     const user = userEvent.setup();
     renderApp();
+
+    // Navigate past deploy mode step
+    await waitFor(() => screen.getByRole("button", { name: /continue/i }));
+    await user.click(screen.getByRole("button", { name: /continue/i }));
 
     // Docker step
     await waitFor(() => {
@@ -176,15 +193,19 @@ describe("SetupWizard integration flow", () => {
     // Try to navigate to dashboard
     renderApp(["/"]);
 
-    // Should be redirected to setup wizard
+    // Should be redirected to setup wizard (deploy_mode step shown first)
     await waitFor(() => {
-      expect(screen.getByText("Docker")).toBeInTheDocument();
+      expect(screen.getByText("Deployment Mode")).toBeInTheDocument();
     });
   });
 
   it("shows channel selection after credentials", async () => {
     const user = userEvent.setup();
     renderApp();
+
+    // Navigate past deploy mode step
+    await waitFor(() => screen.getByRole("button", { name: /continue/i }));
+    await user.click(screen.getByRole("button", { name: /continue/i }));
 
     // Docker
     await waitFor(() => {
@@ -211,6 +232,10 @@ describe("SetupWizard integration flow", () => {
   it("proceeds through wizard to AI step with demo provider", async () => {
     const user = userEvent.setup();
     renderApp();
+
+    // Navigate past deploy mode step
+    await waitFor(() => screen.getByRole("button", { name: /continue/i }));
+    await user.click(screen.getByRole("button", { name: /continue/i }));
 
     // Docker
     await waitFor(() => {
@@ -240,6 +265,10 @@ describe("SetupWizard integration flow", () => {
   it("can go back through steps", async () => {
     const user = userEvent.setup();
     renderApp();
+
+    // Navigate past deploy mode step
+    await waitFor(() => screen.getByRole("button", { name: /continue/i }));
+    await user.click(screen.getByRole("button", { name: /continue/i }));
 
     // Docker
     await waitFor(() => {
