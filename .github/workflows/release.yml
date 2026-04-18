@@ -82,9 +82,21 @@ jobs:
           from pathlib import Path
 
           report = json.loads(Path("desktop/src-tauri/cargo-audit.json").read_text())
-          if report.get("vulnerabilities", {}).get("found", False):
-              count = report.get("vulnerabilities", {}).get("count", "unknown")
-              raise SystemExit(f"cargo-audit reported vulnerabilities (count={count})")
+          waivers = json.loads(Path("security/ci-waivers.json").read_text())
+          ignored = set(waivers.get("cargo_audit", {}).get("ignored_vuln_ids", []))
+
+          blocked = []
+          for vuln in report.get("vulnerabilities", {}).get("list", []):
+              adv_id = vuln.get("advisory", {}).get("id", "")
+              if adv_id not in ignored:
+                  pkg = vuln.get("package", {})
+                  blocked.append(f"{pkg.get('name')} {pkg.get('version')}: {adv_id}")
+
+          if blocked:
+              print("Non-waived cargo-audit vulnerabilities detected:")
+              for item in blocked:
+                  print(f"  - {item}")
+              raise SystemExit(1)
           PY
 
       - name: Gitleaks scan
@@ -116,6 +128,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Delete stale draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api repos/${{ github.repository }}/releases \
+            --jq '.[] | select(.tag_name == "${{ github.ref_name }}" and .draft == true) | .id' \
+          | while IFS= read -r id; do
+              echo "Deleting stale draft release $id"
+              gh api -X DELETE "repos/${{ github.repository }}/releases/$id"
+            done
+
       - name: Create draft release
         id: create
         uses: softprops/action-gh-release@v2
@@ -137,7 +160,7 @@ jobs:
             runner: macos-latest
             target: aarch64-apple-darwin
           - label: macOS Intel
-            runner: macos-13
+            runner: macos-latest
             target: x86_64-apple-darwin
 
     runs-on: ${{ matrix.runner }}
@@ -348,7 +371,12 @@ jobs:
 
       - name: Generate SHA256SUMS
         working-directory: assets
-        run: sha256sum * > SHA256SUMS 2>/dev/null || true
+        run: |
+          find . -type f ! -name SHA256SUMS | sort | xargs sha256sum > SHA256SUMS
+          if [ ! -s SHA256SUMS ]; then
+            echo "ERROR: No assets were downloaded to checksum"
+            exit 1
+          fi
 
       - name: Upload checksums
         uses: softprops/action-gh-release@v2

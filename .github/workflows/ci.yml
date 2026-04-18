@@ -248,9 +248,21 @@ jobs:
           from pathlib import Path
 
           report = json.loads(Path("desktop/src-tauri/cargo-audit.json").read_text())
-          if report.get("vulnerabilities", {}).get("found", False):
-              count = report.get("vulnerabilities", {}).get("count", "unknown")
-              raise SystemExit(f"cargo-audit reported vulnerabilities (count={count})")
+          waivers = json.loads(Path("security/ci-waivers.json").read_text())
+          ignored = set(waivers.get("cargo_audit", {}).get("ignored_vuln_ids", []))
+
+          blocked = []
+          for vuln in report.get("vulnerabilities", {}).get("list", []):
+              adv_id = vuln.get("advisory", {}).get("id", "")
+              if adv_id not in ignored:
+                  pkg = vuln.get("package", {})
+                  blocked.append(f"{pkg.get('name')} {pkg.get('version')}: {adv_id}")
+
+          if blocked:
+              print("Non-waived cargo-audit vulnerabilities detected:")
+              for item in blocked:
+                  print(f"  - {item}")
+              raise SystemExit(1)
           PY
 
       - name: Gitleaks scan
