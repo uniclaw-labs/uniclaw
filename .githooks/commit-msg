@@ -1,26 +1,104 @@
 #!/usr/bin/env bash
-# commit-msg hook: rejects commits where any message line exceeds 100 characters.
-# Comment lines (starting with #) are ignored.
+# commit-msg hook — enforces Conventional Commits format.
+# Compatible with bash 3.2 (macOS built-in).
+#
+# Rules:
+#   1. Subject must match: <type>[(<scope>)][!]: <description>
+#      Valid types: feat fix chore docs style refactor test perf ci build revert
+#   2. Subject line must be <= 72 characters.
+#   3. Subject must not end with a period.
+#   4. A body is required — commits with only a subject line are rejected.
+#   5. Line 2 must be blank (subject/body separator).
+#   6. All body lines must be <= 100 characters.
+#
 # Install: git config core.hooksPath .githooks
-MAX=100
+
 COMMIT_MSG_FILE="$1"
 ERRORS=0
 
-while IFS= read -r line || [ -n "$line" ]; do
-    # Skip git comment lines
+VALID_TYPES="feat|fix|chore|docs|style|refactor|test|perf|ci|build|revert"
+SUBJECT_MAX=72
+BODY_MAX=100
+
+# ── Read non-comment lines into an indexed array (bash 3.2 safe) ──────────────
+LINES=()
+while IFS= read -r line || [[ -n "$line" ]]; do
     [[ "$line" == \#* ]] && continue
-    len=${#line}
-    if (( len > MAX )); then
-        echo "commit-msg: line exceeds ${MAX} chars (${len} chars):"
+    LINES+=("$line")
+done < "$COMMIT_MSG_FILE"
+
+# Strip trailing blank lines
+while [[ ${#LINES[@]} -gt 0 ]]; do
+    last=$(( ${#LINES[@]} - 1 ))
+    [[ -n "${LINES[$last]}" ]] && break
+    unset "LINES[$last]"
+    LINES=("${LINES[@]}")
+done
+
+if [[ ${#LINES[@]} -eq 0 ]]; then
+    echo "commit-msg: Empty commit message."
+    exit 1
+fi
+
+SUBJECT="${LINES[0]}"
+
+# Rule 1 — Conventional Commits subject format (grep -E for bash 3.2 regex)
+if ! echo "$SUBJECT" | grep -qE \
+        "^(${VALID_TYPES})(\([^)]+\))?!?: .+"; then
+    echo "commit-msg: Subject must use Conventional Commits format."
+    echo "  Expected: <type>[(<scope>)][!]: <description>"
+    echo "  Valid types: feat, fix, chore, docs, style, refactor, test, perf,"
+    echo "               ci, build, revert"
+    echo "  Got: $SUBJECT"
+    ERRORS=$(( ERRORS + 1 ))
+fi
+
+# Rule 2 — Subject length
+if (( ${#SUBJECT} > SUBJECT_MAX )); then
+    echo "commit-msg: Subject line exceeds ${SUBJECT_MAX} chars (${#SUBJECT} chars):"
+    echo "  $SUBJECT"
+    ERRORS=$(( ERRORS + 1 ))
+fi
+
+# Rule 3 — No trailing period on subject
+if [[ "$SUBJECT" == *. ]]; then
+    echo "commit-msg: Subject must not end with a period."
+    echo "  Got: $SUBJECT"
+    ERRORS=$(( ERRORS + 1 ))
+fi
+
+# Rule 4 — Body is required (need subject + blank line + at least one body line)
+if [[ ${#LINES[@]} -lt 3 ]]; then
+    echo "commit-msg: A body is required. Explain *why* this change is being made."
+    echo "  Format:"
+    echo "    <type>[(<scope>)]: <description>"
+    echo ""
+    echo "    <body explaining the motivation and context>"
+    ERRORS=$(( ERRORS + 1 ))
+fi
+
+# Rule 5 — Blank separator between subject and body
+if [[ ${#LINES[@]} -gt 1 && -n "${LINES[1]}" ]]; then
+    echo "commit-msg: Line 2 must be blank (subject/body separator)."
+    echo "  Got: ${LINES[1]}"
+    ERRORS=$(( ERRORS + 1 ))
+fi
+
+# Rule 6 — Body line length
+for (( i=2; i<${#LINES[@]}; i++ )); do
+    line="${LINES[$i]}"
+    if (( ${#line} > BODY_MAX )); then
+        echo "commit-msg: Body line $((i+1)) exceeds ${BODY_MAX} chars (${#line} chars):"
         echo "  $line"
         ERRORS=$(( ERRORS + 1 ))
     fi
-done < "$COMMIT_MSG_FILE"
+done
 
 if (( ERRORS > 0 )); then
     echo ""
-    echo "commit-msg: Rejected. Shorten the above line(s) to <= ${MAX} characters."
+    echo "commit-msg: Rejected. Fix the above issue(s) and recommit."
     exit 1
 fi
 
 exit 0
+
