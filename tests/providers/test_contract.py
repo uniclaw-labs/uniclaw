@@ -27,11 +27,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from uniclaw.errors import AuthError, RateError, VehicleApiError
 from tests.helpers.aiohttp_mocks import (
     MockResponse,
     make_mock_session,
 )
+from uniclaw.errors import AuthError, RateError, VehicleApiError
 
 # ═══════════════════════════════════════════════════════════════════════
 #  Constants

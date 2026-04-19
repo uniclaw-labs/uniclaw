@@ -1,10 +1,10 @@
 """OnStar provider -- wraps OnStarClient into VehicleProvider."""
 
 
+from providers._utils import safe_float as _safe_float
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
-from providers._utils import safe_float as _safe_float
 
 from .client import OnStarClient
 

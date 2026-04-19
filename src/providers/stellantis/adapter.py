@@ -1,12 +1,12 @@
 """Stellantis Connected Vehicle provider — wraps StellantisClient into VehicleProvider."""
 
 
-from uniclaw.errors import AuthError, VehicleApiError
-from uniclaw.logging import get_logger
-from uniclaw.provider import VehicleInfo, VehicleProvider
 from providers._utils import km_to_miles as _km_to_miles
 from providers._utils import safe_float as _safe_float
 from providers._utils import safe_int as _safe_int
+from uniclaw.errors import AuthError, VehicleApiError
+from uniclaw.logging import get_logger
+from uniclaw.provider import VehicleInfo, VehicleProvider
 
 from .client import StellantisClient
 

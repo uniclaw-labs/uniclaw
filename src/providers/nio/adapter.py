@@ -3,10 +3,10 @@
 
 import contextlib
 
+from providers._utils import safe_int as _safe_int
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
-from providers._utils import safe_int as _safe_int
 
 from .client import NioClient
 

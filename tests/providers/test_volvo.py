@@ -7,8 +7,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from uniclaw.errors import AuthError, VehicleApiError
-from uniclaw.provider import VehicleInfo
 from tests.helpers.aiohttp_mocks import (
     MockResponse,
     make_mock_session,
@@ -17,6 +15,8 @@ from tests.providers.conftest import (
     EXPECTED_DOOR_KEYS,
     EXPECTED_STATUS_KEYS,
 )
+from uniclaw.errors import AuthError, VehicleApiError
+from uniclaw.provider import VehicleInfo
 
 # -- Shared helpers --------------------------------------------------------
 

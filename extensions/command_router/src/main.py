@@ -887,7 +887,11 @@ async def _forward_to_ollama(body: dict) -> Response | dict:
 
     if resp.status_code >= 400:
         logger.warning("Ollama proxy returned %s: %s", resp.status_code, resp.text[:500])
-        return _make_text_response("I hit a temporary model issue. Please send your command again.")
+        return Response(
+            content=resp.content,
+            status_code=resp.status_code,
+            media_type="application/json",
+        )
 
     return Response(
         content=resp.content,

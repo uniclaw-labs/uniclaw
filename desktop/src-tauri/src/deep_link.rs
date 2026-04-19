@@ -94,9 +94,7 @@ mod tests {
 
     #[test]
     fn handles_url_encoded_params() {
-        let urls = vec![parse(
-            "uniclaw://oauth/callback?code=abc%20def&state=x%26y",
-        )];
+        let urls = vec![parse("uniclaw://oauth/callback?code=abc%20def&state=x%26y")];
         let cbs = parse_oauth_callbacks(&urls);
         assert_eq!(cbs[0].code, "abc def");
         assert_eq!(cbs[0].state, "x&y");

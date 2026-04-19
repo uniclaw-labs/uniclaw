@@ -1033,8 +1033,14 @@ class TestHandleToolResult:
     def test_write_commands_format_success(self, command):
         messages = [_tool_msg(json.dumps({"status": "ok"}))]
         resp = self._handle(messages, command)
-        content = resp["choices"][0]["message"]["content"]
-        # All successful write commands should NOT contain "Failed"
+        choice = resp["choices"][0]
+        if command in {"lock", "unlock"}:
+            # Lock/unlock now trigger a status verification tool call.
+            assert choice["finish_reason"] == "tool_calls"
+            return
+
+        content = choice["message"]["content"]
+        # All other successful write commands should NOT contain "Failed"
         assert "Failed" not in content
 
     def test_api_error_formats_failure(self):
@@ -1057,7 +1063,7 @@ class TestHandleToolResult:
 
     def test_response_includes_menu(self):
         messages = [_tool_msg(json.dumps({"status": "ok"}))]
-        resp = self._handle(messages, "lock")
+        resp = self._handle(messages, "refresh")
         content = resp["choices"][0]["message"]["content"]
         assert "UniClaw Commands" in content
 
@@ -1755,13 +1761,13 @@ class TestChatCompletionsEndpoint:
             "_ts": time.time(),
             "vehicle_id": "v1",
             "vehicle_name": "Test EV9",
-            "pending_command": "lock",
+            "pending_command": "refresh",
         }
 
         body = _chat_request(
             [
                 sys_msg,
-                _user_msg("2"),
+                _user_msg("9"),
                 _assistant_msg(
                     tool_calls=[
                         {
@@ -2957,7 +2963,7 @@ class TestZeroClawFormatIntegration:
 
     @pytest.mark.asyncio
     async def test_lock_tool_result_zeroclaw_format(self, client):
-        """Lock command result parses correctly from ZeroClaw format."""
+        """Lock command result in ZeroClaw format should trigger status verification."""
         from extensions.command_router.src.main import _session_key_from_messages, _sessions
 
         sys_msg = _system_msg()
@@ -2988,8 +2994,13 @@ class TestZeroClawFormatIntegration:
         )
         resp = await client.post("/v1/chat/completions", json=body)
         data = resp.json()
-        content = data["choices"][0]["message"]["content"]
-        assert "Car locked" in content
+        choice = data["choices"][0]
+        assert choice["finish_reason"] == "tool_calls"
+        tc = choice["message"]["tool_calls"][0]
+        args = json.loads(tc["function"]["arguments"])
+        assert args["method"] == "GET"
+        assert "/vehicles/v1/status" in args["url"]
+        assert _sessions[key]["pending_command"] == "_verify_lock"
 
     @pytest.mark.asyncio
     async def test_api_error_zeroclaw_format(self, client):

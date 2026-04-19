@@ -4,13 +4,13 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from providers import DemoProvider
 from uniclaw.provider import VehicleInfo, VehicleProvider
 from uniclaw.registry import (
     ProviderNotFoundError,
     VehicleNotFoundError,
     VehicleRegistry,
 )
-from providers import DemoProvider
 
 pytestmark = pytest.mark.asyncio
 

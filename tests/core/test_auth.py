@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from uniclaw.errors import AuthError
 from providers.kia.auth import AuthManager
+from uniclaw.errors import AuthError
 
 
 @pytest.fixture
@@ -53,7 +53,8 @@ async def test_refresh_session(auth_mgr, mock_kia_client):
     result = await auth_mgr.refresh_session()
     assert result is True
     assert auth_mgr.authenticated is True
-    mock_kia_client.save_session.assert_called()
+    # Session persistence is skipped when no encryption key is configured.
+    mock_kia_client.save_session.assert_not_called()
 
 
 async def test_refresh_session_failure(auth_mgr, mock_kia_client):

@@ -44,21 +44,21 @@ describe("providers API", () => {
     );
   });
 
-  it("triggerProviderLogin uses 30s timeout", async () => {
+  it("triggerProviderLogin uses 90s timeout", async () => {
     mockApiFetch.mockResolvedValue({ status: "otp_pending" });
     await triggerProviderLogin("tok", "p1");
     expect(mockApiFetch).toHaveBeenCalledWith(
       "/providers/p1/auth/login",
-      { method: "POST", token: "tok", timeout: 30_000 },
+      { method: "POST", token: "tok", timeout: 90_000 },
     );
   });
 
-  it("submitProviderOtp sends code in body with 15s timeout", async () => {
+  it("submitProviderOtp sends code in body with 45s timeout", async () => {
     mockApiFetch.mockResolvedValue({ status: "authenticated" });
     await submitProviderOtp("tok", "p1", "123456");
     expect(mockApiFetch).toHaveBeenCalledWith(
       "/providers/p1/auth/otp",
-      { method: "POST", token: "tok", body: { code: "123456" }, timeout: 15_000 },
+      { method: "POST", token: "tok", body: { code: "123456" }, timeout: 45_000 },
     );
   });
 

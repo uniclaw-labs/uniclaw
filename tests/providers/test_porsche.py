@@ -9,13 +9,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from uniclaw.errors import AuthError, VehicleApiError
 from tests.providers.conftest import (
     EXPECTED_STATUS_KEYS,
     assert_normalized_status,
     cleanup_modules,
     install_mock_module,
 )
+from uniclaw.errors import AuthError, VehicleApiError
 
 VID = "TEST_VIN_123"
 
