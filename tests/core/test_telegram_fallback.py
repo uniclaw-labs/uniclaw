@@ -200,7 +200,7 @@ class Session:
 # ===========================================================================
 
 class TestSingleVehicleEV:
-    """One vehicle, Kia EV9. No active selection needed — auto-selected."""
+    """One vehicle EV setup. No active selection needed — auto-selected."""
 
     def test_status_returns_battery(self):
         reply = _handle("status")

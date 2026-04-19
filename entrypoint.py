@@ -19,9 +19,9 @@ from uniclaw.crypto import decrypt_value, load_key
 
 def decrypt_env():
     """Decrypt *_ENCRYPTED env vars and export them to current process."""
-    _env_file = os.environ.get("ENV_FILE", "")
-    env_path = Path(_env_file) if _env_file else None
-    if not env_path or not env_path.exists():
+    env_file = (os.environ.get("ENV_FILE") or "").strip()
+    env_path = Path(env_file) if env_file else None
+    if env_path is None or not env_path.exists() or env_path.is_dir():
         env_path = Path("/app/.env") if Path("/app/.env").exists() else Path(".env")
     _key_path_str = os.environ.get("SECRETS_KEY_PATH", "")
     if _key_path_str:

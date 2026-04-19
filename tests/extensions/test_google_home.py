@@ -273,7 +273,8 @@ class TestTraitHandlers:
         assert "action.devices.traits.EnergyStorage" in device["traits"]
         assert "action.devices.traits.OnOff" in device["traits"]
         assert device["name"]["name"] == "Test EV9"
-        assert device["name"]["defaultNames"] == ["Kia EV9"]
+        expected_default = [f"{vehicle['provider'].capitalize()} {vehicle['model']}"]
+        assert device["name"]["defaultNames"] == expected_default
         assert "Test EV9" in device["name"]["nicknames"]
         assert device["willReportState"] is False
         assert device["deviceInfo"]["manufacturer"] == "Kia"

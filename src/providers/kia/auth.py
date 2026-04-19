@@ -214,6 +214,14 @@ class AuthManager:
         self.client.session_id = None
 
     def _persist(self):
+        # Never write Kia session material in plaintext.
+        # If no encryption key is available, keep session in-process only.
+        if not self._encryption_key:
+            logger.warning(
+                "Kia session persistence skipped: encryption key unavailable; "
+                "session will remain memory-only"
+            )
+            return
         self.client.save_session(self.token_path, encryption_key=self._encryption_key)
 
     def get_status(self) -> dict:

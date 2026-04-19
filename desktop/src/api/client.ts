@@ -23,7 +23,11 @@ export async function apiFetch<T>(
 ): Promise<T> {
   const { method = "GET", body, token, timeout = 10_000 } = opts;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeout);
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeout);
 
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
@@ -47,6 +51,15 @@ export async function apiFetch<T>(
       return (await resp.json()) as T;
     }
     return (await resp.text()) as unknown as T;
+  } catch (e) {
+    // Surface timeout aborts as user-friendly API errors.
+    if ((e instanceof DOMException && e.name === "AbortError") || timedOut) {
+      throw new ApiError(
+        0,
+        `Request timed out after ${Math.ceil(timeout / 1000)}s. Please retry.`,
+      );
+    }
+    throw e;
   } finally {
     clearTimeout(timer);
   }

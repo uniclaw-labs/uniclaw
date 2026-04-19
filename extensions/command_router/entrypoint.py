@@ -42,6 +42,18 @@ def decrypt_env():
     lines = env_path.read_text().splitlines()
     decrypted_count = 0
 
+    def maybe_set_decrypted(original_name: str, encrypted_value: str) -> bool:
+        """Decrypt and export unless plaintext variable is already non-empty."""
+        if not encrypted_value or key is None:
+            return False
+        if os.environ.get(original_name):
+            return False
+
+        decrypted = decrypt_value(encrypted_value, key)
+        os.environ[original_name] = decrypted
+        print(f"CommandRouter: Decrypted {original_name}", file=sys.stderr)
+        return True
+
     for line in lines:
         stripped = line.strip()
 
@@ -56,14 +68,18 @@ def decrypt_env():
 
         # Check if this is an encrypted variable
         if var_name.endswith("_ENCRYPTED"):
-            if not value or key is None:
-                continue
-
             original_name = var_name[: -len("_ENCRYPTED")]
-            decrypted = decrypt_value(value, key)
-            os.environ[original_name] = decrypted
+            if maybe_set_decrypted(original_name, value):
+                decrypted_count += 1
+
+    # Also decrypt *_ENCRYPTED variables already present in the process env
+    # (e.g. values injected by docker compose env interpolation).
+    for var_name, value in list(os.environ.items()):
+        if not var_name.endswith("_ENCRYPTED"):
+            continue
+        original_name = var_name[: -len("_ENCRYPTED")]
+        if maybe_set_decrypted(original_name, value):
             decrypted_count += 1
-            print(f"CommandRouter: Decrypted {original_name}", file=sys.stderr)
 
     if decrypted_count > 0:
         print(

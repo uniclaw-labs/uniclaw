@@ -47,11 +47,11 @@ services:
       - ./.env:/app/.env:ro
       - ./secrets:/app/secrets:ro
       - teslapy-cache:/app/.teslapy
-    tmpfs:
-      - /app/data:mode=0700,uid=999,gid=999,size=16m
+      - kia-session-data:/app/data
     environment:
       - TOKEN_PERSIST_PATH=/app/data/vehicle_session.json
       - SECRETS_KEY_PATH=/app/secrets/encryption.key
+      - UNICLAW_DEPLOY_MODE=docker
       - VEHICLE_SERVICE_HOST=0.0.0.0
       - VEHICLE_SERVICE_PORT=8100
       - UNICLAW_DEPLOY_MODE=docker
@@ -357,5 +357,6 @@ networks:
 
 volumes:
   teslapy-cache:
+  kia-session-data:
   zeroclaw-state:
   ollama-models:

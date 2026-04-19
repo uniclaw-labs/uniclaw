@@ -47,7 +47,7 @@ export function triggerProviderLogin(
 ): Promise<LoginResult> {
   return apiFetch<LoginResult>(
     `/providers/${encodeURIComponent(providerId)}/auth/login`,
-    { method: "POST", token, timeout: 30_000 },
+    { method: "POST", token, timeout: 90_000 },
   );
 }
 
@@ -58,7 +58,7 @@ export function submitProviderOtp(
 ): Promise<OtpResult> {
   return apiFetch<OtpResult>(
     `/providers/${encodeURIComponent(providerId)}/auth/otp`,
-    { method: "POST", token, body: { code }, timeout: 15_000 },
+    { method: "POST", token, body: { code }, timeout: 45_000 },
   );
 }
 

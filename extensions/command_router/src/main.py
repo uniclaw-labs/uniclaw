@@ -13,6 +13,7 @@ import logging
 import os
 import time
 import uuid
+from typing import Any
 
 import httpx
 from fastapi import FastAPI, Request, Response
@@ -26,6 +27,8 @@ app = FastAPI(title="UniClaw Command Router", version="1.0.0")
 
 VEHICLE_SERVICE_URL = os.environ.get("VEHICLE_SERVICE_URL", "http://vehicle-service:8100")
 VEHICLE_API_TOKEN = os.environ.get("VEHICLE_API_TOKEN", "")
+OAUTH_COMMAND_ROUTER_CLIENT_ID = os.environ.get("OAUTH_COMMAND_ROUTER_CLIENT_ID", "")
+OAUTH_COMMAND_ROUTER_CLIENT_SECRET = os.environ.get("OAUTH_COMMAND_ROUTER_CLIENT_SECRET", "")
 
 # ── Proxy mode (gemma) ──────────────────────────────────────────────
 # When AI_MODE=gemma, forward requests to Ollama after stripping tools.
@@ -38,8 +41,49 @@ OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://ollama:11434")
 # Stores the selected vehicle_id for multi-vehicle users.
 
 _sessions: dict[str, dict] = {}
+_oauth_token_cache: dict[str, dict[str, Any]] = {
+    "read": {"token": "", "exp": 0},
+    "write": {"token": "", "exp": 0},
+}
 
 _SESSION_TTL = 3600  # 1 hour
+
+_DEFAULT_BRAND_HINTS: dict[str, list[str]] = {
+    "tesla": ["tesla", "model 3", "model y", "model s", "model x", "cybertruck"],
+    "kia": ["kia", "ev9", "ev6", "niro", "sorento", "sportage", "k5"],
+}
+
+
+def _load_brand_hints() -> dict[str, list[str]]:
+    """Load optional brand hints from env for text-based vehicle selection.
+
+    Set VEHICLE_BRAND_HINTS_JSON to a JSON object, e.g.:
+    {"tesla": ["model 3"], "kia": ["ev9"]}
+    """
+    raw = os.environ.get("VEHICLE_BRAND_HINTS_JSON", "").strip()
+    if not raw:
+        return _DEFAULT_BRAND_HINTS
+    try:
+        parsed = json.loads(raw)
+    except Exception:
+        logger.warning("Invalid VEHICLE_BRAND_HINTS_JSON; using default hints")
+        return _DEFAULT_BRAND_HINTS
+    if not isinstance(parsed, dict):
+        return _DEFAULT_BRAND_HINTS
+
+    hints: dict[str, list[str]] = {}
+    for brand, values in parsed.items():
+        if not isinstance(brand, str):
+            continue
+        if not isinstance(values, list):
+            continue
+        normalized_values = [str(v).strip().lower() for v in values if str(v).strip()]
+        if normalized_values:
+            hints[str(brand).strip().lower()] = normalized_values
+    return hints or _DEFAULT_BRAND_HINTS
+
+
+_BRAND_HINTS = _load_brand_hints()
 
 
 def _get_session(session_key: str) -> dict:
@@ -56,8 +100,31 @@ def _get_session(session_key: str) -> dict:
 def _session_key_from_messages(messages: list[dict]) -> str:
     """Derive a stable session key from the conversation messages."""
     system_msgs = [m.get("content", "") for m in messages if m.get("role") == "system"]
-    # Use hash of system prompt — stable per channel-user
-    raw = "".join(system_msgs)
+
+    # ZeroClaw appends evolving conversation history to the system prompt,
+    # which would change the hash every turn and reset command state.
+    # Keep only the static prefix before common history markers.
+    markers = (
+        "recent conversation",
+        "conversation history",
+        "chat history",
+        "previous messages",
+        "transcript",
+    )
+
+    normalized: list[str] = []
+    for content in system_msgs:
+        text = str(content or "")
+        lowered = text.lower()
+        cut = len(text)
+        for marker in markers:
+            idx = lowered.find(marker)
+            if idx != -1:
+                cut = min(cut, idx)
+        # Fallback bound keeps key stable even if markers are absent.
+        normalized.append(text[: min(cut, 4000)])
+
+    raw = "".join(normalized)
     return str(hash(raw))
 
 
@@ -133,8 +200,80 @@ def _make_tool_call_response(
     }
 
 
-def _auth_headers() -> dict[str, str]:
-    if VEHICLE_API_TOKEN:
+def _is_write_command(command: str) -> bool:
+    return command in {
+        router.LOCK,
+        router.UNLOCK,
+        router.CLIMATE_START,
+        router.CLIMATE_STOP,
+        router.CHARGE_START,
+        router.CHARGE_STOP,
+        router.REFRESH,
+    }
+
+
+def _get_oauth_access_token(*, require_write: bool) -> str:
+    """Get (and cache) OAuth token from Vehicle API for scoped access."""
+    if not OAUTH_COMMAND_ROUTER_CLIENT_ID or not OAUTH_COMMAND_ROUTER_CLIENT_SECRET:
+        return ""
+
+    now = int(time.time())
+
+    def _valid_cached(kind: str) -> str:
+        entry = _oauth_token_cache.get(kind) or {}
+        token = str(entry.get("token") or "")
+        exp = int(entry.get("exp") or 0)
+        return token if token and now < exp - 30 else ""
+
+    # Write commands must use a token minted with write scope.
+    if require_write:
+        cached_write = _valid_cached("write")
+        if cached_write:
+            return cached_write
+    else:
+        # Read commands can use either read-only or write-capable tokens.
+        cached_write = _valid_cached("write")
+        if cached_write:
+            return cached_write
+        cached_read = _valid_cached("read")
+        if cached_read:
+            return cached_read
+
+    scope = "vehicles:read vehicles:write" if require_write else "vehicles:read"
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.post(
+                f"{VEHICLE_SERVICE_URL}/oauth/token",
+                data={
+                    "grant_type": "client_credentials",
+                    "client_id": OAUTH_COMMAND_ROUTER_CLIENT_ID,
+                    "client_secret": OAUTH_COMMAND_ROUTER_CLIENT_SECRET,
+                    "scope": scope,
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+        if resp.status_code != 200:
+            logger.warning("OAuth token request failed: %s %s", resp.status_code, resp.text[:300])
+            return ""
+        payload = resp.json()
+        token = str(payload.get("access_token") or "")
+        expires_in = int(payload.get("expires_in") or 3600)
+        if not token:
+            return ""
+        exp = now + max(60, expires_in)
+        key = "write" if require_write else "read"
+        _oauth_token_cache[key] = {"token": token, "exp": exp}
+        return token
+    except Exception as exc:  # pragma: no cover - defensive runtime path
+        logger.warning("OAuth token request exception: %s", exc)
+        return ""
+
+
+def _auth_headers(*, for_write: bool) -> dict[str, str]:
+    oauth_token = _get_oauth_access_token(require_write=for_write)
+    if oauth_token:
+        return {"Authorization": f"Bearer {oauth_token}"}
+    if not for_write and VEHICLE_API_TOKEN:
         return {"Authorization": f"Bearer {VEHICLE_API_TOKEN}"}
     return {}
 
@@ -150,6 +289,13 @@ def _extract_last_user_message(messages: list[dict]) -> str:
 def _extract_tool_results(messages: list[dict]) -> list[dict]:
     """Extract tool result messages from the conversation."""
     return [m for m in messages if m.get("role") == "tool"]
+
+
+def _has_fresh_tool_result(messages: list[dict]) -> bool:
+    """Return True only when this request ends with a newly appended tool result."""
+    if not messages:
+        return False
+    return messages[-1].get("role") == "tool"
 
 
 def _extract_json_body(content: str) -> dict | list | None:
@@ -189,6 +335,65 @@ def _extract_json_body(content: str) -> dict | list | None:
     return None
 
 
+def _extract_http_error_code(content: str) -> int | None:
+    """Extract HTTP status code from tool errors like 'Error: HTTP 403'."""
+    if not isinstance(content, str):
+        return None
+    marker = "Error: HTTP "
+    idx = content.find(marker)
+    if idx == -1:
+        return None
+    rest = content[idx + len(marker) :].strip()
+    code = ""
+    for ch in rest:
+        if ch.isdigit():
+            code += ch
+        else:
+            break
+    if len(code) != 3:
+        return None
+    try:
+        return int(code)
+    except ValueError:
+        return None
+
+
+def _extract_http_status_code(content: str) -> int | None:
+    """Extract status code from tool output lines like 'Status: 200 OK'."""
+    if not isinstance(content, str):
+        return None
+
+    marker = "Status:"
+    idx = content.find(marker)
+    if idx == -1:
+        return None
+
+    rest = content[idx + len(marker) :].strip()
+    code = ""
+    for ch in rest:
+        if ch.isdigit():
+            code += ch
+            if len(code) == 3:
+                break
+        elif code:
+            break
+
+    if len(code) != 3:
+        return None
+    try:
+        return int(code)
+    except ValueError:
+        return None
+
+
+def _pick_first(payload: dict, keys: list[str]) -> Any:
+    for key in keys:
+        value = payload.get(key)
+        if value is not None:
+            return value
+    return None
+
+
 def _get_vehicle_meta(session: dict) -> dict:
     """Look up vehicle year/model from the session's vehicles list."""
     vid = session.get("vehicle_id")
@@ -212,6 +417,73 @@ def _menu_text_for_session(session: dict) -> str:
     return router.get_menu_text(powerwall_mode=_is_powerwall_session(session))
 
 
+def _build_vehicle_tool_call(command: str, vehicle_id: str) -> dict:
+    """Build an http_request tool call for a vehicle command."""
+    method, url, api_body = router.build_api_call(command, vehicle_id, VEHICLE_SERVICE_URL)
+    headers = _auth_headers(for_write=_is_write_command(command))
+    arguments: dict = {"method": method, "url": url, "headers": headers}
+    if api_body is not None:
+        arguments["body"] = api_body
+    return _make_tool_call_response("http_request", arguments)
+
+
+def _verify_command_for_pending(pending: str) -> str | None:
+    mapping = {
+        "_verify_lock": router.LOCK,
+        "_verify_lock_retry": router.LOCK,
+        "_verify_unlock": router.UNLOCK,
+        "_verify_unlock_retry": router.UNLOCK,
+    }
+    return mapping.get(pending)
+
+
+def _handle_verify_write_result(messages: list[dict], pending: str, session: dict) -> dict:
+    """Handle second step of lock/unlock flow after fetching fresh status."""
+    tool_results = _extract_tool_results(messages)
+    menu_text = _menu_text_for_session(session)
+    command = _verify_command_for_pending(pending)
+    if command is None:
+        return _make_text_response("Command sent. Please check status in a few seconds.\n\n" + menu_text)
+    first_check = pending in {"_verify_lock", "_verify_unlock"}
+    retry_pending = "_verify_lock_retry" if command == router.LOCK else "_verify_unlock_retry"
+
+    def _retry_or_text(text: str) -> dict:
+        if first_check:
+            session["pending_command"] = retry_pending
+            return _build_vehicle_tool_call(router.STATUS, session.get("vehicle_id", ""))
+        return _make_text_response(text + "\n\n" + menu_text)
+
+    if not tool_results:
+        return _retry_or_text("Command sent. Status check not available yet.")
+
+    content = tool_results[-1].get("content", "")
+    data = _extract_json_body(content) if isinstance(content, str) else content
+    if not isinstance(data, dict):
+        return _retry_or_text("Command sent. Please check status in a few seconds.")
+
+    doors_locked = _pick_first(data, ["doors_locked", "locked", "is_locked"])
+    if command == router.LOCK:
+        if doors_locked is True:
+            text = "🔒 Car is locked."
+        elif doors_locked is False:
+            return _retry_or_text(
+                "Lock command was sent, but car still reports unlocked. Please retry in a few seconds."
+            )
+        else:
+            return _retry_or_text("Lock command sent. Waiting for vehicle confirmation.")
+    else:
+        if doors_locked is False:
+            text = "🔓 Car is unlocked."
+        elif doors_locked is True:
+            return _retry_or_text(
+                "Unlock command was sent, but car still reports locked. Please retry in a few seconds."
+            )
+        else:
+            return _retry_or_text("Unlock command sent. Waiting for vehicle confirmation.")
+
+    return _make_text_response(text + "\n\n" + menu_text)
+
+
 def _handle_tool_result(messages: list[dict], command: str, session: dict) -> dict:
     """Process the tool result and format a human-readable response."""
     tool_results = _extract_tool_results(messages)
@@ -221,12 +493,55 @@ def _handle_tool_result(messages: list[dict], command: str, session: dict) -> di
 
     last_result = tool_results[-1]
     content = last_result.get("content", "")
+    status_code = _extract_http_status_code(content if isinstance(content, str) else "")
     data = _extract_json_body(content) if isinstance(content, str) else content
 
+    if isinstance(data, dict) and isinstance(data.get("content"), str):
+        nested = data.get("content", "")
+        nested_data = _extract_json_body(nested)
+        if nested_data is not None:
+            data = nested_data
+        else:
+            data = nested
+
     if data is None:
+        error_code = _extract_http_error_code(content if isinstance(content, str) else "")
+        if error_code == 403 and _is_write_command(command):
+            return _make_text_response(
+                "Write command was rejected (403). Command Router needs OAuth write scope (vehicles:write).\n\n"
+                + menu_text
+            )
+        if error_code == 401:
+            return _make_text_response(
+                "Vehicle API authentication failed (401). Please recheck API credentials.\n\n" + menu_text
+            )
+
+        # Some tool responses are non-JSON but still successful (Status: 2xx).
+        # Treat write commands as accepted to avoid false negatives.
+        if _is_write_command(command) and status_code is not None and 200 <= status_code < 300:
+            if command in (router.LOCK, router.UNLOCK):
+                session["pending_command"] = "_verify_lock" if command == router.LOCK else "_verify_unlock"
+                return _build_vehicle_tool_call(router.STATUS, session.get("vehicle_id", ""))
+            return _make_text_response(formatter.format_command_result(command, True) + "\n\n" + menu_text)
+
         return _make_text_response(
             formatter.format_command_result(command, False) + "\n\n" + menu_text
         )
+
+    if isinstance(data, str):
+        error_code = _extract_http_error_code(data)
+        if error_code == 403 and _is_write_command(command):
+            return _make_text_response(
+                "Write command was rejected (403). Command Router needs OAuth write scope (vehicles:write).\n\n"
+                + menu_text
+            )
+        if error_code == 401:
+            return _make_text_response(
+                "Vehicle API authentication failed (401). Please recheck API credentials.\n\n" + menu_text
+            )
+        return _make_text_response(formatter.format_command_result(command, False) + "\n\n" + menu_text)
+
+    selection_notice = session.pop("selection_notice", None)
 
     # Check if the API returned an error
     if isinstance(data, dict) and "error" in data:
@@ -262,9 +577,15 @@ def _handle_tool_result(messages: list[dict], command: str, session: dict) -> di
         router.CHARGE_STOP,
         router.REFRESH,
     ):
+        if command in (router.LOCK, router.UNLOCK):
+            session["pending_command"] = "_verify_lock" if command == router.LOCK else "_verify_unlock"
+            return _build_vehicle_tool_call(router.STATUS, session.get("vehicle_id", ""))
         text = formatter.format_command_result(command, True)
     else:
         text = "Done."
+
+    if selection_notice and command == router.STATUS:
+        text = f"{selection_notice}\n\n{text}"
 
     return _make_text_response(text + "\n\n" + menu_text)
 
@@ -277,19 +598,70 @@ def _handle_vehicle_selection(text: str, session: dict, vehicles: list[dict]) ->
     if not session.get("awaiting_vehicle_selection"):
         return None
 
+    def _normalize(value: str) -> str:
+        out = []
+        for ch in str(value or "").lower():
+            out.append(ch if (ch.isalnum() or ch.isspace()) else " ")
+        return " ".join("".join(out).split())
+
+    def _brand_aliases(vehicle: dict) -> set[str]:
+        text_blob = _normalize(
+            " ".join(
+                [
+                    str(vehicle.get("name") or ""),
+                    str(vehicle.get("model") or ""),
+                    str(vehicle.get("provider") or ""),
+                    str(vehicle.get("make") or ""),
+                    str(vehicle.get("manufacturer") or ""),
+                    str(vehicle.get("brand") or ""),
+                ]
+            )
+        )
+        aliases: set[str] = set()
+        for brand, hints in _BRAND_HINTS.items():
+            if any(hint in text_blob for hint in hints):
+                aliases.add(brand)
+
+        return aliases
+
+    def _select_vehicle(v: dict) -> dict:
+        session["vehicle_id"] = v["id"]
+        session["vehicle_name"] = v.get("name") or v.get("model") or "Your car"
+        session["awaiting_vehicle_selection"] = False
+        session["pending_command"] = router.STATUS
+        session["selection_notice"] = f"Selected: {session['vehicle_name']}"
+        return _build_vehicle_tool_call(router.STATUS, session["vehicle_id"])
+
     stripped = text.strip()
     try:
         idx = int(stripped) - 1
         if 0 <= idx < len(vehicles):
-            v = vehicles[idx]
-            session["vehicle_id"] = v["id"]
-            session["vehicle_name"] = v.get("name") or v.get("model") or "Your car"
-            session["awaiting_vehicle_selection"] = False
-            return _make_text_response(
-                f"Selected: {session['vehicle_name']}\n\n{_menu_text_for_session(session)}"
-            )
+            return _select_vehicle(vehicles[idx])
     except (ValueError, TypeError):
         pass
+
+    # Accept plain-text vehicle selection by name/model, e.g. "kia".
+    q = _normalize(stripped)
+    if q:
+        matches: list[dict] = []
+        for vehicle in vehicles:
+            name = _normalize(str(vehicle.get("name") or ""))
+            model = _normalize(str(vehicle.get("model") or ""))
+            provider = _normalize(str(vehicle.get("provider") or ""))
+            make = _normalize(str(vehicle.get("make") or ""))
+            manufacturer = _normalize(str(vehicle.get("manufacturer") or ""))
+            brand = _normalize(str(vehicle.get("brand") or ""))
+            vehicle_id = _normalize(str(vehicle.get("id") or ""))
+            candidates = [
+                c
+                for c in (name, model, provider, make, manufacturer, brand, vehicle_id)
+                if c
+            ]
+            candidates.extend(_brand_aliases(vehicle))
+            if any(q == c or q in c for c in candidates):
+                matches.append(vehicle)
+        if len(matches) == 1:
+            return _select_vehicle(matches[0])
 
     return _make_text_response(formatter.format_vehicle_menu(vehicles))
 
@@ -297,7 +669,7 @@ def _handle_vehicle_selection(text: str, session: dict, vehicles: list[dict]) ->
 def _handle_first_interaction(session: dict) -> dict:
     """First call — need to discover vehicles via tool call."""
     session["pending_command"] = "_discover"
-    headers = _auth_headers()
+    headers = _auth_headers(for_write=False)
     return _make_tool_call_response(
         "http_request",
         {
@@ -333,9 +705,9 @@ def _handle_discovery_result(messages: list[dict], session: dict) -> dict:
         v = vehicles[0]
         session["vehicle_id"] = v["id"]
         session["vehicle_name"] = v.get("name") or v.get("model") or "Your car"
-        return _make_text_response(
-            f"Connected to {session['vehicle_name']}.\n\n{_menu_text_for_session(session)}"
-        )
+        session["pending_command"] = router.STATUS
+        session["selection_notice"] = f"Connected to {session['vehicle_name']}."
+        return _build_vehicle_tool_call(router.STATUS, session["vehicle_id"])
 
     # Multiple vehicles — ask user to choose
     session["awaiting_vehicle_selection"] = True
@@ -465,18 +837,58 @@ async def chat_completions(raw_request: Request) -> Response | dict:
     return _handle_command_mode(body)
 
 
-async def _forward_to_ollama(body: dict) -> Response:
-    """Sanitize tool schemas and forward to Ollama."""
-    if "tools" in body:
-        body["tools"] = [_sanitize_tool_schema(t) for t in body["tools"]]
+def _trim_messages_for_ollama(messages: list[dict], max_chars: int = 8000) -> list[dict]:
+    """Keep context bounded to avoid oversized prompt failures in Ollama.
+
+    Preserves the first system message and then packs the newest messages
+    from the end until the character budget is reached.
+    """
+    if not messages:
+        return []
+
+    system_msg = None
+    remaining: list[dict] = []
+    for msg in messages:
+        if system_msg is None and msg.get("role") == "system":
+            system_msg = msg
+        else:
+            remaining.append(msg)
+
+    selected: list[dict] = []
+    used = len(str(system_msg.get("content", ""))) if isinstance(system_msg, dict) else 0
+    for msg in reversed(remaining):
+        content = msg.get("content")
+        size = len(content) if isinstance(content, str) else len(json.dumps(content or ""))
+        if used + size > max_chars:
+            break
+        selected.append(msg)
+        used += size
+
+    selected.reverse()
+    if system_msg is not None:
+        return [system_msg, *selected]
+    return selected
+
+
+async def _forward_to_ollama(body: dict) -> Response | dict:
+    """Sanitize tool schemas and forward to Ollama with bounded context."""
+    fwd = dict(body)
+    fwd["messages"] = _trim_messages_for_ollama(body.get("messages", []))
+    if "tools" in fwd:
+        fwd["tools"] = [_sanitize_tool_schema(t) for t in fwd["tools"]]
     # Always override model — ZeroClaw sends "command-router" which Ollama doesn't know
-    body["model"] = os.environ.get("OLLAMA_MODEL", "gemma2:2b")
+    fwd["model"] = os.environ.get("OLLAMA_MODEL", "gemma2:2b")
     async with httpx.AsyncClient(timeout=120.0) as client:
         resp = await client.post(
             f"{OLLAMA_URL}/v1/chat/completions",
-            json=body,
+            json=fwd,
             headers={"Content-Type": "application/json"},
         )
+
+    if resp.status_code >= 400:
+        logger.warning("Ollama proxy returned %s: %s", resp.status_code, resp.text[:500])
+        return _make_text_response("I hit a temporary model issue. Please send your command again.")
+
     return Response(
         content=resp.content,
         status_code=resp.status_code,
@@ -496,14 +908,23 @@ async def _handle_gemma_hybrid(body: dict) -> Response | dict:
     session = _get_session(session_key)
     user_text = _extract_last_user_message(messages)
     tool_results = _extract_tool_results(messages)
+    has_fresh_tool_result = _has_fresh_tool_result(messages)
 
     # Handle tool results (second call after ZeroClaw executed tool)
     pending = session.get("pending_command")
-    if tool_results and pending:
+    if tool_results and pending and has_fresh_tool_result:
         if pending == "_discover":
             return _handle_discovery_result(messages, session)
+        if pending in {"_verify_lock", "_verify_unlock", "_verify_lock_retry", "_verify_unlock_retry"}:
+            previous_pending = pending
+            result = _handle_verify_write_result(messages, pending, session)
+            if session.get("pending_command") == previous_pending:
+                session.pop("pending_command", None)
+            return result
+        previous_pending = pending
         result = _handle_tool_result(messages, pending, session)
-        session.pop("pending_command", None)
+        if session.get("pending_command") == previous_pending:
+            session.pop("pending_command", None)
         return result
 
     # First interaction — discover vehicles
@@ -530,14 +951,8 @@ async def _handle_gemma_hybrid(body: dict) -> Response | dict:
 
     if command is not None:
         # Recognized vehicle command — handle deterministically
-        vehicle_id = session["vehicle_id"]
-        method, url, api_body = router.build_api_call(command, vehicle_id, VEHICLE_SERVICE_URL)
         session["pending_command"] = command
-        headers = _auth_headers()
-        arguments: dict = {"method": method, "url": url, "headers": headers}
-        if api_body is not None:
-            arguments["body"] = api_body
-        return _make_tool_call_response("http_request", arguments)
+        return _build_vehicle_tool_call(command, session["vehicle_id"])
 
     # Unrecognized input — forward to Ollama for natural language chat
     return await _forward_to_ollama(body)
@@ -551,14 +966,23 @@ def _handle_command_mode(body: dict) -> dict:
     session = _get_session(session_key)
     user_text = _extract_last_user_message(messages)
     tool_results = _extract_tool_results(messages)
+    has_fresh_tool_result = _has_fresh_tool_result(messages)
 
     # Step 1: Handle tool results (second call after ZeroClaw executed tool)
     pending = session.get("pending_command")
-    if tool_results and pending:
+    if tool_results and pending and has_fresh_tool_result:
         if pending == "_discover":
             return _handle_discovery_result(messages, session)
+        if pending in {"_verify_lock", "_verify_unlock", "_verify_lock_retry", "_verify_unlock_retry"}:
+            previous_pending = pending
+            result = _handle_verify_write_result(messages, pending, session)
+            if session.get("pending_command") == previous_pending:
+                session.pop("pending_command", None)
+            return result
+        previous_pending = pending
         result = _handle_tool_result(messages, pending, session)
-        session.pop("pending_command", None)
+        if session.get("pending_command") == previous_pending:
+            session.pop("pending_command", None)
         return result
 
     # Step 2: First interaction — discover vehicles
@@ -584,16 +1008,8 @@ def _handle_command_mode(body: dict) -> dict:
         return _make_text_response(_menu_text_for_session(session))
 
     # Step 6: Build API call and return tool_call
-    vehicle_id = session["vehicle_id"]
-    method, url, req_body = router.build_api_call(command, vehicle_id, VEHICLE_SERVICE_URL)
-
     session["pending_command"] = command
-    headers = _auth_headers()
-    arguments: dict = {"method": method, "url": url, "headers": headers}
-    if req_body is not None:
-        arguments["body"] = req_body
-
-    return _make_tool_call_response("http_request", arguments)
+    return _build_vehicle_tool_call(command, session["vehicle_id"])
 
 
 @app.get("/health")

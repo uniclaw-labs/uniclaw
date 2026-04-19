@@ -13,6 +13,28 @@ _BATTERY_CRITICAL = 15
 _BATTERY_LOW = 30
 
 
+def _pick(payload: dict, keys: list[str], wrappers: tuple[str, ...] = ()):
+    """Pick the first non-None value from known top-level or nested keys."""
+    if not isinstance(payload, dict):
+        return None
+
+    for key in keys:
+        value = payload.get(key)
+        if value is not None:
+            return value
+
+    for wrapper in wrappers:
+        nested = payload.get(wrapper)
+        if not isinstance(nested, dict):
+            continue
+        for key in keys:
+            value = nested.get(key)
+            if value is not None:
+                return value
+
+    return None
+
+
 def _parse_timestamp(raw: str) -> datetime | None:
     """Parse various timestamp formats into a timezone-aware datetime.
 
@@ -65,11 +87,45 @@ def format_status(
     vehicle_model: str | None = None,
 ) -> str:
     """Format a vehicle status response as a rich emoji-formatted message."""
+    wrappers = ("status", "vehicle_status", "data", "ev", "battery")
+
+    battery = _pick(
+        status,
+        ["battery_percent", "battery", "soc", "state_of_charge", "battery_percentage"],
+        wrappers,
+    )
+    ev_range = _pick(status, ["ev_range_miles", "range_miles", "range"], wrappers)
+    fuel_range = _pick(status, ["fuel_range_miles", "fuel_range"], wrappers)
+    is_charging = _pick(status, ["is_charging", "charging"], wrappers)
+    is_plugged_in = _pick(status, ["is_plugged_in", "plugged_in"], wrappers)
+    charge_remaining = _pick(
+        status,
+        ["charge_remaining_minutes", "remaining_charge_minutes"],
+        wrappers,
+    )
+    doors_locked = _pick(status, ["doors_locked", "locked", "is_locked"], wrappers)
+    climate_on = _pick(status, ["climate_on", "hvac_on"], wrappers)
+    climate_temp = _pick(status, ["climate_temp", "temperature"], wrappers)
+    defrost_on = _pick(status, ["defrost_on", "defrost"], wrappers)
+    battery_12v = _pick(status, ["battery_12v_percent", "battery_12v"], wrappers)
+    odometer = _pick(status, ["odometer", "odometer_miles", "mileage"], wrappers)
+    last_synced = _pick(status, ["last_synced", "last_updated", "updated_at"], wrappers)
+
+    raw_location = status.get("location")
+    if not isinstance(raw_location, dict):
+        raw_location = _pick(status, ["location"], wrappers)
+    loc = raw_location if isinstance(raw_location, dict) else {}
+
+    charge_limits = status.get("charge_limits")
+    if not isinstance(charge_limits, dict):
+        nested_status = status.get("status")
+        if isinstance(nested_status, dict) and isinstance(nested_status.get("charge_limits"), dict):
+            charge_limits = nested_status.get("charge_limits")
+
     lines: list[str] = []
     warnings: list[str] = []
 
     # ── Header ────────────────────────────────────────────────────────
-    battery = status.get("battery_percent")
     header_parts = [vehicle_name]
     if vehicle_year or vehicle_model:
         tag = " ".join(filter(None, [vehicle_year, vehicle_model]))
@@ -84,7 +140,6 @@ def format_status(
 
     # ── Battery / Range ───────────────────────────────────────────────
     if battery is not None:
-        ev_range = status.get("ev_range_miles")
         if ev_range is not None:
             range_int = int(ev_range)
             if is_low:
@@ -95,45 +150,57 @@ def format_status(
         else:
             lines.append(f"\U0001f50b Battery: {battery}%")
     else:
-        fuel_range = status.get("fuel_range_miles")
         if fuel_range is not None:
             lines.append(f"\u26fd Fuel: ~{int(fuel_range)} miles of range")
 
     # ── Charging / Plug ───────────────────────────────────────────────
-    if status.get("is_charging"):
-        remaining = status.get("charge_remaining_minutes")
+    if is_charging is True:
+        remaining = charge_remaining
         if remaining:
             lines.append(f"\u26a1 Charging \u2014 {remaining} min remaining")
         else:
             lines.append("\u26a1 Charging")
-    elif status.get("is_plugged_in"):
+    elif is_plugged_in is True:
         lines.append("\U0001f50c Plugged in, not charging")
     else:
         lines.append("\U0001f50c Not plugged in")
 
+    if isinstance(charge_limits, dict):
+        ac_limit = charge_limits.get("ac")
+        dc_limit = charge_limits.get("dc")
+        if ac_limit is not None or dc_limit is not None:
+            lines.append(
+                f"\U0001f3af Charge limits: AC {ac_limit if ac_limit is not None else '?'}% / "
+                f"DC {dc_limit if dc_limit is not None else '?'}%"
+            )
+
     # ── Doors ─────────────────────────────────────────────────────────
-    locked = status.get("doors_locked")
-    if locked is True:
+    if doors_locked is True:
         lines.append("\U0001f512 Doors: Locked")
-    elif locked is False:
+    elif doors_locked is False:
         lines.append("\U0001f513 Doors: Unlocked")
 
     # ── Climate ───────────────────────────────────────────────────────
-    if status.get("climate_on"):
-        temp = status.get("climate_temp", "?")
-        defrost = status.get("defrost_on", False)
+    if climate_on is True:
+        temp = climate_temp if climate_temp is not None else "?"
+        defrost = bool(defrost_on)
         suffix = " (defrost)" if defrost else ""
         lines.append(f"\u2744\ufe0f Climate: {temp}\u00b0F{suffix}")
     else:
         lines.append("\u2744\ufe0f Climate: Off")
 
     # ── 12V Battery ───────────────────────────────────────────────────
-    batt_12v = status.get("battery_12v_percent")
-    if batt_12v is not None:
-        lines.append(f"\U0001f321\ufe0f 12V Battery: {batt_12v}%")
+    if battery_12v is not None:
+        lines.append(f"\U0001f321\ufe0f 12V Battery: {battery_12v}%")
+
+    # ── Odometer ──────────────────────────────────────────────────────
+    if odometer is not None:
+        try:
+            lines.append(f"\U0001f6e3\ufe0f Odometer: {int(float(odometer)):,} miles")
+        except (TypeError, ValueError):
+            lines.append(f"\U0001f6e3\ufe0f Odometer: {odometer}")
 
     # ── Location ──────────────────────────────────────────────────────
-    loc = status.get("location", {})
     lat = loc.get("lat")
     lon = loc.get("lon")
     if lat and lon:
@@ -142,13 +209,12 @@ def format_status(
         )
 
     # ── Last Synced ───────────────────────────────────────────────────
-    last_synced = status.get("last_synced")
     if last_synced:
         lines.append(f"\U0001f550 Last synced: {_relative_time(last_synced)}")
 
     # ── Warnings ──────────────────────────────────────────────────────
     if is_critical:
-        if not status.get("is_plugged_in"):
+        if not is_plugged_in:
             warnings.append(
                 "Heads up \u2014 battery is critically low! You should plug in soon."
             )
@@ -157,7 +223,7 @@ def format_status(
     elif is_low:
         warnings.append("Battery is getting low. Consider plugging in.")
 
-    if status.get("tire_pressure_warning"):
+    if _pick(status, ["tire_pressure_warning"], wrappers):
         warnings.append("Tire pressure warning is on.")
 
     if warnings:

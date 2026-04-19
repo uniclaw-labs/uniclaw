@@ -863,24 +863,94 @@ class TestMainHelpers:
     def test_auth_headers_with_token(self):
         from extensions.command_router.src import main as main_mod
 
-        original = main_mod.VEHICLE_API_TOKEN
+        original_token = main_mod.VEHICLE_API_TOKEN
+        original_id = main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID
+        original_secret = main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET
         try:
+            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID = ""
+            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET = ""
             main_mod.VEHICLE_API_TOKEN = "my-secret-token"
-            headers = main_mod._auth_headers()
+            headers = main_mod._auth_headers(for_write=False)
             assert headers == {"Authorization": "Bearer my-secret-token"}
         finally:
-            main_mod.VEHICLE_API_TOKEN = original
+            main_mod.VEHICLE_API_TOKEN = original_token
+            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID = original_id
+            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET = original_secret
 
     def test_auth_headers_without_token(self):
         from extensions.command_router.src import main as main_mod
 
-        original = main_mod.VEHICLE_API_TOKEN
+        original_token = main_mod.VEHICLE_API_TOKEN
+        original_id = main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID
+        original_secret = main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET
         try:
+            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID = ""
+            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET = ""
             main_mod.VEHICLE_API_TOKEN = ""
-            headers = main_mod._auth_headers()
+            headers = main_mod._auth_headers(for_write=False)
             assert headers == {}
         finally:
-            main_mod.VEHICLE_API_TOKEN = original
+            main_mod.VEHICLE_API_TOKEN = original_token
+            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID = original_id
+            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET = original_secret
+
+    def test_write_scope_fetches_new_token_after_read_cache(self):
+        from extensions.command_router.src import main as main_mod
+
+        class _FakeResp:
+            def __init__(self, token: str):
+                self.status_code = 200
+                self._token = token
+                self.text = "ok"
+
+            def json(self):
+                return {"access_token": self._token, "expires_in": 3600}
+
+        class _FakeClient:
+            calls: list[str] = []
+
+            def __init__(self, timeout=None):
+                self.timeout = timeout
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def post(self, _url, data=None, headers=None):
+                scope = (data or {}).get("scope", "")
+                self.calls.append(scope)
+                if scope == "vehicles:read":
+                    return _FakeResp("read-token")
+                return _FakeResp("write-token")
+
+        original_client = main_mod.httpx.Client
+        original_id = main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID
+        original_secret = main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET
+        original_cache = {
+            "read": dict(main_mod._oauth_token_cache.get("read") or {}),
+            "write": dict(main_mod._oauth_token_cache.get("write") or {}),
+        }
+        try:
+            main_mod.httpx.Client = _FakeClient
+            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID = "cid"
+            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET = "csecret"
+            main_mod._oauth_token_cache["read"] = {"token": "", "exp": 0}
+            main_mod._oauth_token_cache["write"] = {"token": "", "exp": 0}
+
+            read_token = main_mod._get_oauth_access_token(require_write=False)
+            write_token = main_mod._get_oauth_access_token(require_write=True)
+
+            assert read_token == "read-token"
+            assert write_token == "write-token"
+            assert _FakeClient.calls == ["vehicles:read", "vehicles:read vehicles:write"]
+        finally:
+            main_mod.httpx.Client = original_client
+            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID = original_id
+            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET = original_secret
+            main_mod._oauth_token_cache["read"] = original_cache["read"]
+            main_mod._oauth_token_cache["write"] = original_cache["write"]
 
 
 # =========================================================================
@@ -1030,8 +1100,14 @@ class TestHandleVehicleSelection:
         assert session["vehicle_id"] == "v2"
         assert session["vehicle_name"] == "Model 3"
         assert session["awaiting_vehicle_selection"] is False
-        content = result["choices"][0]["message"]["content"]
-        assert "Selected: Model 3" in content
+        assert session["pending_command"] == "status"
+        assert session["selection_notice"] == "Selected: Model 3"
+        choice = result["choices"][0]
+        assert choice["finish_reason"] == "tool_calls"
+        tc = choice["message"]["tool_calls"][0]
+        args = json.loads(tc["function"]["arguments"])
+        assert args["method"] == "GET"
+        assert "/vehicles/v2/status" in args["url"]
 
     def test_first_vehicle_selection(self):
         session = {"awaiting_vehicle_selection": True}
@@ -1053,6 +1129,72 @@ class TestHandleVehicleSelection:
         result = self._select("hello", session, vehicles)
         content = result["choices"][0]["message"]["content"]
         assert "Which vehicle?" in content
+
+    def test_name_selection_case_insensitive(self):
+        session = {"awaiting_vehicle_selection": True}
+        vehicles = [
+            {"id": "v1", "name": "Vehicle Alpha", "model": "Alpha"},
+            {"id": "v2", "name": "Vehicle Beta", "model": "Beta"},
+        ]
+        result = self._select("vehicle alpha", session, vehicles)
+        assert result is not None
+        assert session["vehicle_id"] == "v1"
+        assert session["vehicle_name"] == "Vehicle Alpha"
+        assert session["awaiting_vehicle_selection"] is False
+
+    def test_partial_name_selection(self):
+        session = {"awaiting_vehicle_selection": True}
+        vehicles = [
+            {"id": "v1", "name": "Vehicle Alpha", "model": "Alpha"},
+            {"id": "v2", "name": "Vehicle Beta", "model": "Beta"},
+        ]
+        result = self._select("Alpha", session, vehicles)
+        assert result is not None
+        assert session["vehicle_id"] == "v1"
+        assert session["vehicle_name"] == "Vehicle Alpha"
+        assert session["awaiting_vehicle_selection"] is False
+
+    def test_provider_selection_kia(self):
+        session = {"awaiting_vehicle_selection": True}
+        vehicles = _sample_multi_vehicles()
+        result = self._select("kia", session, vehicles)
+        assert result is not None
+        assert session["vehicle_id"] == "v1"
+        assert session["vehicle_name"] == "Test EV9"
+        assert session["awaiting_vehicle_selection"] is False
+
+    def test_provider_selection_tesla(self):
+        session = {"awaiting_vehicle_selection": True}
+        vehicles = _sample_multi_vehicles()
+        result = self._select("tesla", session, vehicles)
+        assert result is not None
+        assert session["vehicle_id"] == "v2"
+        assert session["vehicle_name"] == "Model 3"
+        assert session["awaiting_vehicle_selection"] is False
+
+    def test_brand_inference_selection_kia_without_provider(self):
+        session = {"awaiting_vehicle_selection": True}
+        vehicles = [
+            {"id": "v1", "name": "Ishan", "model": "EV9"},
+            {"id": "v2", "name": "Other", "model": "Model 3"},
+        ]
+        result = self._select("Kia", session, vehicles)
+        assert result is not None
+        assert session["vehicle_id"] == "v1"
+        assert session["vehicle_name"] == "Ishan"
+        assert session["awaiting_vehicle_selection"] is False
+
+    def test_brand_inference_selection_tesla_without_provider(self):
+        session = {"awaiting_vehicle_selection": True}
+        vehicles = [
+            {"id": "v1", "name": "Ishan", "model": "EV9"},
+            {"id": "v2", "name": "Other", "model": "Model 3"},
+        ]
+        result = self._select("tesla", session, vehicles)
+        assert result is not None
+        assert session["vehicle_id"] == "v2"
+        assert session["vehicle_name"] == "Other"
+        assert session["awaiting_vehicle_selection"] is False
 
     def test_zero_index_out_of_range(self):
         """Selection '0' means index -1 which is invalid."""
@@ -1095,10 +1237,15 @@ class TestHandleDiscoveryResult:
         payload = json.dumps({"vehicles": _sample_vehicles()})
         messages = [_tool_msg(payload)]
         resp = self._discover(messages, session)
-        content = resp["choices"][0]["message"]["content"]
-        assert "Connected to Test EV9" in content
+        choice = resp["choices"][0]
+        assert choice["finish_reason"] == "tool_calls"
+        tc = choice["message"]["tool_calls"][0]
+        args = json.loads(tc["function"]["arguments"])
+        assert args["method"] == "GET"
+        assert "/vehicles/v1/status" in args["url"]
         assert session["vehicle_id"] == "v1"
-        assert "pending_command" not in session
+        assert session["pending_command"] == "status"
+        assert session["selection_notice"] == "Connected to Test EV9."
 
     def test_multiple_vehicles_shows_menu(self):
         session = {}
@@ -1227,8 +1374,12 @@ class TestChatCompletionsEndpoint:
         )
         resp = await client.post("/v1/chat/completions", json=body2)
         data = resp.json()
-        content = data["choices"][0]["message"]["content"]
-        assert "Connected to Test EV9" in content
+        choice = data["choices"][0]
+        assert choice["finish_reason"] == "tool_calls"
+        tc = choice["message"]["tool_calls"][0]
+        args = json.loads(tc["function"]["arguments"])
+        assert args["method"] == "GET"
+        assert "/vehicles/v1/status" in args["url"]
 
     async def test_discovery_result_multi_vehicle(self, client):
         """Multiple vehicles should trigger vehicle selection menu."""
@@ -1363,7 +1514,7 @@ class TestChatCompletionsEndpoint:
         assert args["body"]["duration"] == 10
 
     async def test_tool_result_lock_success(self, client):
-        """After lock tool call, tool result should produce success message."""
+        """After lock tool result, router should request status verification."""
         from extensions.command_router.src.main import _session_key_from_messages, _sessions
 
         sys_msg = _system_msg()
@@ -1394,9 +1545,168 @@ class TestChatCompletionsEndpoint:
         )
         resp = await client.post("/v1/chat/completions", json=body)
         data = resp.json()
-        content = data["choices"][0]["message"]["content"]
-        assert "Car locked" in content
-        assert "UniClaw Commands" in content
+        choice = data["choices"][0]
+        assert choice["finish_reason"] == "tool_calls"
+        tc = choice["message"]["tool_calls"][0]
+        args = json.loads(tc["function"]["arguments"])
+        assert args["method"] == "GET"
+        assert "/vehicles/v1/status" in args["url"]
+        assert _sessions[key]["pending_command"] == "_verify_lock"
+
+    async def test_tool_result_unlock_success_non_json_triggers_verify(self, client):
+        """Successful non-JSON unlock output should still trigger status verification."""
+        from extensions.command_router.src.main import _session_key_from_messages, _sessions
+
+        sys_msg = _system_msg()
+        key = _session_key_from_messages([sys_msg])
+        _sessions[key] = {
+            "_ts": time.time(),
+            "vehicle_id": "v1",
+            "vehicle_name": "Test EV9",
+            "pending_command": "unlock",
+        }
+
+        tool_content = "Status: 200 OK\nResponse Body:\ncommand accepted"
+        body = _chat_request(
+            [
+                sys_msg,
+                _user_msg("3"),
+                _assistant_msg(
+                    tool_calls=[
+                        {
+                            "id": "c1",
+                            "type": "function",
+                            "function": {"name": "http_request", "arguments": "{}"},
+                        }
+                    ]
+                ),
+                _tool_msg(tool_content, "c1"),
+            ]
+        )
+        resp = await client.post("/v1/chat/completions", json=body)
+        data = resp.json()
+        choice = data["choices"][0]
+        assert choice["finish_reason"] == "tool_calls"
+        tc = choice["message"]["tool_calls"][0]
+        args = json.loads(tc["function"]["arguments"])
+        assert args["method"] == "GET"
+        assert "/vehicles/v1/status" in args["url"]
+        assert _sessions[key]["pending_command"] == "_verify_unlock"
+
+    async def test_verify_unlock_first_mismatch_retries_status_once(self, client):
+        """First stale status mismatch after unlock should trigger one automatic re-check."""
+        from extensions.command_router.src.main import _session_key_from_messages, _sessions
+
+        sys_msg = _system_msg()
+        key = _session_key_from_messages([sys_msg])
+        _sessions[key] = {
+            "_ts": time.time(),
+            "vehicle_id": "v1",
+            "vehicle_name": "Test EV9",
+            "pending_command": "_verify_unlock",
+        }
+
+        tool_content = json.dumps({"doors_locked": True})
+        body = _chat_request(
+            [
+                sys_msg,
+                _user_msg("3"),
+                _assistant_msg(
+                    tool_calls=[
+                        {
+                            "id": "c1",
+                            "type": "function",
+                            "function": {"name": "http_request", "arguments": "{}"},
+                        }
+                    ]
+                ),
+                _tool_msg(tool_content, "c1"),
+            ]
+        )
+        resp = await client.post("/v1/chat/completions", json=body)
+        data = resp.json()
+        choice = data["choices"][0]
+        assert choice["finish_reason"] == "tool_calls"
+        tc = choice["message"]["tool_calls"][0]
+        args = json.loads(tc["function"]["arguments"])
+        assert args["method"] == "GET"
+        assert "/vehicles/v1/status" in args["url"]
+        assert _sessions[key]["pending_command"] == "_verify_unlock_retry"
+
+    async def test_verify_unlock_second_mismatch_returns_text(self, client):
+        """After one automatic re-check, unlock mismatch should return user-facing text."""
+        from extensions.command_router.src.main import _session_key_from_messages, _sessions
+
+        sys_msg = _system_msg()
+        key = _session_key_from_messages([sys_msg])
+        _sessions[key] = {
+            "_ts": time.time(),
+            "vehicle_id": "v1",
+            "vehicle_name": "Test EV9",
+            "pending_command": "_verify_unlock_retry",
+        }
+
+        tool_content = json.dumps({"doors_locked": True})
+        body = _chat_request(
+            [
+                sys_msg,
+                _user_msg("3"),
+                _assistant_msg(
+                    tool_calls=[
+                        {
+                            "id": "c1",
+                            "type": "function",
+                            "function": {"name": "http_request", "arguments": "{}"},
+                        }
+                    ]
+                ),
+                _tool_msg(tool_content, "c1"),
+            ]
+        )
+        resp = await client.post("/v1/chat/completions", json=body)
+        data = resp.json()
+        choice = data["choices"][0]
+        assert choice["finish_reason"] == "stop"
+        assert "still reports locked" in choice["message"]["content"]
+        assert "pending_command" not in _sessions[key]
+
+    async def test_stale_tool_history_does_not_trigger_pending_discovery(self, client):
+        """Historical tool messages should not satisfy pending discovery on a new user turn."""
+        from extensions.command_router.src.main import _session_key_from_messages, _sessions
+
+        sys_msg = _system_msg()
+        key = _session_key_from_messages([sys_msg])
+        _sessions[key] = {
+            "_ts": time.time(),
+            "pending_command": "_discover",
+        }
+
+        old_tool_content = json.dumps({"vehicles": _sample_vehicles()})
+        body = _chat_request(
+            [
+                sys_msg,
+                _assistant_msg(
+                    tool_calls=[
+                        {
+                            "id": "c_old",
+                            "type": "function",
+                            "function": {"name": "http_request", "arguments": "{}"},
+                        }
+                    ]
+                ),
+                _tool_msg(old_tool_content, "c_old"),
+                _user_msg("Hi"),
+            ]
+        )
+
+        resp = await client.post("/v1/chat/completions", json=body)
+        data = resp.json()
+        choice = data["choices"][0]
+        assert choice["finish_reason"] == "tool_calls"
+        tc = choice["message"]["tool_calls"][0]
+        args = json.loads(tc["function"]["arguments"])
+        assert args["method"] == "GET"
+        assert "/vehicles" in args["url"]
 
     async def test_tool_result_status_displays_info(self, client):
         """Status tool result should display vehicle information."""
@@ -1571,8 +1881,12 @@ class TestChatCompletionsEndpoint:
         body = _chat_request([sys_msg, _user_msg("2")])
         resp = await client.post("/v1/chat/completions", json=body)
         data = resp.json()
-        content = data["choices"][0]["message"]["content"]
-        assert "Selected: Model 3" in content
+        choice = data["choices"][0]
+        assert choice["finish_reason"] == "tool_calls"
+        tc = choice["message"]["tool_calls"][0]
+        args = json.loads(tc["function"]["arguments"])
+        assert args["method"] == "GET"
+        assert "/vehicles/v2/status" in args["url"]
         assert _sessions[key]["vehicle_id"] == "v2"
 
     async def test_invalid_vehicle_selection_shows_menu(self, client):
@@ -2567,8 +2881,12 @@ class TestZeroClawFormatIntegration:
         )
         resp = await client.post("/v1/chat/completions", json=body2)
         data = resp.json()
-        content = data["choices"][0]["message"]["content"]
-        assert "Connected to Test EV9" in content
+        choice = data["choices"][0]
+        assert choice["finish_reason"] == "tool_calls"
+        tc = choice["message"]["tool_calls"][0]
+        args = json.loads(tc["function"]["arguments"])
+        assert args["method"] == "GET"
+        assert "/vehicles/v1/status" in args["url"]
 
     @pytest.mark.asyncio
     async def test_discovery_multi_vehicle_zeroclaw_format(self, client):
