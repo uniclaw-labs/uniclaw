@@ -28,7 +28,8 @@ Control your vehicle via a desktop dashboard, messaging, voice, or API. Send nat
 | Provider | Brands | Auth | Library |
 |----------|--------|------|---------|
 | **BMW** | BMW, Mini | Username/password | `bimmer-connected` |
-| **Tesla** | Tesla | Fleet API OAuth2 token | `tesla-fleet-api` |
+| **Tesla (Fleet API)** | Tesla | OAuth2 PKCE — developer.tesla.com | `tesla-fleet-api` |
+| **Tesla (Personal)** | Tesla | TeslaPy (reverse-engineered) | `teslapy` |
 | **Hyundai/Kia/Genesis** | Hyundai, Kia, Genesis | Username/password + PIN | `hyundai-kia-connect-api` |
 | **Kia Connect USA** | Kia (USA only) | Username/password + OTP | Custom client |
 | **Renault** | Renault | Username/password | `renault-api` |
@@ -205,8 +206,16 @@ BMW_USERNAME=your-email@example.com
 BMW_PASSWORD=your-password
 BMW_REGION=NORTH_AMERICA
 
-# Tesla (Fleet API)
-TESLA_ACCESS_TOKEN=your-oauth2-token
+# Tesla Fleet API (business accounts — developer.tesla.com)
+TESLA_CLIENT_ID=your-client-id-from-developer.tesla.com
+TESLA_CLIENT_SECRET=your-client-secret-from-developer.tesla.com
+TESLA_FLEET_REGION=NA          # NA, EU, or CN
+TESLA_FLEET_DOMAIN=myuniclaw.example.com  # public domain registered as Allowed Origin
+# TESLA_ACCESS_TOKEN and TESLA_REFRESH_TOKEN are written automatically by the OAuth2 flow
+
+# Tesla Personal Account (TeslaPy — no developer portal approval needed)
+TESLA_USERNAME=your-tesla-email@example.com
+TESLA_PASSWORD=your-tesla-password
 
 # Ford
 FORD_USERNAME=your-email@example.com
@@ -219,7 +228,7 @@ DEMO_ENABLED=true
 
 See `.env.example` for the full list of all 27 providers and their required variables.
 
-Note for Tesla personal accounts (`tesla_personal`): telemetry/status endpoints can work with cached OAuth, but lock/unlock and other command endpoints may require Tesla Vehicle Command Protocol (VCP) enablement on the Tesla side.
+**Tesla setup** requires additional one-time steps — see [`src/providers/tesla/README.md`](src/providers/tesla/README.md) for the full Tesla Developer Portal walkthrough, app registration, and OAuth2 flow.
 
 ### Framework
 
@@ -494,7 +503,10 @@ uniclaw/
       _utils.py                   # Shared helpers (safe_float, safe_int, km_to_miles)
       kia/                        # Kia Connect USA (custom client + OTP auth)
       bmw/                        # BMW / Mini (bimmer-connected)
-      tesla/                      # Tesla (Fleet API)
+      tesla/                      # Tesla (Fleet API + TeslaPy personal)
+        fleet_auth.py             #   FleetAPIAuthenticator: partner token, PKCE OAuth2
+        adapter.py                #   TeslaProvider: Fleet API + energy/Powerwall
+        teslapy_adapter.py        #   TeslaPersonalProvider: TeslaPy personal path
       hyundai_kia/                # Hyundai / Kia / Genesis (extended)
       renault/                    # Renault (renault-api)
       subaru/                     # Subaru (subarulink)

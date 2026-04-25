@@ -23,7 +23,7 @@ uniclaw/
       routes/               # API route modules (FastAPI APIRouters)
         health.py           # GET /health
         vehicles.py         # Vehicle CRUD and command endpoints
-        providers.py        # Provider auth + OAuth2 consent flow
+        providers.py        # Provider auth, OAuth2 consent flow, Tesla Fleet registration
         oauth.py            # POST /oauth/token (client credentials grant)
         channels.py         # Channel OAuth2 connect (Slack, Discord, etc.)
       provider.py           # VehicleProvider ABC + VehicleInfo dataclass
@@ -43,7 +43,10 @@ uniclaw/
         client.py           # Low-level Kia Connect API client
         auth.py             # Auth manager: OTP flow, session refresh, persistence
       bmw/                  # BMW / Mini (bimmer-connected)
-      tesla/                # Tesla (Fleet API)
+      tesla/                # Tesla (Fleet API + TeslaPy personal)
+        fleet_auth.py       #   FleetAPIAuthenticator — partner token, PKCE, code exchange
+        adapter.py          #   TeslaProvider — Fleet API, Powerwall, energy history
+        teslapy_adapter.py  #   TeslaPersonalProvider — TeslaPy reverse-engineered path
       hyundai_kia/          # Hyundai / Kia / Genesis (extended)
       renault/              # Renault (renault-api)
       subaru/               # Subaru (subarulink)

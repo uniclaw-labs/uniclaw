@@ -33,6 +33,16 @@ All providers implement: `provider_type`, `authenticated`, `otp_pending`, `login
 `authenticate()`, `do_login()`, `list_vehicles()`, `get_status()`, `lock()`, `unlock()`,
 `start_climate()`, `stop_climate()`, `start_charge()`, `stop_charge()`.
 
+**Tesla Fleet API**: Tesla is unique — it uses a two-provider pattern:
+- `tesla_fleet` — official Fleet API via `FleetAPIAuthenticator` (PKCE OAuth2, requires
+  developer.tesla.com app registration). Provider ID registered only when
+  `TESLA_CLIENT_ID` + `TESLA_CLIENT_SECRET` are present.
+- `tesla_personal` — TeslaPy reverse-engineered path. Registered when `TESLA_USERNAME`
+  + `TESLA_PASSWORD` are present. Both can coexist.
+  Fleet API routes live in `src/uniclaw/routes/providers.py` under the
+  `/providers/tesla_fleet/auth/*` namespace. The one-time app registration script is
+  `register_app.py` at the repo root. Full setup: `src/providers/tesla/README.md`.
+
 **Crypto**: Fernet symmetric encryption via `src/uniclaw/crypto.py`. Credentials stored
 in `.env` can be pre-encrypted with `python -m uniclaw.encrypt`. The `FERNET_KEY` env var
 unlocks them at startup. Desktop (Rust) also uses Fernet for the tauri-plugin-store.

@@ -44,6 +44,15 @@ Never add `# noqa: S324` — S324 is not enabled so the directive triggers RUF10
 **OTP flow**: set `otp_pending = True` after `do_login()` triggers an OTP send.
 Clear it and set `authenticated = True` once the OTP is verified.
 
+**Tesla dual-provider pattern**: Tesla registers two providers simultaneously when both
+sets of credentials are present:
+- `tesla_fleet` — `FleetAPIAuthenticator` (PKCE OAuth2, `TESLA_CLIENT_ID` + `TESLA_CLIENT_SECRET`)
+- `tesla_personal` — TeslaPy (`TESLA_USERNAME` + `TESLA_PASSWORD`)
+
+Fleet API auth routes live at `/providers/tesla_fleet/auth/*` in `routes/providers.py`.
+The one-time partner registration must be run before user tokens can call Fleet API endpoints.
+See `src/providers/tesla/README.md` for the full Tesla Developer Portal walkthrough.
+
 ## Auth Manager Test Fixtures
 
 When a test uses `AuthManager.__new__` to bypass `__init__`, all instance attributes
