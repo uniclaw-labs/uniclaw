@@ -4,6 +4,7 @@ services:
     build:
       context: .
       target: vehicle-service
+    container_name: uniclaw-encrypt-decrypt
     volumes:
       - ./.env:/app/.env
       - ./secrets:/app/secrets
@@ -20,6 +21,7 @@ services:
     build:
       context: .
       target: vehicle-service
+    container_name: uniclaw-teslapy-cache-init
     user: "0:0"
     volumes:
       - teslapy-cache:/app/.teslapy
@@ -128,7 +130,7 @@ services:
       encrypt-decrypt:
         condition: service_completed_successfully
       vehicle-service:
-        condition: service_started
+        condition: service_healthy
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -164,7 +166,7 @@ services:
       encrypt-decrypt:
         condition: service_completed_successfully
       vehicle-service:
-        condition: service_started
+        condition: service_healthy
     profiles:
       - alexa
     restart: unless-stopped
@@ -203,7 +205,7 @@ services:
       encrypt-decrypt:
         condition: service_completed_successfully
       vehicle-service:
-        condition: service_started
+        condition: service_healthy
     profiles:
       - google-home
     restart: unless-stopped
@@ -251,7 +253,7 @@ services:
       encrypt-decrypt:
         condition: service_completed_successfully
       vehicle-service:
-        condition: service_started
+        condition: service_healthy
     profiles:
       - command
       - gemma
