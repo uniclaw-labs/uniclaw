@@ -98,6 +98,243 @@ async def provider_auth_otp(
     return {"status": "processing", "message": "OTP submitted, login in progress"}
 
 
+# ── Tesla Fleet API Registration ──────────────────────────────────
+
+
+@router.post("/providers/tesla_fleet/auth/register")
+@limiter.limit("5/minute")
+async def register_tesla_fleet_app(
+    request: Request,
+    reg: VehicleRegistry = Depends(_providers_write_dep()),
+):
+    """Run the Fleet API app registration flow (register_app.py logic).
+
+    1. Exchanges client_id + client_secret for a partner access_token.
+    2. POSTs /api/1/partner_accounts to register the app domain.
+    3. Registers the TeslaProvider with the vehicle registry using the stored
+       (or freshly obtained) access_token.
+
+    Reads credentials from app settings (TESLA_CLIENT_ID, TESLA_CLIENT_SECRET,
+    TESLA_ACCESS_TOKEN, TESLA_FLEET_REGION).  Returns the registration status.
+    """
+    settings = request.app.state.settings
+
+    try:
+        client_id = settings.get_tesla_client_id()
+        client_secret = settings.get_tesla_client_secret()
+    except Exception as e:
+        raise HTTPException(
+            status_code=400,
+            detail="TESLA_CLIENT_ID and TESLA_CLIENT_SECRET must be set before registering.",
+        ) from e
+
+    if not client_id or not client_secret:
+        raise HTTPException(
+            status_code=400,
+            detail="TESLA_CLIENT_ID and TESLA_CLIENT_SECRET must be set before registering.",
+        )
+
+    region = getattr(settings, "tesla_fleet_region", "NA") or "NA"
+    domain = getattr(settings, "tesla_fleet_domain", "") or ""
+    if not domain:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "TESLA_FLEET_DOMAIN must be set to the domain registered on "
+                "developer.tesla.com (App Details → Allowed Origins)."
+            ),
+        )
+    # Tesla Fleet API rejects localhost, localhost:port, and *.local domains.
+    # A real public domain (e.g. myapp.example.com) must be registered on
+    # developer.tesla.com before partner_accounts registration can succeed.
+    from urllib.parse import urlsplit as _split
+    _parsed_domain = _split(domain if "://" in domain else f"https://{domain}")
+    _host = _parsed_domain.hostname or ""
+    if _host in ("localhost", "127.0.0.1", "::1") or _host.endswith(".local"):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Tesla Fleet API does not accept '{domain}' as a partner domain. "
+                "You must register a real public domain (e.g. myapp.example.com) as "
+                "the Allowed Origin on developer.tesla.com, then enter that domain here."
+            ),
+        )
+    try:
+        from providers.tesla.fleet_auth import FleetAPIAuthenticator
+
+        authenticator = FleetAPIAuthenticator(client_id, client_secret, region)
+        await authenticator.register_app(domain=domain)
+    except Exception as e:
+        logger.error("Tesla Fleet API registration failed: %s", e)
+        raise HTTPException(status_code=502, detail=f"Fleet API registration failed: {e}") from e
+
+    # Ensure provider is registered in the vehicle registry using the stored token
+    access_token = ""
+    try:
+        access_token = settings.get_tesla_access_token()
+    except Exception:
+        pass
+
+    if access_token:
+        try:
+            from providers.tesla.adapter import TeslaProvider
+
+            provider = TeslaProvider(access_token=access_token)
+            reg.register_provider("tesla_fleet", provider)
+            logger.info("Tesla Fleet provider registered with stored access_token")
+        except Exception as e:
+            logger.warning("Could not register Tesla Fleet provider after app registration: %s", e)
+
+    return {
+        "status": "registered",
+        "region": region,
+        "message": (
+            "Tesla Fleet API app registration successful. "
+            "Set TESLA_ACCESS_TOKEN in your .env (obtain from developer.tesla.com) "
+            "and restart the service to authenticate vehicles."
+            if not access_token
+            else "Tesla Fleet API app registered and provider initialized."
+        ),
+        "has_access_token": bool(access_token),
+    }
+
+
+@router.get("/providers/tesla_fleet/auth/oauth/url")
+@limiter.limit("10/minute")
+async def tesla_fleet_oauth_url(
+    request: Request,
+    reg: VehicleRegistry = Depends(_providers_read_dep()),
+):
+    """Return a Tesla OAuth2 authorization URL for the authorization_code flow.
+
+    The desktop app opens this URL in a webview.  When the user signs in,
+    Tesla redirects to the registered redirect_uri (http://localhost:8085/callback)
+    — the Tauri webview intercepts that navigation and sends the callback URL
+    back here via POST /providers/tesla_fleet/auth/oauth/callback.
+    """
+    settings = request.app.state.settings
+
+    try:
+        client_id = settings.get_tesla_client_id()
+        client_secret = settings.get_tesla_client_secret()
+    except Exception as e:
+        raise HTTPException(status_code=400, detail="TESLA_CLIENT_ID and TESLA_CLIENT_SECRET must be configured.") from e
+
+    if not client_id or not client_secret:
+        raise HTTPException(status_code=400, detail="TESLA_CLIENT_ID and TESLA_CLIENT_SECRET must be configured.")
+
+    region = getattr(settings, "tesla_fleet_region", "NA") or "NA"
+    redirect_uri = "http://localhost:8085/callback"
+
+    from providers.tesla.fleet_auth import FleetAPIAuthenticator
+    auth = FleetAPIAuthenticator(client_id, client_secret, region)
+    authorization_url, state, code_verifier = auth.get_authorization_url(redirect_uri=redirect_uri)
+
+    # Stash state + PKCE verifier in app state for use in the callback
+    request.app.state.tesla_fleet_oauth_state = state
+    request.app.state.tesla_fleet_code_verifier = code_verifier
+
+    return {
+        "authorization_url": authorization_url,
+        "redirect_uri": redirect_uri,
+        "state": state,
+    }
+
+
+@router.post("/providers/tesla_fleet/auth/oauth/callback")
+@limiter.limit("5/minute")
+async def tesla_fleet_oauth_callback(
+    request: Request,
+    reg: VehicleRegistry = Depends(_providers_write_dep()),
+):
+    """Exchange the Fleet API authorization code for access_token + refresh_token.
+
+    The Tauri webview intercepts the redirect to localhost:8085/callback and
+    posts the full callback URL here.  This endpoint:
+      1. Parses code + state from the callback URL
+      2. Verifies state matches the one issued by /oauth/url
+      3. Exchanges code → tokens
+      4. Stores access_token in settings and registers the provider
+    """
+    settings = request.app.state.settings
+    body = await request.json()
+    callback_url: str = body.get("callback_url", "")
+
+    if not callback_url:
+        raise HTTPException(status_code=400, detail="callback_url is required")
+
+    # Parse code and state from callback URL
+    from urllib.parse import parse_qs, urlsplit
+    parsed = urlsplit(callback_url)
+    params = parse_qs(parsed.query)
+    code = (params.get("code") or [""])[0]
+    state = (params.get("state") or [""])[0]
+
+    if not code:
+        raise HTTPException(status_code=400, detail="No authorization code in callback URL")
+
+    # CSRF check
+    expected_state = getattr(request.app.state, "tesla_fleet_oauth_state", None)
+    if expected_state and state != expected_state:
+        raise HTTPException(status_code=400, detail="OAuth state mismatch — possible CSRF. Please retry.")
+
+    try:
+        client_id = settings.get_tesla_client_id()
+        client_secret = settings.get_tesla_client_secret()
+    except Exception as e:
+        raise HTTPException(status_code=400, detail="TESLA_CLIENT_ID and TESLA_CLIENT_SECRET must be configured.") from e
+
+    region = getattr(settings, "tesla_fleet_region", "NA") or "NA"
+    redirect_uri = "http://localhost:8085/callback"
+    code_verifier: str = getattr(request.app.state, "tesla_fleet_code_verifier", "") or ""
+
+    try:
+        from providers.tesla.fleet_auth import FleetAPIAuthenticator
+        auth = FleetAPIAuthenticator(client_id, client_secret, region)
+        token_data = await auth.exchange_code_for_token(
+            code=code, redirect_uri=redirect_uri, code_verifier=code_verifier
+        )
+    except Exception as e:
+        logger.error("Tesla Fleet API token exchange failed: %s", e)
+        raise HTTPException(status_code=502, detail=f"Token exchange failed: {e}") from e
+
+    access_token: str = token_data.get("access_token", "")
+    refresh_token: str = token_data.get("refresh_token", "")
+
+    # Update in-memory settings for the lifetime of this process
+    settings.tesla_access_token = access_token
+
+    # Register / update provider in the vehicle registry
+    try:
+        from providers.tesla.adapter import TeslaProvider
+        provider = TeslaProvider(
+            access_token=access_token,
+            client_id=client_id,
+            client_secret=client_secret,
+            fleet_region=region,
+        )
+        reg.register_provider("tesla_fleet", provider)
+        success = await provider.authenticate()
+        if success:
+            await reg.discover_vehicles("tesla_fleet")
+        logger.info("Tesla Fleet provider registered with fresh user token (authenticated=%s)", success)
+    except Exception as e:
+        logger.warning("Could not register Tesla Fleet provider after token exchange: %s", e)
+
+    # Clear stored CSRF state
+    request.app.state.tesla_fleet_oauth_state = None
+
+    # Return the raw tokens so the Tauri frontend can persist them to the host .env
+    # (the .env volume inside the container is read-only, so the desktop app must write it).
+    return {
+        "status": "authenticated",
+        "message": "Tesla Fleet API user token obtained and provider initialized.",
+        "provider_id": "tesla_fleet",
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+    }
+
+
 # ── Dynamic Provider Registration ──────────────────────────────────
 
 
