@@ -48,7 +48,7 @@ export default function VehicleDetail() {
   if (!v) return <p className="text-gray-400">Vehicle not found</p>;
 
   const s = v.status;
-  const isPowerwall = v.id.startsWith("tesla_pw_") || v.model.toLowerCase().includes("powerwall");
+  const isPowerwall = v.id.startsWith("energy_") || v.id.startsWith("tesla_pw_") || v.model.toLowerCase().includes("battery") || v.model.toLowerCase().includes("powerwall");
   const selectedEnergy = s?.energy?.periods?.[energyPeriod] ?? null;
 
   const energyLabel = energyPeriod === "today" ? "Today" : energyPeriod === "week" ? "This Week" : "This Month";
@@ -309,9 +309,48 @@ export default function VehicleDetail() {
         )}
       </div>
 
+      {isPowerwall && s?.site && (
+        <div className="rounded-xl border border-gray-800 bg-gray-900 p-5">
+          <div className="text-sm text-gray-400">Site</div>
+          <p className="mt-1 font-medium">{s.site.name || "My Home"}</p>
+          <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-gray-400">
+            {s.site.total_capacity_kwh != null && (
+              <>
+                <span>Capacity</span>
+                <span className="text-gray-200">{s.site.total_capacity_kwh} kWh</span>
+              </>
+            )}
+            {s.site.backup_reserve_pct != null && (
+              <>
+                <span>Backup Reserve</span>
+                <span className="text-gray-200">{s.site.backup_reserve_pct}%</span>
+              </>
+            )}
+            {s.site.has_solar && (
+              <>
+                <span>Solar</span>
+                <span className="text-gray-200">Connected</span>
+              </>
+            )}
+            {s.site.hardware.length > 0 && (
+              <>
+                <span>Hardware</span>
+                <span className="text-gray-200">{s.site.hardware.join(", ")}</span>
+              </>
+            )}
+            {s.site.firmware.length > 0 && (
+              <>
+                <span>Firmware</span>
+                <span className="text-gray-200">{s.site.firmware[0]}</span>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {isPowerwall && (
         <section className="space-y-4">
-          <h2 className="text-lg font-semibold">Energy & Impact</h2>
+          <h2 className="text-lg font-semibold">Energy &amp; Impact</h2>
           <div className="flex flex-wrap gap-2">
             {(["today", "week", "month"] as const).map((period) => (
               <button

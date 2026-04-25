@@ -70,6 +70,15 @@ export interface VehicleStatus {
       };
     };
   } | null;
+  site?: {
+    name: string | null;
+    backup_reserve_pct: number | null;
+    total_capacity_kwh: number | null;
+    has_solar: boolean;
+    hardware: string[];
+    firmware: string[];
+    generator_kw: number | null;
+  } | null;
 }
 
 /** Combined summary + status for UI consumption */

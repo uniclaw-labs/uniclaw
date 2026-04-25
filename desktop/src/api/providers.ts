@@ -105,3 +105,55 @@ export function authenticateTeslaPersonal(
     },
   );
 }
+
+export interface TeslaFleetRegistrationResult {
+  status: string;
+  region: string;
+  message: string;
+  has_access_token: boolean;
+}
+
+/** Run the Fleet API partner registration flow (register_app.py logic). */
+export function registerTeslaFleetApp(
+  token: string,
+): Promise<TeslaFleetRegistrationResult> {
+  return apiFetch<TeslaFleetRegistrationResult>(
+    "/providers/tesla_fleet/auth/register",
+    { method: "POST", token, timeout: 30_000 },
+  );
+}
+
+export interface TeslaFleetOAuthUrlResult {
+  authorization_url: string;
+  redirect_uri: string;
+  state: string;
+}
+
+/** Get a Tesla OAuth2 authorization URL for the Fleet API authorization_code flow. */
+export function getTeslaFleetOAuthUrl(
+  token: string,
+): Promise<TeslaFleetOAuthUrlResult> {
+  return apiFetch<TeslaFleetOAuthUrlResult>(
+    "/providers/tesla_fleet/auth/oauth/url",
+    { token },
+  );
+}
+
+export interface TeslaFleetCallbackResult {
+  status: string;
+  message: string;
+  provider_id: string;
+  access_token: string;
+  refresh_token: string;
+}
+
+/** Submit the callback URL from the Tesla Fleet OAuth window to exchange the code. */
+export function submitTeslaFleetCallback(
+  token: string,
+  callbackUrl: string,
+): Promise<TeslaFleetCallbackResult> {
+  return apiFetch<TeslaFleetCallbackResult>(
+    "/providers/tesla_fleet/auth/oauth/callback",
+    { method: "POST", token, body: { callback_url: callbackUrl }, timeout: 30_000 },
+  );
+}

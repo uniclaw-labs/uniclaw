@@ -72,6 +72,66 @@ pub fn start_tesla_oauth_window(
     Ok(())
 }
 
+/// Open a Tesla OAuth2 sign-in window for the Fleet API authorization_code flow.
+///
+/// Intercepts navigation to `http://localhost:8085/callback` (the registered
+/// redirect_uri) and emits a `tesla-fleet-oauth-callback` event to the main
+/// window with the full callback URL so the frontend can exchange the code.
+#[tauri::command]
+pub fn start_tesla_fleet_oauth_window(
+    app: tauri::AppHandle,
+    authorization_url: String,
+) -> Result<(), String> {
+    let parsed = validate_tesla_auth_url(&authorization_url)?;
+
+    if let Some(existing) = app.get_webview_window("tesla-fleet-auth") {
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+
+    let app_handle = app.clone();
+
+    tauri::WebviewWindowBuilder::new(
+        &app,
+        "tesla-fleet-auth",
+        tauri::WebviewUrl::External(parsed),
+    )
+    .title("Tesla Fleet API Sign In")
+    .inner_size(520.0, 760.0)
+    .resizable(true)
+    .on_navigation(move |url| {
+        // Intercept the redirect to the registered callback URI
+        let is_callback = url.host_str() == Some("localhost")
+            && url.port() == Some(8085)
+            && url.path() == "/callback";
+
+        if is_callback {
+            let url_str = url.as_str();
+            if let Some(main) = app_handle.get_webview_window("main") {
+                let _ = main.emit(
+                    "tesla-fleet-oauth-callback",
+                    serde_json::json!({ "callback_url": url_str }),
+                );
+                let _ = main.show();
+                let _ = main.set_focus();
+            }
+
+            if let Some(oauth_window) = app_handle.get_webview_window("tesla-fleet-auth") {
+                let _ = oauth_window.close();
+            }
+
+            return false;
+        }
+
+        true
+    })
+    .build()
+    .map_err(|e| format!("Failed to open Tesla Fleet auth window: {e}"))?;
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

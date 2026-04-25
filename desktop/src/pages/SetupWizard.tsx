@@ -27,6 +27,9 @@ import {
   triggerProviderLogin,
   submitProviderOtp,
   authenticateTeslaPersonal,
+  registerTeslaFleetApp,
+  getTeslaFleetOAuthUrl,
+  submitTeslaFleetCallback,
 } from "../api/providers";
 import { ApiError } from "../api/client";
 import { authenticateTeslaPersonalAutomated } from "../utils/teslaOAuth";
@@ -333,10 +336,37 @@ const PROVIDER_GROUPS: { label: string; providers: ProviderDef[] }[] = [
         slug: "tesla_fleet",
         fields: [
           {
-            key: "TESLA_ACCESS_TOKEN",
-            label: "Access token",
+            key: "TESLA_CLIENT_ID",
+            label: "Client ID",
+            type: "text",
+            hint: "From developer.tesla.com → Your App → Client ID",
+          },
+          {
+            key: "TESLA_CLIENT_SECRET",
+            label: "Client secret",
             type: "password",
-            hint: "Fleet API token from developer.tesla.com (for business accounts)",
+            hint: "From developer.tesla.com → Your App → Client secret",
+          },
+          {
+            key: "TESLA_FLEET_REGION",
+            label: "Region",
+            type: "select",
+            options: ["NA", "EU", "CN"],
+            default: "NA",
+            hint: "NA = North America, EU = Europe, CN = China",
+          },
+          {
+            key: "TESLA_FLEET_DOMAIN",
+            label: "Registered domain",
+            type: "text",
+            default: "",
+            hint: "A real public domain registered as Allowed Origin on developer.tesla.com (e.g. myapp.example.com). Tesla does not accept localhost or localhost:port.",
+          },
+          {
+            key: "TESLA_ACCESS_TOKEN",
+            label: "Access token (optional — leave blank to register now)",
+            type: "password",
+            hint: "If you already have a user-level Fleet API token, paste it here. Otherwise leave blank and the wizard will register your app automatically.",
           },
         ],
       },
@@ -768,6 +798,29 @@ export default function SetupWizard() {
     prefillProvider();
   }, [selectedProvider, provider]);
 
+  // Pre-populate selectedChannels from existing .env ENABLE_* flags on mount
+  useEffect(() => {
+    const restoreEnabledChannels = async () => {
+      const enableKeys = ALL_CHANNELS.map((ch) => `ENABLE_${ch.slug.toUpperCase()}`);
+      try {
+        const existing = await invoke<Record<string, string>>("read_env_values", { keys: enableKeys });
+        const enabled = ALL_CHANNELS
+          .filter((ch) => existing[`ENABLE_${ch.slug.toUpperCase()}`] === "true")
+          .map((ch) => ch.slug);
+        if (enabled.length > 0) {
+          setSelectedChannels((prev) => {
+            const next = new Set(prev);
+            enabled.forEach((slug) => next.add(slug));
+            return next;
+          });
+        }
+      } catch {
+        // Silently fail if .env doesn't exist yet (fresh setup)
+      }
+    };
+    restoreEnabledChannels();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Pre-fill form with existing credentials when channels are selected
   useEffect(() => {
     const prefillChannels = async () => {
@@ -987,6 +1040,81 @@ export default function SetupWizard() {
         } catch (e) {
           throw new Error(
             `Tesla authentication failed: ${e instanceof ApiError ? e.message : String(e)}`,
+          );
+        }
+      }
+
+      // Tesla Fleet API: run app registration then OAuth authorization_code flow
+      if (providerId === "tesla_fleet") {
+        try {
+          // Step 1: Register app with Fleet API (idempotent)
+          const regResult = await registerTeslaFleetApp(token);
+
+          // Step 2: If we already have a token (re-run), just poll for auth
+          if (regResult.has_access_token) {
+            for (let poll = 0; poll < 10; poll++) {
+              await new Promise((r) => setTimeout(r, 2000));
+              const status = await fetchProviderAuthStatus(token, providerId).catch(() => null);
+              if (status?.authenticated) {
+                setLaunchPhase("done");
+                await finalizeLaunch(desktopSecret);
+                return;
+              }
+            }
+          }
+
+          // Step 3: No stored token — open Tesla sign-in window
+          const { authorization_url } = await getTeslaFleetOAuthUrl(token);
+
+          // Open the Fleet OAuth window and wait for callback event
+          const callbackUrl = await new Promise<string>((resolve, reject) => {
+            let unlisten: (() => void) | null = null;
+            const timeout = setTimeout(() => {
+              if (unlisten) unlisten();
+              reject(new Error("Tesla sign-in timed out after 5 minutes."));
+            }, 5 * 60 * 1000);
+
+            import("@tauri-apps/api/event").then(({ listen }) => {
+              listen<{ callback_url: string }>("tesla-fleet-oauth-callback", (event) => {
+                clearTimeout(timeout);
+                if (unlisten) unlisten();
+                resolve(event.payload.callback_url);
+              }).then((fn) => { unlisten = fn; });
+            });
+
+            import("@tauri-apps/api/core").then(({ invoke }) => {
+              invoke("start_tesla_fleet_oauth_window", { authorizationUrl: authorization_url })
+                .catch((e: unknown) => {
+                  clearTimeout(timeout);
+                  if (unlisten) unlisten();
+                  reject(new Error(`Failed to open Tesla sign-in window: ${e}`));
+                });
+            });
+          });
+
+          // Step 4: Exchange code for token via backend
+          const result = await submitTeslaFleetCallback(token, callbackUrl);
+          if (result.status !== "authenticated") {
+            throw new Error("Tesla Fleet API sign-in did not complete. Please retry.");
+          }
+
+          // Step 5: Persist the token to the host .env so it survives container restarts
+          // (the .env is mounted read-only inside the container, so the host app must write it)
+          const envEntries: Record<string, string> = {
+            TESLA_ACCESS_TOKEN: result.access_token,
+          };
+          if (result.refresh_token) {
+            envEntries["TESLA_REFRESH_TOKEN"] = result.refresh_token;
+          }
+          const { invoke: inv } = await import("@tauri-apps/api/core");
+          await inv("write_env_file", { entries: envEntries });
+
+          setLaunchPhase("done");
+          await finalizeLaunch(desktopSecret);
+          return;
+        } catch (e) {
+          throw new Error(
+            `Tesla Fleet API setup failed: ${e instanceof ApiError ? e.message : String(e)}`,
           );
         }
       }
