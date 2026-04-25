@@ -168,6 +168,7 @@ async def startup():
             client_id=tesla_client_id,
             client_secret=tesla_client_secret,
             fleet_region=settings.tesla_fleet_region,
+            token_cache_path="/app/.teslapy/fleet_tokens.json",
         ))
 
     # Personal Account (TeslaPy — reverse-engineered)

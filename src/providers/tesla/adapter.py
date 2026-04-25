@@ -104,15 +104,52 @@ class TeslaProvider(VehicleProvider):
         client_id: str = "",
         client_secret: str = "",
         fleet_region: str = "NA",
+        token_cache_path: str = "",
     ):
-        self._access_token = access_token
-        self._refresh_token = refresh_token
+        self._token_cache_path = token_cache_path
+        # Load fresher tokens from cache file if present (survives `:ro` .env mount)
+        cached = self._load_token_cache()
+        self._access_token = cached.get("access_token") or access_token
+        self._refresh_token = cached.get("refresh_token") or refresh_token
         self._client_id = client_id
         self._client_secret = client_secret
         self._fleet_region = fleet_region
         self._api = None
         self._authenticated = False
         self._login_error: str | None = None
+
+    def _load_token_cache(self) -> dict:
+        """Load tokens from the JSON cache file; return {} on any error."""
+        if not self._token_cache_path:
+            return {}
+        try:
+            import json
+            from pathlib import Path
+            p = Path(self._token_cache_path)
+            if p.exists():
+                data = json.loads(p.read_text())
+                logger.info("Tesla: loaded cached tokens from %s", self._token_cache_path)
+                return data
+        except Exception as e:
+            logger.warning("Tesla: could not load token cache: %s", e)
+        return {}
+
+    def _save_token_cache(self) -> None:
+        """Persist current access/refresh tokens to the JSON cache file."""
+        if not self._token_cache_path:
+            return
+        try:
+            import json
+            from pathlib import Path
+            p = Path(self._token_cache_path)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps({
+                "access_token": self._access_token,
+                "refresh_token": self._refresh_token,
+            }))
+            logger.info("Tesla: token cache saved to %s", self._token_cache_path)
+        except Exception as e:
+            logger.warning("Tesla: could not save token cache: %s", e)
 
     # Prefix used to tag energy-site IDs so commands can route correctly.
     _ENERGY_PREFIX = "energy_"
@@ -158,17 +195,9 @@ class TeslaProvider(VehicleProvider):
             self._refresh_token = token_data.get("refresh_token", self._refresh_token)
             self._api = None  # Force re-initialisation with the new token
             logger.info("Tesla access token refreshed successfully")
-            # Persist new tokens to .env so they survive container restarts
-            try:
-
-                from uniclaw.config import Settings
-
-                s = Settings()
-                env_path = getattr(s, "ENV_FILE", ".env")
-                _update_env_token(env_path, "TESLA_ACCESS_TOKEN", self._access_token)
-                _update_env_token(env_path, "TESLA_REFRESH_TOKEN", self._refresh_token)
-            except Exception as persist_err:
-                logger.warning("Could not persist refreshed Tesla tokens: %s", persist_err)
+            # Persist new tokens to the writable cache file so they survive restarts.
+            # The .env is mounted :ro in Docker so we cannot write there directly.
+            self._save_token_cache()
             return True
         except Exception as e:
             logger.error("Tesla token refresh failed: %s", e)
@@ -216,6 +245,7 @@ class TeslaProvider(VehicleProvider):
                 self._login_error = str(e)
                 raise AuthError(f"Tesla Fleet API partner token exchange failed: {e}") from e
 
+        from tesla_fleet_api.exceptions import OAuthExpired as _OAuthExpired
         try:
             api = self._ensure_api()
             # Verify the token works by fetching the products list (includes cars +
@@ -225,6 +255,23 @@ class TeslaProvider(VehicleProvider):
             self._login_error = None
             logger.info("Tesla authentication successful")
             return True
+        except _OAuthExpired as e:
+            # Expired at auth time — try to refresh immediately
+            if await self._try_refresh_token():
+                try:
+                    api = self._ensure_api()
+                    await api.products()
+                    self._authenticated = True
+                    self._login_error = None
+                    logger.info("Tesla authentication successful after token rotation")
+                    return True
+                except Exception as retry_err:
+                    self._authenticated = False
+                    self._login_error = str(retry_err)
+                    raise AuthError(f"Tesla authentication failed after token rotation: {retry_err}") from retry_err
+            self._authenticated = False
+            self._login_error = str(e)
+            raise AuthError(f"Tesla authentication failed: {e}") from e
         except Exception as e:
             self._authenticated = False
             self._login_error = str(e)
@@ -236,17 +283,15 @@ class TeslaProvider(VehicleProvider):
         pass
 
     async def refresh_session(self) -> bool:
+        from tesla_fleet_api.exceptions import OAuthExpired as _OAuthExpired
         try:
             api = self._ensure_api()
             await api.products()
             self._authenticated = True
             logger.info("Tesla session refreshed")
             return True
-        except Exception as e:
-            # If the access token expired, attempt to refresh it via the refresh token
-            # before giving up, then retry once.
-            from tesla_fleet_api.exceptions import OAuthExpired as _OAuthExpired
-            if isinstance(e, _OAuthExpired) and await self._try_refresh_token():
+        except _OAuthExpired:
+            if await self._try_refresh_token():
                 try:
                     api = self._ensure_api()
                     await api.products()
@@ -254,7 +299,15 @@ class TeslaProvider(VehicleProvider):
                     logger.info("Tesla session refreshed after token rotation")
                     return True
                 except Exception as retry_err:
-                    e = retry_err
+                    self._authenticated = False
+                    self._login_error = str(retry_err)
+                    logger.error("Tesla session refresh failed after token rotation: %s", retry_err)
+                    return False
+            self._authenticated = False
+            self._login_error = "OAuthExpired — token refresh unavailable"
+            logger.error("Tesla session refresh failed: OAuthExpired and refresh token not available")
+            return False
+        except Exception as e:
             self._authenticated = False
             self._login_error = str(e)
             logger.error("Tesla session refresh failed: %s", e)
@@ -321,13 +374,14 @@ class TeslaProvider(VehicleProvider):
     # ── Vehicle Commands ───────────────────────────────────────────
 
     async def get_vehicle_status(self, vehicle_id: str) -> dict:
+        from tesla_fleet_api.exceptions import OAuthExpired
         try:
             return await self._get_vehicle_status_inner(vehicle_id)
-        except Exception as e:
-            # Auto-refresh on expired token then retry once
-            from tesla_fleet_api.exceptions import OAuthExpired
-            if isinstance(e, OAuthExpired) and await self._try_refresh_token():
+        except OAuthExpired:
+            if await self._try_refresh_token():
                 return await self._get_vehicle_status_inner(vehicle_id)
+            raise VehicleApiError("Tesla token expired and could not be refreshed")
+        except Exception as e:
             raise VehicleApiError(f"Tesla failed to get vehicle status: {e}") from e
 
     async def _get_vehicle_status_inner(self, vehicle_id: str) -> dict:
