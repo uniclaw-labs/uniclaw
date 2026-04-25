@@ -94,6 +94,7 @@ services:
       - OLLAMA_MODEL=${OLLAMA_MODEL:-gemma2:2b}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - GOOGLE_AI_API_KEY=${GOOGLE_AI_API_KEY:-}
+      - RUST_LOG=zeroclaw=info
     volumes:
       # Encrypted .env for decryption, encryption key (read-only)
       - ./.env:/app/.env:ro

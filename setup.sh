@@ -1357,6 +1357,7 @@ main() {
       printf '# ── Demo Provider (for testing) ────────────────────────────────────\n'
       printf 'DEMO_ENABLED=%s\n' "$DEMO_ENABLED"
     } > .env
+    chmod 600 .env
 
     success "Created .env"
     success "Generated API token"
