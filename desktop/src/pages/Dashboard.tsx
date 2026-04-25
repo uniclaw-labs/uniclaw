@@ -110,7 +110,12 @@ export default function Dashboard() {
           <div className="w-full max-w-sm rounded-xl border border-gray-700 bg-gray-900 p-6 shadow-2xl">
             <h3 className="mb-2 text-lg font-semibold">Delete Vehicle</h3>
             <p className="mb-4 text-sm text-gray-400">
-              Are you sure you want to remove this vehicle? It will reappear on next provider sync.
+              Are you sure you want to remove this vehicle?
+              {deleteConfirm?.startsWith("energy_") && (
+                <span className="block mt-1 text-yellow-500">
+                  Energy sites (Powerwalls, Solar) will reappear automatically on the next service restart.
+                </span>
+              )}
             </p>
             {deleteError && (
               <p className="mb-4 text-sm text-danger">{deleteError}</p>

@@ -336,7 +336,7 @@ def _vehicle_label(row: dict) -> str:
 def _is_powerwall_row(row: dict) -> bool:
     model = str(row.get("model") or "").lower()
     rid = str(_vehicle_id(row) or "").lower()
-    return "powerwall" in model or rid.startswith("tesla_pw_")
+    return "powerwall" in model or "battery" in model or rid.startswith("tesla_pw_") or rid.startswith("energy_")
 
 
 def _fmt_num(value, digits: int = 2) -> str:
@@ -548,19 +548,37 @@ def _format_powerwall_status(row: dict, status: dict, include_menu: bool) -> str
     power = status.get("power") if isinstance(status, dict) else {}
     impact = status.get("impact") if isinstance(status, dict) else {}
     energy = status.get("energy") if isinstance(status, dict) else {}
-    raw_energy = status.get("raw_energy") if isinstance(status, dict) else {}
+    site_meta = status.get("site") if isinstance(status, dict) else {}
     periods = (energy or {}).get("periods") or {}
     today = periods.get("today") or {}
 
-    site_name = str((raw_energy or {}).get("site_name") or "My Home")
+    # site_name: prefer backend site.name, fall back to vehicle row name
+    site_name = str(
+        (site_meta or {}).get("name") or row.get("name") or "My Home"
+    )
     battery_percent = _pick(status, ["battery_percent", "battery"])
     home_load = (power or {}).get("home_load_kw")
     solar_kw = (power or {}).get("solar_kw")
     battery_kw = (power or {}).get("battery_kw")
+    battery_flow = str((power or {}).get("battery_flow") or "")
     grid_kw = (power or {}).get("grid_kw")
+    grid_flow = str((power or {}).get("grid_flow") or "")
     self_powered = (impact or {}).get("self_powered_percent_estimate")
     generated_today = today.get("generated_kwh")
     grid_import_today = today.get("grid_imported_kwh")
+
+    # Show signed kW values so direction is clear in text
+    def _signed_kw(value, flow: str, neg_label: str) -> str:
+        if value is None:
+            return "0.00 kW"
+        v = float(value)
+        signed = -v if flow == neg_label else v
+        return f"{signed:+.2f} kW"
+
+    # battery: negative = charging, positive = discharging
+    battery_kw_signed = _signed_kw(battery_kw, battery_flow, "charging")
+    # grid: negative = exporting, positive = importing
+    grid_kw_signed = _signed_kw(grid_kw, grid_flow, "exporting")
 
     lines = [
         f"⚡ {site_name} — Powerwall Status",
@@ -568,8 +586,8 @@ def _format_powerwall_status(row: dict, status: dict, include_menu: bool) -> str
         f"🔋 Current battery: {_fmt_num(battery_percent)}%",
         f"🏠 Home load: {_fmt_num(home_load)} kW",
         f"☀️ Solar generation: {_fmt_num(solar_kw)} kW",
-        f"🔋 Battery power: {_fmt_num(battery_kw)} kW",
-        f"🔌 Grid power: {_fmt_num(grid_kw)} kW",
+        f"🔋 Battery power: {battery_kw_signed}",
+        f"🔌 Grid power: {grid_kw_signed}",
         f"🌱 Self-powered (est.): {_fmt_num(self_powered, 1)}%",
         f"📈 Generated today: {_fmt_num(generated_today)} kWh",
         f"⬇️ Grid import (today): {_fmt_num(grid_import_today)} kWh",

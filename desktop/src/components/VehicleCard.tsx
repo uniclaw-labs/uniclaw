@@ -12,13 +12,11 @@ interface Props {
 
 export default function VehicleCard({ vehicle: v, onDelete }: Props) {
   const s = v.status;
-  // Energy sites (Powerwalls, Solar) auto-register from the provider — deleting
-  // them from the registry is confusing because they reappear on restart.
   const isEnergySite = v.id.startsWith("energy_");
 
   return (
     <div className="relative rounded-xl border border-gray-800 bg-gray-900 transition-colors hover:border-gray-700">
-      {onDelete && !isEnergySite && (
+      {onDelete && (
         <button
           onClick={(e) => {
             e.preventDefault();

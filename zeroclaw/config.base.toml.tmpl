@@ -33,6 +33,9 @@ allowed_domains = ["vehicle-service", "127.0.0.1", "localhost"]
 allow_private_hosts = true
 timeout_secs = 30
 
+[http_request.default_headers]
+Authorization = "Bearer ${VEHICLE_API_TOKEN}"
+
 # ── Security ────────────────────────────────────────────────────────
 [autonomy]
 level = "full"

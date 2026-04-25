@@ -151,8 +151,8 @@ if [ "${ENABLE_LARK:-false}" = "true" ]; then
 fi
 
 # ── Render agent personality and tool reference ──────────────────────
-envsubst '$VEHICLE_API_TOKEN' < "$ZC_SOUL_TMPL" > /home/zeroclaw/.zeroclaw/workspace/SOUL.md
+envsubst '$VEHICLE_API_TOKEN $VEHICLE_SERVICE_URL' < "$ZC_SOUL_TMPL" > /home/zeroclaw/.zeroclaw/workspace/SOUL.md
 
-cp /templates/AGENTS.md /home/zeroclaw/.zeroclaw/workspace/AGENTS.md
+envsubst '$VEHICLE_SERVICE_URL' < /templates/AGENTS.md > /home/zeroclaw/.zeroclaw/workspace/AGENTS.md
 
 exec zeroclaw "$@"

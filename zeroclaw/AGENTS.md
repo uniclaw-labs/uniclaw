@@ -5,7 +5,7 @@ natural language via messaging (WhatsApp, Telegram, etc.).
 
 ## Vehicle API Service
 
-A local REST API controls the vehicles. The base URL is `http://127.0.0.1:8100`.
+A local REST API controls the vehicles. The base URL is `${VEHICLE_SERVICE_URL}`.
 Use the `http_request` tool to call these endpoints. The authorization header
 is automatically included — do not add it manually.
 
@@ -13,11 +13,11 @@ is automatically included — do not add it manually.
 
 **Before any vehicle command, you must know the vehicle ID.**
 
-Use the `http_request` tool to GET `http://127.0.0.1:8100/vehicles`.
+Use the `http_request` tool to GET `${VEHICLE_SERVICE_URL}/vehicles`.
 
 Returns JSON with all vehicles across all connected providers:
 ```json
-{"vehicles": [{"id": "018173", "name": "My EV9", "model": "EV9", "year": "2024", "provider": "kia"}]}
+{"vehicles": [{"id": "<vehicle_id>", "name": "<name>", "model": "<model>", "year": "<year>", "provider": "<provider>"}]}
 ```
 
 - If there is **one vehicle**, use its `id` in all subsequent commands.
@@ -30,7 +30,7 @@ All vehicle commands use the pattern: `/vehicles/{vehicle_id}/...`
 
 ### Check vehicle status
 
-GET `http://127.0.0.1:8100/vehicles/{vehicle_id}/status`
+GET `${VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/status`
 
 Returns JSON with: battery_percent, is_charging, is_plugged_in, ev_range_miles,
 charge_limits, doors_locked, doors (each door open/closed), climate_on,
@@ -39,15 +39,15 @@ tire_pressure_warning, last_synced.
 
 ### Lock the vehicle
 
-POST `http://127.0.0.1:8100/vehicles/{vehicle_id}/lock`
+POST `${VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/lock`
 
 ### Unlock the vehicle
 
-POST `http://127.0.0.1:8100/vehicles/{vehicle_id}/unlock`
+POST `${VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/unlock`
 
 ### Start climate control
 
-POST `http://127.0.0.1:8100/vehicles/{vehicle_id}/climate/start`
+POST `${VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/climate/start`
 
 Body: `{"temp": 72, "defrost": false, "heating": false, "duration": 10}`
 
@@ -62,19 +62,19 @@ Parameters:
 
 ### Stop climate control
 
-POST `http://127.0.0.1:8100/vehicles/{vehicle_id}/climate/stop`
+POST `${VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/climate/stop`
 
 ### Start charging
 
-POST `http://127.0.0.1:8100/vehicles/{vehicle_id}/charge/start`
+POST `${VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/charge/start`
 
 ### Stop charging
 
-POST `http://127.0.0.1:8100/vehicles/{vehicle_id}/charge/stop`
+POST `${VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/charge/stop`
 
 ### Set charge limits
 
-POST `http://127.0.0.1:8100/vehicles/{vehicle_id}/charge/limits`
+POST `${VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/charge/limits`
 
 Body: `{"ac": 80, "dc": 90}`
 - `ac`: AC charge target SOC (50-100, step 10)
@@ -82,27 +82,27 @@ Body: `{"ac": 80, "dc": 90}`
 
 ### Force refresh from vehicle (wake up)
 
-POST `http://127.0.0.1:8100/vehicles/{vehicle_id}/refresh`
+POST `${VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/refresh`
 
 **Warning:** Use sparingly — this contacts the car directly and drains the 12V battery.
 
 ### Check if last command finished
 
-GET `http://127.0.0.1:8100/vehicles/{vehicle_id}/action/status`
+GET `${VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/action/status`
 
 ## Provider Management
 
 ### List connected providers
 
-GET `http://127.0.0.1:8100/providers`
+GET `${VEHICLE_SERVICE_URL}/providers`
 
 ### Check provider auth status
 
-GET `http://127.0.0.1:8100/providers/{provider}/auth/status`
+GET `${VEHICLE_SERVICE_URL}/providers/{provider}/auth/status`
 
 ### Submit OTP code (for providers that require it)
 
-POST `http://127.0.0.1:8100/providers/{provider}/auth/otp`
+POST `${VEHICLE_SERVICE_URL}/providers/{provider}/auth/otp`
 
 Body: `{"code": "THE_CODE"}`
 

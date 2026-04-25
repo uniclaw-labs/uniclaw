@@ -404,13 +404,13 @@ def _get_vehicle_meta(session: dict) -> dict:
 
 
 def _is_powerwall_session(session: dict) -> bool:
-    """Return True when selected vehicle appears to be a Tesla Powerwall."""
+    """Return True when selected vehicle appears to be a Tesla Powerwall / energy site."""
     vehicle_id = str(session.get("vehicle_id") or "")
-    if vehicle_id.startswith("tesla_pw_"):
+    if vehicle_id.startswith("tesla_pw_") or vehicle_id.startswith("energy_"):
         return True
     vehicle_meta = _get_vehicle_meta(session)
     model = str(vehicle_meta.get("model") or "").lower()
-    return "powerwall" in model
+    return "powerwall" in model or "battery" in model
 
 
 def _menu_text_for_session(session: dict) -> str:
