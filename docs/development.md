@@ -264,7 +264,93 @@ Stops services, deregisters the background service, and removes `venv/`, `bin/`,
 docker compose run --rm test
 ```
 
-This builds the `test` target from the Dockerfile and runs the full pytest suite (4,042+ tests at 97%+ source coverage, covering models, auth, all 27 provider adapters, extensions, security hardening, and all API endpoints).
+This builds the `test` target from the Dockerfile and runs the full pytest suite (4,800+ tests, covering models, auth, all 30+ provider adapters, extensions, security hardening, and all API endpoints).
+
+### Run individual test shards
+
+The CI pipeline splits tests into parallel shards. You can run any shard directly:
+
+```bash
+# Core + extensions + functional tests
+docker compose run --rm test pytest -n 4 --tb=short tests/core/ tests/extensions/ tests/functional/
+
+# Contract tests (all providers through the ABC interface)
+docker compose run --rm test pytest -n 4 --tb=short tests/contract/
+
+# Provider tests — A through L
+docker compose run --rm test pytest -n 4 --tb=short \
+  tests/providers/test_audi.py tests/providers/test_bmw.py \
+  tests/providers/test_byd.py tests/providers/test_cupra.py \
+  tests/providers/test_demo.py tests/providers/test_ford.py \
+  tests/providers/test_honda.py tests/providers/test_hyundai_kia.py \
+  tests/providers/test_jlr.py tests/providers/test_kia.py \
+  tests/providers/test_lucid.py
+
+# Provider tests — M through Z
+docker compose run --rm test pytest -n 4 --tb=short \
+  tests/providers/test_mazda.py tests/providers/test_mercedes.py \
+  tests/providers/test_nio.py tests/providers/test_nissan.py \
+  tests/providers/test_onstar.py tests/providers/test_polestar.py \
+  tests/providers/test_porsche.py tests/providers/test_renault.py \
+  tests/providers/test_rivian.py tests/providers/test_seat.py \
+  tests/providers/test_skoda.py tests/providers/test_stellantis.py \
+  tests/providers/test_subaru.py tests/providers/test_tesla.py \
+  tests/providers/test_teslapy.py tests/providers/test_toyota.py \
+  tests/providers/test_volkswagen.py tests/providers/test_volvo.py \
+  tests/providers/test_xpeng.py
+```
+
+### Run all CI shards in parallel locally
+
+`scripts/local-ci.sh` mirrors the GitHub Actions shard matrix exactly and runs all jobs
+in parallel using `docker compose run -T` (no TTY allocation, safe for background jobs).
+
+```bash
+# Run everything (lint + all 4 Python shards in parallel)
+bash scripts/local-ci.sh
+
+# Run specific jobs only
+bash scripts/local-ci.sh lint py_core
+bash scripts/local-ci.sh py_providers_a_l py_providers_m_z
+```
+
+Available job names: `lint`, `py_core`, `py_contract`, `py_providers_a_l`,
+`py_providers_m_z`, `vitest`, `tsc`, `cargo_clippy`, `cargo_fmt`, `cargo_test`,
+`security`.
+
+Each job writes to `/tmp/local-ci-<pid>/` while running and reports pass/fail with the
+last 40 lines of output on failure.
+
+### Run GitHub Actions workflows locally with `act`
+
+[`act`](https://github.com/nektos/act) runs the exact workflow YAML from
+`.github/workflows/ci.yml` inside Docker, giving full CI parity on your machine.
+
+```bash
+# Install (macOS)
+brew install act
+
+# Run a specific job
+act -j py-core
+act -j lint
+act -j desktop-check
+
+# Run the full CI workflow (all jobs, mirroring a push to main)
+act push
+
+# Dry-run to validate workflow syntax without executing
+act push --dry-run
+
+# List all available jobs
+act --list
+```
+
+The `.actrc` in the repo root configures `act` to:
+- Use `catthehacker/ubuntu:act-22.04` (a slim image with Docker CLI pre-installed)
+- Bind the host Docker socket so `docker compose` steps work inside the runner
+- Read secrets from `.env`
+
+> **First run:** `act` will pull the runner image (~1 GB). Subsequent runs reuse it.
 
 ### Locally with pytest
 
