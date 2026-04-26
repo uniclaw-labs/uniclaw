@@ -412,6 +412,146 @@ write_tesla_fleet_env() {
   printf 'TESLA_REFRESH_TOKEN=\n'
 }
 
+# ── Tesla Fleet API: browser-based PKCE OAuth2 user authorization ────────────
+# Starts a local listener on port 8085, opens the Tesla login URL in the browser,
+# waits for the callback, then exchanges the code for access + refresh tokens.
+# Returns 0 on success, 1 on failure/timeout (setup continues either way).
+_tesla_fleet_pkce_auth() {
+  local api_base="$1" api_token="$2"
+  local auth_header="Authorization: Bearer $api_token"
+
+  # Already have a user token — nothing to do
+  local status_json is_auth
+  status_json=$(curl -sf -H "$auth_header" "$api_base/providers/tesla_fleet/auth/status" 2>/dev/null || echo "{}")
+  is_auth=$(echo "$status_json" | python3 -c "import sys,json; print(json.load(sys.stdin).get('authenticated', False))" 2>/dev/null || echo "False")
+  if [[ "$is_auth" == "True" ]]; then
+    success "Tesla Fleet API: already authenticated — session resumed"
+    OTP_DONE=1
+    return 0
+  fi
+
+  info "Tesla Fleet API requires user authorization via browser (OAuth2 PKCE)"
+
+  # Check port 8085 is free
+  if lsof -i :8085 -P -n >/dev/null 2>&1; then
+    warn "Port 8085 is already in use — cannot start callback listener"
+    warn "Free port 8085 and retry, or complete the flow later via: GET $api_base/providers/tesla_fleet/auth/oauth/url"
+    return 1
+  fi
+
+  # Write a temp file path that the Python listener will populate
+  local callback_file
+  callback_file=$(mktemp)
+  rm -f "$callback_file"   # listener creates it when callback arrives
+
+  # Start a minimal HTTP listener on 127.0.0.1:8085
+  python3 - "$callback_file" << 'PYEOF' &
+import socket, sys
+outfile = sys.argv[1]
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("127.0.0.1", 8085))
+    s.listen(1)
+    s.settimeout(180)
+    try:
+        conn, _addr = s.accept()
+        raw = conn.recv(8192).decode("utf-8", "replace")
+        first_line = raw.split("\n")[0]
+        # "GET /callback?code=...&state=... HTTP/1.1"
+        path = first_line.split(" ")[1] if " " in first_line else "/"
+        full_url = "http://localhost:8085" + path
+        with open(outfile, "w") as f:
+            f.write(full_url)
+        conn.sendall(
+            b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n"
+            b"<html><body><h2>UniClaw: Tesla authorization complete!"
+            b" You can close this tab.</h2></body></html>"
+        )
+        conn.close()
+    except socket.timeout:
+        with open(outfile, "w") as f:
+            f.write("TIMEOUT")
+PYEOF
+  local listener_pid=$!
+  sleep 1   # give the listener time to bind
+
+  # Ask the vehicle service for the authorization URL
+  local url_json auth_url
+  url_json=$(curl -sf -H "$auth_header" "$api_base/providers/tesla_fleet/auth/oauth/url" 2>/dev/null || echo "{}")
+  auth_url=$(echo "$url_json" | python3 -c "import sys,json; print(json.load(sys.stdin).get('authorization_url',''))" 2>/dev/null || echo "")
+
+  if [[ -z "$auth_url" ]]; then
+    kill "$listener_pid" 2>/dev/null || true
+    local detail
+    detail=$(echo "$url_json" | python3 -c "import sys,json; print(json.load(sys.stdin).get('detail','Unknown error'))" 2>/dev/null || echo "Unknown")
+    warn "Could not get Tesla authorization URL: $detail"
+    warn "Check that TESLA_CLIENT_ID and TESLA_CLIENT_SECRET are set correctly in .env"
+    return 1
+  fi
+
+  printf "\n"
+  info "Opening Tesla login page in your browser..."
+  printf "\n  ${DIM}%s${NC}\n\n" "$auth_url"
+  if has open; then
+    open "$auth_url" 2>/dev/null || true
+  elif has xdg-open; then
+    xdg-open "$auth_url" 2>/dev/null || true
+  fi
+
+  info "Waiting for Tesla login to complete (up to 3 minutes)..."
+  local waited=0
+  while [[ $waited -lt 180 ]]; do
+    if [[ -f "$callback_file" ]]; then
+      break
+    fi
+    sleep 2
+    waited=$((waited + 2))
+    if [[ $((waited % 20)) -eq 0 ]]; then
+      printf "  ${DIM}  ... waiting %ds${NC}\n" "$waited"
+    fi
+  done
+
+  kill "$listener_pid" 2>/dev/null || true
+
+  local callback_url
+  callback_url=$(cat "$callback_file" 2>/dev/null || echo "")
+  rm -f "$callback_file"
+
+  if [[ -z "$callback_url" || "$callback_url" == "TIMEOUT" ]]; then
+    warn "Tesla login timed out or browser did not redirect back"
+    warn "You can complete this later via the desktop app or by running:"
+    printf "     ${DIM}GET %s/providers/tesla_fleet/auth/oauth/url${NC}\n" "$api_base"
+    return 1
+  fi
+
+  printf "\n"
+  info "Exchanging Tesla authorization code for tokens..."
+
+  local cb_response
+  cb_response=$(curl -sf -X POST "$api_base/providers/tesla_fleet/auth/oauth/callback" \
+    -H "$auth_header" \
+    -H "Content-Type: application/json" \
+    -d "{\"callback_url\": \"$callback_url\"}" 2>/dev/null || echo "{}")
+
+  local access_token refresh_token
+  access_token=$(echo "$cb_response" | python3 -c "import sys,json; print(json.load(sys.stdin).get('access_token',''))" 2>/dev/null || echo "")
+  refresh_token=$(echo "$cb_response" | python3 -c "import sys,json; print(json.load(sys.stdin).get('refresh_token',''))" 2>/dev/null || echo "")
+
+  if [[ -n "$access_token" ]]; then
+    _upsert_env_line "TESLA_ACCESS_TOKEN"  "$access_token"
+    _upsert_env_line "TESLA_REFRESH_TOKEN" "$refresh_token"
+    success "Tesla Fleet API: OAuth2 authorization complete"
+    success "Access token saved to .env"
+    OTP_DONE=1
+    return 0
+  else
+    local detail
+    detail=$(echo "$cb_response" | python3 -c "import sys,json; print(json.load(sys.stdin).get('detail','Unknown error'))" 2>/dev/null || echo "Unknown error")
+    warn "Tesla token exchange failed: $detail"
+    return 1
+  fi
+}
+
 # ── Tesla Personal Account ────────────────────────────────────────────
 
 configure_tesla_personal() {
@@ -1480,6 +1620,12 @@ main() {
     else
       success "Vehicle service is up"
 
+      # Tesla Fleet API uses browser-based PKCE OAuth2 — handle it separately
+      if [[ "${AUTH_SLUG:-}" == "tesla_fleet" ]]; then
+        OTP_DONE=""
+        _tesla_fleet_pkce_auth "$API_BASE" "$API_TOKEN" || true
+      else
+
       # Poll auth status — the background login may need a moment
       info "Checking authentication status for $PROVIDER_NAME..."
       OTP_DONE=""
@@ -1557,6 +1703,7 @@ main() {
           fi
         fi
       fi
+      fi   # end of non-Tesla-Fleet auth branch
     fi
 
     # ── Auto-discover vehicle ID ───────────────────────────────
