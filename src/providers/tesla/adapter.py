@@ -183,7 +183,7 @@ class TeslaProvider(VehicleProvider):
             logger.warning("Tesla token expired and no refresh_token is available")
             return False
         if not (self._client_id and self._client_secret):
-            logger.warning("Tesla token expired but client_id/client_secret not set — cannot refresh")
+            logger.warning("Tesla token expired but OAuth app config is absent — cannot refresh")
             return False
         try:
             from .fleet_auth import FleetAPIAuthenticator

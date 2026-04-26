@@ -108,6 +108,17 @@ def _build_mock_settings(**overrides):
         "get_stellantis_client_secret", "get_rivian_password",
         "get_cupra_password", "get_seat_password", "get_lucid_password",
         "get_byd_password", "get_nio_password", "get_xpeng_password",
+        # username / email getters — all default to "" to skip registration
+        "get_stellantis_username", "get_bmw_username", "get_hyundai_kia_username",
+        "get_renault_username", "get_subaru_username", "get_volkswagen_username",
+        "get_mazda_email", "get_porsche_username", "get_skoda_username",
+        "get_jlr_username", "get_audi_username", "get_ford_username",
+        "get_onstar_username", "get_volvo_username", "get_polestar_username",
+        "get_toyota_username", "get_nissan_username", "get_honda_username",
+        "get_rivian_username", "get_cupra_username", "get_seat_username",
+        "get_lucid_username", "get_byd_username", "get_nio_username",
+        "get_xpeng_username",
+        "get_tesla_refresh_token", "get_tesla_client_id", "get_tesla_client_secret",
     ]
     for method in getter_methods:
         setattr(mock_settings, method, MagicMock(return_value="fake-password"))
@@ -117,10 +128,43 @@ def _build_mock_settings(**overrides):
     mock_settings.get_tesla_access_token.return_value = ""
     mock_settings.get_tesla_username.return_value = ""
     mock_settings.get_acura_username.return_value = ""
+    mock_settings.get_stellantis_username.return_value = ""
+    mock_settings.get_bmw_username.return_value = ""
+    mock_settings.get_hyundai_kia_username.return_value = ""
+    mock_settings.get_renault_username.return_value = ""
+    mock_settings.get_subaru_username.return_value = ""
+    mock_settings.get_volkswagen_username.return_value = ""
+    mock_settings.get_mazda_email.return_value = ""
+    mock_settings.get_porsche_username.return_value = ""
+    mock_settings.get_skoda_username.return_value = ""
+    mock_settings.get_jlr_username.return_value = ""
+    mock_settings.get_audi_username.return_value = ""
+    mock_settings.get_ford_username.return_value = ""
+    mock_settings.get_onstar_username.return_value = ""
+    mock_settings.get_volvo_username.return_value = ""
+    mock_settings.get_polestar_username.return_value = ""
+    mock_settings.get_toyota_username.return_value = ""
+    mock_settings.get_nissan_username.return_value = ""
+    mock_settings.get_honda_username.return_value = ""
+    mock_settings.get_rivian_username.return_value = ""
+    mock_settings.get_cupra_username.return_value = ""
+    mock_settings.get_seat_username.return_value = ""
+    mock_settings.get_lucid_username.return_value = ""
+    mock_settings.get_byd_username.return_value = ""
+    mock_settings.get_nio_username.return_value = ""
+    mock_settings.get_xpeng_username.return_value = ""
+    mock_settings.get_tesla_refresh_token.return_value = ""
+    mock_settings.get_tesla_client_id.return_value = ""
+    mock_settings.get_tesla_client_secret.return_value = ""
 
-    # Apply caller overrides
+    # Apply caller overrides — also mirror username/email attributes to their getters
+    # (main.py reads via get_*() methods, not direct attribute access)
     for key, value in overrides.items():
         setattr(mock_settings, key, value)
+        getter_name = f"get_{key}"
+        existing_getter = getter_methods  # already set above
+        if getter_name in existing_getter:
+            getattr(mock_settings, getter_name).return_value = value
 
     return mock_settings
 

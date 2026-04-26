@@ -45,7 +45,26 @@ os.environ.setdefault("OAUTH_DESKTOP_CLIENT_ID", "desktop-test")
 os.environ.setdefault("OAUTH_DESKTOP_CLIENT_SECRET", "desktop-test-secret")
 
 AUTH_HEADER = {"Authorization": "Bearer test-token"}
-WRITE_AUTH_HEADER = {"Authorization": "Bearer test-write-token"}
+
+# Write-scoped JWT signed with the test secret — valid for 10 years in tests.
+# The route layer enforces vehicles:write scope; the legacy static token is read-only.
+def _make_write_token() -> str:
+    import time
+
+    import jwt as _jwt
+
+    from uniclaw.oauth import JWT_AUDIENCE, JWT_ISSUER
+    payload = {
+        "sub": "zeroclaw-test",
+        "scopes": ["vehicles:read", "vehicles:write"],
+        "iss": JWT_ISSUER,
+        "aud": JWT_AUDIENCE,
+        "iat": int(time.time()),
+        "exp": int(time.time()) + 10 * 365 * 24 * 3600,
+    }
+    return _jwt.encode(payload, os.environ["OAUTH_JWT_SECRET"], algorithm="HS256")
+
+WRITE_AUTH_HEADER = {"Authorization": f"Bearer {_make_write_token()}"}
 
 
 # ── Fake provider builder ─────────────────────────────────────────────

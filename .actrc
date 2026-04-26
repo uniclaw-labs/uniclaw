@@ -1,0 +1,30 @@
+# act configuration — run GitHub Actions workflows locally.
+# https://github.com/nektos/act
+#
+# Install:  brew install act
+# Run all:  act
+# Run job:  act -j py-core
+# List:     act --list
+#
+# act runs each job inside a Docker container that mirrors ubuntu-latest.
+# Jobs that use `docker compose run` internally require Docker-in-Docker (DinD).
+# The medium image (catthehacker/ubuntu:act-22.04) includes Docker CLI.
+
+# Default image for ubuntu-latest runners
+-P ubuntu-latest=catthehacker/ubuntu:act-22.04
+
+# Bind the host Docker socket into the runner container so `docker compose`
+# calls inside workflow steps work without a full DinD setup.
+--bind
+
+# Pull images before running (ensures freshness on first run)
+--pull=false
+
+# Reuse containers between runs for faster iteration
+--reuse
+
+# Secrets file (copy .env and add GITHUB_TOKEN if needed)
+--secret-file .env
+
+# Do not fail on missing secrets (most are optional locally)
+--defaultbranch main

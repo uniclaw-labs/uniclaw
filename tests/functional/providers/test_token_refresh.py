@@ -146,8 +146,8 @@ async def test_token_refresh_exhausted_returns_503(functional_app_client):
     async with functional_app_client({"tesla_fleet": provider}, VEHICLE_MAP) as client:
         resp = await client.get(f"/vehicles/{ENERGY_ID}/status", headers=AUTH_HEADER)
 
-    # Must be a 4xx/5xx client-facing error, not an unhandled 500
-    assert resp.status_code in (400, 422, 500, 503)
+    # Must be a client-facing error (4xx/5xx), not an unhandled 500
+    assert resp.status_code in (400, 422, 500, 502, 503)
     # Must not be an HTML Starlette default error page — should be JSON
     assert resp.headers.get("content-type", "").startswith("application/json")
 

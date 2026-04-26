@@ -39,6 +39,7 @@ def _setup_rivian(provider) -> None:
     provider._authenticated = False
     provider._login_error = None
     provider._otp_pending = False
+    provider._otp_destination = None
     provider._session = make_mock_session({})
 
 
@@ -60,6 +61,8 @@ def _setup_kia(provider) -> None:
     mgr.vehicle_id = "VID"
     mgr._authenticated = False
     mgr._otp_pending = False
+    mgr._login_error = None
+    mgr._otp_destination = None
     mgr.client = _mock_kia_client()
     provider._auth = mgr
     provider._vehicle_id_filter = "VID"

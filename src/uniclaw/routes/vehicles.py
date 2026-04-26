@@ -37,8 +37,13 @@ async def vehicles_list(
 async def vehicle_status(
     request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_read_dep("vehicles:read"))
 ):
+    from tesla_fleet_api.exceptions import OAuthExpired
     provider = await get_provider(vehicle_id, reg)
-    return await provider.get_vehicle_status(vehicle_id)
+    try:
+        return await provider.get_vehicle_status(vehicle_id)
+    except OAuthExpired:
+        await provider.refresh_session()
+        return await provider.get_vehicle_status(vehicle_id)
 
 
 @router.post("/vehicles/{vehicle_id}/refresh")
