@@ -390,17 +390,26 @@ write_stellantis_env() {
   printf 'STELLANTIS_CLIENT_SECRET=%s\n' "$STELLANTIS_CLIENT_SECRET"
 }
 
-# ── Tesla ────────────────────────────────────────────────────────────
+# ── Tesla Fleet API ──────────────────────────────────────────────────
 
-configure_tesla() {
-  printf "\n  ${DIM}── Tesla credentials ──${NC}\n"
-  info "Requires a Fleet API access token (developer.tesla.com)"
-  ask_secret "Access token"; TESLA_ACCESS_TOKEN="$REPLY"
+configure_tesla_fleet() {
+  printf "\n  ${DIM}── Tesla Fleet API credentials ──${NC}\n"
+  info "Prerequisites: app registered at developer.tesla.com, then run: python3 register_app.py"
+  info "Client ID + Secret enable automatic token refresh"
+  ask "Client ID (from developer.tesla.com)" ""; TESLA_CLIENT_ID="$REPLY"
+  ask_secret "Client secret"; TESLA_CLIENT_SECRET="$REPLY"
+  ask "Fleet region (NA, EU, CN)" "NA"; TESLA_FLEET_REGION="$REPLY"
+  info "Access token is optional — leave blank to complete OAuth2 flow after service starts"
+  ask_secret "Access token (leave blank if not yet obtained)"; TESLA_ACCESS_TOKEN="$REPLY"
 }
 
-write_tesla_env() {
-  printf '# ── Vehicle Provider: Tesla ────────────────────────────────────────\n'
-  printf 'TESLA_ACCESS_TOKEN=%s\n' "$TESLA_ACCESS_TOKEN"
+write_tesla_fleet_env() {
+  printf '# ── Vehicle Provider: Tesla Fleet API ──────────────────────────────\n'
+  printf 'TESLA_CLIENT_ID=%s\n' "$TESLA_CLIENT_ID"
+  printf 'TESLA_CLIENT_SECRET=%s\n' "$TESLA_CLIENT_SECRET"
+  printf 'TESLA_FLEET_REGION=%s\n' "${TESLA_FLEET_REGION:-NA}"
+  printf 'TESLA_ACCESS_TOKEN=%s\n' "${TESLA_ACCESS_TOKEN:-}"
+  printf 'TESLA_REFRESH_TOKEN=\n'
 }
 
 # ── Tesla Personal Account ────────────────────────────────────────────
@@ -726,7 +735,7 @@ provider_slug_for() {
     17) echo "seat" ;;
     18) echo "cupra" ;;
     19) echo "stellantis" ;;
-    20) echo "tesla" ;;
+    20) echo "tesla_fleet" ;;
     21) echo "ford" ;;
     22) echo "onstar" ;;
     23) echo "rivian" ;;
@@ -763,7 +772,7 @@ provider_name_for() {
     17) echo "SEAT" ;;
     18) echo "CUPRA" ;;
     19) echo "Stellantis" ;;
-    20) echo "Tesla" ;;
+    20) echo "Tesla Fleet API" ;;
     21) echo "Ford" ;;
     22) echo "Chevrolet/GM" ;;
     23) echo "Rivian" ;;
@@ -868,7 +877,7 @@ _select_provider() {
   printf "     16) Skoda               17) SEAT\n"
   printf "     18) CUPRA               19) Stellantis\n"
   printf "    ${BOLD}American brands:${NC}\n"
-  printf "     20) Tesla               21) Ford\n"
+  printf "     20) Tesla Fleet API    21) Ford\n"
   printf "     22) Chevrolet/GM        23) Rivian\n"
   printf "     24) Lucid               30) Tesla Personal (Powerwall)\n"
   printf "    ${BOLD}Chinese brands:${NC}\n"
@@ -1411,16 +1420,23 @@ main() {
     # Existing config — try to detect provider from .env
     PROVIDER_SLUG=""
     PROVIDER_NAME=""
-    for slug in kia hyundai_kia toyota honda nissan mazda subaru bmw mercedes audi \
-                volkswagen porsche volvo renault polestar skoda seat cupra stellantis \
-                tesla ford onstar rivian lucid byd nio xpeng jlr; do
-      PREFIX=$(echo "$slug" | tr '[:lower:]' '[:upper:]')
-      if grep -qE "^${PREFIX}_(USERNAME|EMAIL|ACCESS_TOKEN|CLIENT_ID)=.+" .env 2>/dev/null; then
-        PROVIDER_SLUG="$slug"
-        PROVIDER_NAME="$slug"
-        break
-      fi
-    done
+    # Tesla Fleet API uses TESLA_ prefix but is registered as tesla_fleet
+    if grep -qE '^TESLA_(CLIENT_ID|ACCESS_TOKEN)=.+' .env 2>/dev/null; then
+      PROVIDER_SLUG="tesla_fleet"
+      PROVIDER_NAME="Tesla Fleet API"
+    fi
+    if [[ -z "$PROVIDER_SLUG" ]]; then
+      for slug in kia hyundai_kia toyota honda nissan mazda subaru bmw mercedes audi \
+                  volkswagen porsche volvo renault polestar skoda seat cupra stellantis \
+                  ford onstar rivian lucid byd nio xpeng jlr; do
+        PREFIX=$(echo "$slug" | tr '[:lower:]' '[:upper:]')
+        if grep -qE "^${PREFIX}_(USERNAME|EMAIL|ACCESS_TOKEN|CLIENT_ID)=.+" .env 2>/dev/null; then
+          PROVIDER_SLUG="$slug"
+          PROVIDER_NAME="$slug"
+          break
+        fi
+      done
+    fi
     # Tesla Personal Account uses TESLA_USERNAME (not TESLA_PERSONAL_* prefix)
     if [[ -z "$PROVIDER_SLUG" ]] && grep -qE '^TESLA_USERNAME=.+' .env 2>/dev/null; then
       PROVIDER_SLUG="tesla_personal"
