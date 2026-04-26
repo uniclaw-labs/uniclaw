@@ -225,6 +225,18 @@ For multi-step tasks, state a brief plan:
 
 ### UniClaw-Specific Rules
 
+- **Every commit that changes behaviour must update all affected artefacts.**
+  Before closing any task, check and update as needed:
+  - `docs/development.md` — build commands, setup steps, env vars
+  - `tests/README.md` — test structure, tier counts, run commands
+  - `AGENTS.md` / `CLAUDE.md` — architecture decisions, gotchas, provider list
+  - `.env.example` — new or removed env vars
+  - `pyproject.toml` — new markers, addopts changes, dependency bumps
+  - `docker-compose.yml` / `Dockerfile` — new services, build stages, pip deps
+  - Provider-specific `README.md` (e.g. `src/providers/tesla/README.md`) for
+    any auth-flow or setup changes
+  If none of these need updating, that is fine — but the check must be deliberate,
+  not skipped.
 - **Every bug fix must have a failing test first.** Write the test that reproduces
   the bug, confirm it fails, then fix it. This is how the `OAuthExpired` battery
   status bug was caught and is the pattern for all future fixes.

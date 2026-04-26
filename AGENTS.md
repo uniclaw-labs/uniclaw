@@ -163,3 +163,22 @@ providers are parametrized through the same interface assertions.
 - Bot tokens must never be echoed to logs
 - `0.0.0.0` / `::` bind is rejected in local deploy mode
 - See `docs/security-release-gates.md` before tagging a release
+
+## Commit Checklist
+
+**Every commit that changes behaviour must update all affected artefacts.**
+Before marking a task done, check each item deliberately — not as a formality:
+
+| Artefact | Update when… |
+|---|---|
+| `docs/development.md` | build commands, setup steps, or env vars change |
+| `tests/README.md` | test tier counts, run commands, or structure change |
+| `AGENTS.md` / `CLAUDE.md` | architecture decisions, gotchas, or provider list change |
+| `.env.example` | env vars are added or removed |
+| `pyproject.toml` | markers, addopts, or dependencies change |
+| `docker-compose.yml` / `Dockerfile` | services, build stages, or pip deps change |
+| Provider `README.md` | auth flow or setup steps for that provider change |
+
+If none of these need updating that is fine — but the check must be deliberate, not
+skipped. "I checked and nothing needs updating" is the acceptable outcome; skipping
+the check is not.
