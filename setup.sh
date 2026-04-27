@@ -1168,9 +1168,20 @@ _mode_add_provider() {
     sleep 3
     success "Vehicle service restarted"
     local _tok
-    _tok=$(grep '^VEHICLE_API_TOKEN=' secrets/runtime.env 2>/dev/null | head -1 | cut -d= -f2-)
-    # shellcheck disable=SC2016  # single-quotes intentional: showing a literal command the user can run
-    [[ -z "$_tok" ]] && _tok='$(grep VEHICLE_API_TOKEN secrets/runtime.env | cut -d= -f2)'
+    _tok=$(grep '^VEHICLE_API_TOKEN=' .env 2>/dev/null | head -1 | cut -d= -f2-) || true
+    if [[ -z "$_tok" ]] && [[ -f secrets/encryption.key ]] && grep -qE '^VEHICLE_API_TOKEN_ENCRYPTED=.+' .env 2>/dev/null; then
+      _tok=$(python3 -c "
+import sys; sys.path.insert(0, 'src')
+from pathlib import Path
+from uniclaw.crypto import decrypt_value, load_key
+key = load_key(Path('secrets/encryption.key'))
+lines = Path('.env').read_text().splitlines()
+enc = next((l.split('=',1)[1] for l in lines if l.startswith('VEHICLE_API_TOKEN_ENCRYPTED=')), '')
+if enc: print(decrypt_value(enc, key))
+" 2>/dev/null) || true
+    fi
+    # shellcheck disable=SC2016
+    [[ -z "$_tok" ]] && _tok='<token from secrets/encryption.key>'
     info "Check authentication:"
     printf "     ${DIM}curl -s localhost:8100/providers/%s/auth/status \\${NC}\n" "$PROVIDER_SLUG"
     printf "     ${DIM}  -H \"Authorization: Bearer %s\"${NC}\n" "$_tok"
@@ -1524,7 +1535,7 @@ main() {
     info "Building encryption tool..."
     docker compose build --quiet encrypt-decrypt 2>/dev/null
     docker compose run --rm encrypt-decrypt
-    success "Secrets encrypted and runtime.env generated in secrets/"
+    success "Secrets encrypted (encryption key saved to secrets/)"
   fi
 
   # ── Step 4: Build containers ──────────────────────────────────
@@ -1592,10 +1603,22 @@ main() {
 
   # Read the API token (handles both fresh and existing/encrypted configs)
   if [[ -z "${API_TOKEN:-}" ]]; then
-    # Try runtime.env first (has decrypted values), then fall back to .env
-    API_TOKEN=$(grep -E '^VEHICLE_API_TOKEN=' secrets/runtime.env 2>/dev/null | head -1 | cut -d= -f2-)
+    # Try runtime.env first (optional overlay, may not exist), then plain .env
+    API_TOKEN=$(grep -E '^VEHICLE_API_TOKEN=' secrets/runtime.env 2>/dev/null | head -1 | cut -d= -f2-) || true
     if [[ -z "$API_TOKEN" ]]; then
-      API_TOKEN=$(grep -E '^VEHICLE_API_TOKEN=' .env | head -1 | cut -d= -f2-)
+      API_TOKEN=$(grep -E '^VEHICLE_API_TOKEN=' .env 2>/dev/null | head -1 | cut -d= -f2-) || true
+    fi
+    # Fall back: decrypt from VEHICLE_API_TOKEN_ENCRYPTED in .env using the Fernet key
+    if [[ -z "$API_TOKEN" ]] && [[ -f secrets/encryption.key ]] && grep -qE '^VEHICLE_API_TOKEN_ENCRYPTED=.+' .env 2>/dev/null; then
+      API_TOKEN=$(python3 -c "
+import sys; sys.path.insert(0, 'src')
+from pathlib import Path
+from uniclaw.crypto import decrypt_value, load_key
+key = load_key(Path('secrets/encryption.key'))
+lines = Path('.env').read_text().splitlines()
+enc = next((l.split('=',1)[1] for l in lines if l.startswith('VEHICLE_API_TOKEN_ENCRYPTED=')), '')
+if enc: print(decrypt_value(enc, key))
+" 2>/dev/null) || true
     fi
   fi
 
