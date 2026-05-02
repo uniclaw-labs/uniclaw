@@ -245,7 +245,7 @@ async def tesla_fleet_oauth_url(
 @limiter.limit("5/minute")
 async def tesla_fleet_oauth_callback(
     request: Request,
-    reg: VehicleRegistry = Depends(_providers_write_dep()),
+    reg: VehicleRegistry = Depends(_providers_otp_dep()),
 ):
     """Exchange the Fleet API authorization code for access_token + refresh_token.
 

@@ -223,6 +223,39 @@ For multi-step tasks, state a brief plan:
 3. [Step] → verify: [check]
 ```
 
+### 5. Change Validation Protocol
+
+**Every change must be validated before declaring it done. No exceptions.**
+
+After every code change:
+
+1. **Trace ALL affected code paths** — not just the one you edited. For any
+   function or feature, grep all call sites and verify each one handles the
+   change correctly. A fix that works in one path but silently breaks another
+   is not a fix.
+
+2. **Shell scripts (`setup.sh`, CI scripts)**:
+   - Run `bash -n <script>` for syntax validation
+   - Grep every call site of changed functions (`grep -n "function_name"`)
+   - Confirm `|| true` / `set -e` interactions are intentional at every call site
+   - Trace: fresh setup path AND add-provider/add-channel paths independently
+
+3. **Python scripts**:
+   - Run the script in isolation with representative args before declaring it works
+   - For `scripts/tesla_fleet_auth.py` and similar: test the "already done" fast-path
+     AND the main flow path
+
+4. **The "I tested it" bar**: Do not say a fix is complete unless you have either
+   (a) run the affected code path end-to-end, or (b) traced every branch and
+   confirmed the logic is correct with specific evidence (grep output, file
+   reads, syntax checks). "Looks right" is not evidence.
+
+5. **setup.sh specifically**: After any change, verify these four states work:
+   - Fresh setup (option 1) with the affected provider
+   - Add provider (option 2) with the affected provider
+   - Already-configured re-run (idempotent)
+   - Services not running (graceful degradation path)
+
 ### UniClaw-Specific Rules
 
 - **Every commit that changes behaviour must update all affected artefacts.**
@@ -237,9 +270,35 @@ For multi-step tasks, state a brief plan:
     any auth-flow or setup changes
   If none of these need updating, that is fine — but the check must be deliberate,
   not skipped.
-- **Every bug fix must have a failing test first.** Write the test that reproduces
-  the bug, confirm it fails, then fix it. This is how the `OAuthExpired` battery
-  status bug was caught and is the pattern for all future fixes.
+
+- **Every code change (feature, bug fix, or refactor) requires tests. No exceptions.**
+  Choose the tier(s) that cover the change:
+
+  | Tier | Where | Write when… |
+  |---|---|---|
+  | **Unit** | `tests/core/`, `tests/providers/`, `tests/extensions/` | Any new function, class, or logic branch |
+  | **Functional** | `tests/functional/` | Any new or changed API endpoint (real FastAPI app, mocked HTTP) |
+  | **Contract** | `tests/contract/` | Any new vehicle provider |
+  | **Integration** | `tests/integration/` | Live OEM API flows (nightly only) |
+  | **UI / E2E** | `desktop/e2e/` | Any new SetupWizard step or desktop auth flow |
+
+  Mandatory rules:
+  - **Every bug fix must have a failing test first.** Write the test, confirm it
+    fails, then fix the bug.
+  - **Every new API endpoint** → functional test in `tests/functional/`.
+  - **Every new provider** → contract test in `tests/contract/`, added to
+    `ALL_PROVIDERS` in `tests/contract/conftest.py`.
+  - **Every new setup.sh code path** → structural test in `tests/core/test_scripts.py`
+    (e.g. new functions, new PKCE call sites, new `|| true` guards).
+  - **Every new standalone script** (`scripts/*.py`) → unit tests in
+    `tests/core/test_<script_name>.py` covering: happy path, error/timeout paths,
+    fast-path (already done), and any file-write side effects.
+
+  Before marking any task done, answer:
+  1. What tier(s) does this change belong to?
+  2. What tests did I write?
+  3. Did they fail before the fix and pass after?
+
 - **Every new API endpoint must have a functional test** in `tests/functional/`.
 - **Every new provider must pass the contract suite** in `tests/contract/` — add
   it to `ALL_PROVIDERS` in `tests/contract/conftest.py` before merging.

@@ -666,6 +666,60 @@ def _handle_vehicle_selection(text: str, session: dict, vehicles: list[dict]) ->
     return _make_text_response(formatter.format_vehicle_menu(vehicles))
 
 
+def _try_vehicle_switch(text: str, session: dict) -> dict | None:
+    """If user types a brand/name that matches a *different* vehicle, switch to it.
+
+    Called when a vehicle is already selected and the input didn't match any
+    known command.  Returns a response dict if a switch happened, None otherwise.
+    """
+    vehicles = session.get("vehicles", [])
+    if len(vehicles) < 2:
+        return None
+
+    current_id = session.get("vehicle_id")
+
+    def _normalize(value: str) -> str:
+        out = []
+        for ch in str(value or "").lower():
+            out.append(ch if (ch.isalnum() or ch.isspace()) else " ")
+        return " ".join("".join(out).split())
+
+    q = _normalize(text.strip())
+    if not q:
+        return None
+
+    matches: list[dict] = []
+    for vehicle in vehicles:
+        if vehicle.get("id") == current_id:
+            continue  # skip current vehicle
+        name = _normalize(str(vehicle.get("name") or ""))
+        model = _normalize(str(vehicle.get("model") or ""))
+        provider = _normalize(str(vehicle.get("provider") or ""))
+        make = _normalize(str(vehicle.get("make") or ""))
+        manufacturer = _normalize(str(vehicle.get("manufacturer") or ""))
+        brand = _normalize(str(vehicle.get("brand") or ""))
+        vehicle_id = _normalize(str(vehicle.get("id") or ""))
+        candidates = [c for c in (name, model, provider, make, manufacturer, brand, vehicle_id) if c]
+        # Brand hints
+        text_blob = _normalize(" ".join(candidates))
+        for _, hints in _BRAND_HINTS.items():
+            if any(hint in text_blob for hint in hints):
+                candidates.extend(hints)
+        if any(q == c or q in c for c in candidates):
+            matches.append(vehicle)
+
+    if len(matches) != 1:
+        return None
+
+    v = matches[0]
+    session["vehicle_id"] = v["id"]
+    session["vehicle_name"] = v.get("name") or v.get("model") or "Your car"
+    session.pop("awaiting_vehicle_selection", None)
+    session["pending_command"] = router.STATUS
+    session["selection_notice"] = f"Selected: {session['vehicle_name']}"
+    return _build_vehicle_tool_call(router.STATUS, session["vehicle_id"])
+
+
 def _handle_first_interaction(session: dict) -> dict:
     """First call — need to discover vehicles via tool call."""
     session["pending_command"] = "_discover"
@@ -814,7 +868,133 @@ def _sanitize_tool_schema(tool: dict) -> dict:
     return tool
 
 
-# ── Main endpoint ────────────────────────────────────────────────────
+# ── OpenAI Responses API helpers ────────────────────────────────────
+
+
+def _responses_input_to_messages(body: dict) -> list[dict]:
+    """Convert Responses API `input` to chat completions `messages`."""
+    # Carry over existing messages if sender already translated them
+    if "messages" in body:
+        return list(body["messages"])
+
+    messages: list[dict] = []
+
+    # Optional system instructions field
+    instructions = body.get("instructions")
+    if instructions and isinstance(instructions, str):
+        messages.append({"role": "system", "content": instructions})
+
+    inp = body.get("input", "")
+    if isinstance(inp, str):
+        messages.append({"role": "user", "content": inp})
+    elif isinstance(inp, list):
+        for item in inp:
+            if not isinstance(item, dict):
+                continue
+            item_type = item.get("type", "")
+            if item_type == "function_call_output":
+                # ZeroClaw tool result → tool message
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": item.get("call_id", ""),
+                        "content": str(item.get("output", "")),
+                    }
+                )
+            else:
+                # Regular message or input_text item
+                role = item.get("role", "user")
+                content = item.get("content", "")
+                if isinstance(content, list):
+                    # Extract text from content blocks
+                    texts = [
+                        c.get("text", "")
+                        for c in content
+                        if isinstance(c, dict) and c.get("type") in ("input_text", "text")
+                    ]
+                    content = " ".join(texts)
+                messages.append({"role": role, "content": content})
+    return messages
+
+
+def _chat_response_to_responses(chat_resp: dict) -> dict:
+    """Convert chat completions response dict to OpenAI Responses API format."""
+    output: list[dict] = []
+    for choice in chat_resp.get("choices", []):
+        msg = choice.get("message", {})
+        tool_calls = msg.get("tool_calls")
+        content = msg.get("content")
+        if tool_calls:
+            for tc in tool_calls:
+                fn = tc.get("function", {})
+                output.append(
+                    {
+                        "type": "function_call",
+                        "id": f"fc_{uuid.uuid4().hex[:12]}",
+                        "call_id": tc.get("id", f"call_{uuid.uuid4().hex[:12]}"),
+                        "name": fn.get("name", ""),
+                        "arguments": fn.get("arguments", "{}"),
+                    }
+                )
+        elif content is not None:
+            output.append(
+                {
+                    "type": "message",
+                    "id": f"msg_{uuid.uuid4().hex[:12]}",
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": content}],
+                }
+            )
+    return {
+        "id": f"resp_{uuid.uuid4().hex[:12]}",
+        "object": "response",
+        "created_at": int(time.time()),
+        "model": chat_resp.get("model", "command-router"),
+        "output": output,
+        "status": "completed",
+        "usage": chat_resp.get("usage", {}),
+    }
+
+
+# ── Main endpoints ────────────────────────────────────────────────────
+
+
+@app.post("/v1/responses", response_model=None)
+async def responses_endpoint(raw_request: Request) -> Response:
+    """OpenAI Responses API endpoint — translates to/from chat completions.
+
+    ZeroClaw's `custom:` provider tries this endpoint first before falling
+    back to /v1/chat/completions. Implementing it avoids the fallback round-
+    trip and lets all vehicle commands reach the router on the first attempt.
+    """
+    body = await raw_request.json()
+    # Build a chat-completions-style body
+    chat_body = dict(body)
+    chat_body["messages"] = _responses_input_to_messages(body)
+    chat_body.pop("input", None)
+    chat_body.pop("instructions", None)
+    chat_body.pop("previous_response_id", None)
+
+    if AI_MODE == "gemma":
+        result = await _handle_gemma_hybrid(chat_body)
+    else:
+        result = _handle_command_mode(chat_body)
+
+    # Unwrap Response objects (e.g. raw Ollama proxy response)
+    if isinstance(result, Response):
+        try:
+            chat_resp = json.loads(result.body)
+        except Exception:
+            chat_resp = {}
+    else:
+        chat_resp = result
+
+    responses_resp = _chat_response_to_responses(chat_resp)
+    return Response(
+        content=json.dumps(responses_resp),
+        status_code=200,
+        media_type="application/json",
+    )
 
 
 @app.post("/v1/chat/completions", response_model=None)
@@ -871,32 +1051,41 @@ def _trim_messages_for_ollama(messages: list[dict], max_chars: int = 8000) -> li
 
 
 async def _forward_to_ollama(body: dict) -> Response | dict:
-    """Sanitize tool schemas and forward to Ollama with bounded context."""
+    """Forward to Ollama for natural language chat.
+
+    If Ollama is unavailable or returns an error, returns a 200 fallback
+    message so ZeroClaw does not retry (a retry would just time out again).
+    """
     fwd = dict(body)
     fwd["messages"] = _trim_messages_for_ollama(body.get("messages", []))
-    if "tools" in fwd:
-        fwd["tools"] = [_sanitize_tool_schema(t) for t in fwd["tools"]]
     # Always override model — ZeroClaw sends "command-router" which Ollama doesn't know
     fwd["model"] = os.environ.get("OLLAMA_MODEL", "gemma2:2b")
-    async with httpx.AsyncClient(timeout=120.0) as client:
-        resp = await client.post(
-            f"{OLLAMA_URL}/v1/chat/completions",
-            json=fwd,
-            headers={"Content-Type": "application/json"},
-        )
+    # Drop tools entirely — most Ollama models (incl. gemma2) reject requests
+    # that include tool schemas.  Vehicle commands are handled deterministically
+    # before this point, so tool calling is never needed for the Ollama fallback.
+    fwd.pop("tools", None)
+    fwd.pop("tool_choice", None)
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(
+                f"{OLLAMA_URL}/v1/chat/completions",
+                json=fwd,
+                headers={"Content-Type": "application/json"},
+            )
+        if resp.status_code < 400:
+            return Response(
+                content=resp.content,
+                status_code=resp.status_code,
+                media_type="application/json",
+            )
+        logger.warning("Ollama returned %s: %s", resp.status_code, resp.text[:200])
+    except Exception as e:
+        logger.warning("Ollama unavailable: %s", e)
 
-    if resp.status_code >= 400:
-        logger.warning("Ollama proxy returned %s: %s", resp.status_code, resp.text[:500])
-        return Response(
-            content=resp.content,
-            status_code=resp.status_code,
-            media_type="application/json",
-        )
-
-    return Response(
-        content=resp.content,
-        status_code=resp.status_code,
-        media_type="application/json",
+    # Ollama failed — return a deterministic fallback so ZeroClaw does not retry.
+    return _make_text_response(
+        "I can only handle vehicle commands right now. "
+        "Reply with a number or command from the menu, or type 'menu' to see options."
     )
 
 
@@ -958,6 +1147,11 @@ async def _handle_gemma_hybrid(body: dict) -> Response | dict:
         session["pending_command"] = command
         return _build_vehicle_tool_call(command, session["vehicle_id"])
 
+    # Vehicle switch? (e.g. user types "Kia" while in a Tesla session)
+    switch = _try_vehicle_switch(user_text, session)
+    if switch is not None:
+        return switch
+
     # Unrecognized input — forward to Ollama for natural language chat
     return await _forward_to_ollama(body)
 
@@ -1008,12 +1202,20 @@ def _handle_command_mode(body: dict) -> dict:
     command = router.parse_command(user_text, powerwall_mode=_is_powerwall_session(session))
     if command == router.MAIN_MENU:
         return _handle_main_menu(session)
-    if command is None or command == router.HELP:
+    if command == router.HELP:
         return _make_text_response(_menu_text_for_session(session))
 
-    # Step 6: Build API call and return tool_call
-    session["pending_command"] = command
-    return _build_vehicle_tool_call(command, session["vehicle_id"])
+    if command is not None:
+        # Step 6: Build API call and return tool_call
+        session["pending_command"] = command
+        return _build_vehicle_tool_call(command, session["vehicle_id"])
+
+    # Vehicle switch? (e.g. user types "Tesla" while in a Kia session)
+    switch = _try_vehicle_switch(user_text, session)
+    if switch is not None:
+        return switch
+
+    return _make_text_response(_menu_text_for_session(session))
 
 
 @app.get("/health")

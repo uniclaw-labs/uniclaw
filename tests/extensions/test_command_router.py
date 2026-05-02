@@ -2505,8 +2505,13 @@ class TestGemmaHybridMode:
         call_args = mock_client.post.call_args
         assert call_args.args[0] == "http://ollama-test:11434/v1/chat/completions"
 
-    async def test_ollama_receives_sanitized_tools(self, client):
-        """Tool schemas forwarded to Ollama should be sanitized."""
+    async def test_ollama_does_not_receive_tools(self, client):
+        """Tools must be stripped before forwarding to Ollama.
+
+        gemma2 and most local models reject requests that include tool schemas.
+        Vehicle commands are handled deterministically before this point, so
+        the Ollama fallback never needs tool calling.
+        """
         from unittest.mock import patch
 
         self._seed_session()
@@ -2537,10 +2542,8 @@ class TestGemmaHybridMode:
 
         assert resp.status_code == 200
         forwarded = mock_client.post.call_args.kwargs.get("json", {})
-        assert "tools" in forwarded
-        params = forwarded["tools"][0]["function"]["parameters"]
-        assert params["properties"]["url"]["type"] == "string"
-        assert params["properties"]["count"]["type"] == "integer"
+        assert "tools" not in forwarded
+        assert "tool_choice" not in forwarded
 
     async def test_ollama_preserves_messages(self, client):
         """Messages forwarded to Ollama should be preserved."""
@@ -2559,8 +2562,13 @@ class TestGemmaHybridMode:
         forwarded = mock_client.post.call_args.kwargs.get("json", {})
         assert forwarded["messages"] == msgs
 
-    async def test_ollama_error_status_passed_through(self, client):
-        """Ollama error status codes should be passed through."""
+    async def test_ollama_error_returns_fallback_200(self, client):
+        """Ollama errors must return a 200 fallback — never propagate 4xx/5xx.
+
+        ZeroClaw treats non-200 as retryable, causing 3x 2-minute waits.
+        When Ollama is unhealthy the command-router must respond immediately
+        with a helpful text message so the user gets feedback right away.
+        """
         from unittest.mock import AsyncMock, MagicMock, patch
 
         self._seed_session()
@@ -2579,7 +2587,31 @@ class TestGemmaHybridMode:
             body = _chat_request([_system_msg(), _user_msg("random question")])
             resp = await client.post("/v1/chat/completions", json=body)
 
-        assert resp.status_code == 500
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["choices"][0]["message"]["content"]  # some fallback text
+
+    async def test_ollama_timeout_returns_fallback_200(self, client):
+        """httpx.ReadTimeout from Ollama must also return a 200 fallback."""
+        from unittest.mock import AsyncMock, patch
+
+        import httpx
+
+        self._seed_session()
+        mock_client = AsyncMock()
+        mock_client.post.side_effect = httpx.ReadTimeout("timed out")
+        mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_client.__aexit__ = AsyncMock(return_value=False)
+
+        with patch(
+            "extensions.command_router.src.main.httpx.AsyncClient", return_value=mock_client
+        ):
+            body = _chat_request([_system_msg(), _user_msg("random question")])
+            resp = await client.post("/v1/chat/completions", json=body)
+
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["choices"][0]["message"]["content"]
 
     # ── Hybrid: vehicle discovery still works deterministically ──
 
@@ -2658,6 +2690,287 @@ class TestGemmaHybridMode:
         data = resp.json()
         content = data["choices"][0]["message"]["content"]
         assert "UniClaw Commands" in content
+
+
+# =========================================================================
+# OpenAI Responses API endpoint tests
+# =========================================================================
+
+
+class TestVehicleSwitch:
+    """Tests for mid-session vehicle switching by typing a brand/name."""
+
+    @pytest.fixture(autouse=True)
+    def _clear_sessions(self):
+        import extensions.command_router.src.main as main_mod
+        main_mod._sessions.clear()
+        yield
+        main_mod._sessions.clear()
+
+    @pytest.fixture
+    async def client(self):
+        from extensions.command_router.src.main import app
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+
+    def _seed_kia_session(self):
+        import extensions.command_router.src.main as main_mod
+        session_key = main_mod._session_key_from_messages([_system_msg()])
+        session = main_mod._get_session(session_key)
+        session["vehicle_id"] = "v1"
+        session["vehicle_name"] = "Test EV9"
+        session["vehicles"] = _sample_multi_vehicles()
+
+    def _seed_tesla_session(self):
+        import extensions.command_router.src.main as main_mod
+        session_key = main_mod._session_key_from_messages([_system_msg()])
+        session = main_mod._get_session(session_key)
+        session["vehicle_id"] = "v2"
+        session["vehicle_name"] = "Model 3"
+        session["vehicles"] = _sample_multi_vehicles()
+
+    async def test_typing_other_brand_in_command_mode_switches_vehicle(self, client):
+        """Typing 'tesla' while in Kia session should switch to Tesla and fetch status."""
+        self._seed_kia_session()
+        body = _chat_request([_system_msg(), _user_msg("tesla")])
+        resp = await client.post("/v1/chat/completions", json=body)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["choices"][0]["finish_reason"] == "tool_calls"
+        tc = data["choices"][0]["message"]["tool_calls"][0]
+        args = json.loads(tc["function"]["arguments"])
+        # Should be fetching status for the Tesla (v2), not Kia (v1)
+        assert "/vehicles/v2/status" in args["url"]
+
+    async def test_typing_other_brand_in_command_mode_switches_back(self, client):
+        """Typing 'kia' while in Tesla session should switch back to Kia."""
+        self._seed_tesla_session()
+        body = _chat_request([_system_msg(), _user_msg("kia")])
+        resp = await client.post("/v1/chat/completions", json=body)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["choices"][0]["finish_reason"] == "tool_calls"
+        tc = data["choices"][0]["message"]["tool_calls"][0]
+        args = json.loads(tc["function"]["arguments"])
+        assert "/vehicles/v1/status" in args["url"]
+
+    async def test_current_vehicle_name_does_not_switch(self, client):
+        """Typing the current vehicle's brand should NOT switch — it's ambiguous, show menu."""
+        self._seed_kia_session()
+        body = _chat_request([_system_msg(), _user_msg("kia")])
+        resp = await client.post("/v1/chat/completions", json=body)
+        assert resp.status_code == 200
+        # Should NOT produce a tool_call for a switch (current vehicle is already Kia)
+        # It should either show menu or show the current vehicle's menu
+        # No vehicle switch to a different vehicle
+        import extensions.command_router.src.main as main_mod
+        session_key = main_mod._session_key_from_messages([_system_msg()])
+        session = main_mod._get_session(session_key)
+        assert session.get("vehicle_id") == "v1"  # still Kia
+
+    async def test_switch_by_vehicle_name_fragment(self, client):
+        """Typing 'model 3' while in Kia session should switch to Tesla Model 3."""
+        self._seed_kia_session()
+        body = _chat_request([_system_msg(), _user_msg("model 3")])
+        resp = await client.post("/v1/chat/completions", json=body)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["choices"][0]["finish_reason"] == "tool_calls"
+        tc = data["choices"][0]["message"]["tool_calls"][0]
+        args = json.loads(tc["function"]["arguments"])
+        assert "/vehicles/v2/status" in args["url"]
+
+    def test_try_vehicle_switch_returns_none_for_single_vehicle(self):
+        """_try_vehicle_switch should return None when only one vehicle exists."""
+        import extensions.command_router.src.main as main_mod
+        session = {"vehicle_id": "v1", "vehicle_name": "EV9", "vehicles": [_sample_vehicle()]}
+        result = main_mod._try_vehicle_switch("tesla", session)
+        assert result is None
+
+    def test_try_vehicle_switch_returns_none_for_ambiguous_match(self):
+        """_try_vehicle_switch returns None if text matches multiple vehicles."""
+        import extensions.command_router.src.main as main_mod
+        vehicles = [
+            {"id": "v1", "name": "Tesla Model 3", "provider": "tesla"},
+            {"id": "v2", "name": "Tesla Model Y", "provider": "tesla"},
+            {"id": "v3", "name": "Kia EV9", "provider": "kia"},
+        ]
+        session = {"vehicle_id": "v3", "vehicle_name": "Kia EV9", "vehicles": vehicles}
+        # "tesla" matches both v1 and v2 — ambiguous, should return None
+        result = main_mod._try_vehicle_switch("tesla", session)
+        assert result is None
+
+
+# =========================================================================
+# OpenAI Responses API endpoint tests
+# =========================================================================
+
+
+class TestResponsesEndpoint:
+    """Tests for the /v1/responses endpoint (OpenAI Responses API)."""
+
+    @pytest.fixture
+    async def client(self):
+        from extensions.command_router.src.main import app
+
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+
+    def _seed_session(self, system_content="You are a car assistant."):
+        import extensions.command_router.src.main as main_mod
+
+        main_mod._sessions.clear()
+        session_key = main_mod._session_key_from_messages(
+            [{"role": "system", "content": system_content}]
+        )
+        session = main_mod._get_session(session_key)
+        session["vehicle_id"] = "v1"
+        session["vehicle_name"] = "Test EV9"
+        session["vehicles"] = [_sample_vehicle()]
+
+    async def test_responses_string_input_returns_valid_format(self, client):
+        """Simple string input should produce a valid Responses API response."""
+        self._seed_session()
+        # Use input as array (proper Responses API format) so the command is included
+        body = {
+            "model": "command-router",
+            "input": [
+                {"role": "system", "content": "You are a car assistant."},
+                {"role": "user", "content": "1"},
+            ],
+        }
+        resp = await client.post("/v1/responses", json=body)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["object"] == "response"
+        assert data["status"] == "completed"
+        assert isinstance(data["output"], list)
+        assert len(data["output"]) > 0
+
+    async def test_responses_command_produces_function_call_output(self, client):
+        """A recognized command should return a function_call in the output."""
+        self._seed_session()
+        body = {
+            "model": "command-router",
+            "input": [
+                {"role": "system", "content": "You are a car assistant."},
+                {"role": "user", "content": "lock"},
+            ],
+        }
+        resp = await client.post("/v1/responses", json=body)
+        assert resp.status_code == 200
+        data = resp.json()
+        output = data["output"]
+        assert any(item["type"] == "function_call" for item in output)
+        fc = next(item for item in output if item["type"] == "function_call")
+        assert fc["name"] == "http_request"
+        args = json.loads(fc["arguments"])
+        assert "/lock" in args["url"]
+
+    async def test_responses_text_reply_produces_message_output(self, client):
+        """A text reply (e.g. menu) should return a message output item."""
+        self._seed_session()
+        body = {
+            "model": "command-router",
+            "input": [
+                {"role": "system", "content": "You are a car assistant."},
+                {"role": "user", "content": "help"},
+            ],
+        }
+        resp = await client.post("/v1/responses", json=body)
+        assert resp.status_code == 200
+        data = resp.json()
+        output = data["output"]
+        assert any(item["type"] == "message" for item in output)
+        msg_item = next(item for item in output if item["type"] == "message")
+        assert msg_item["role"] == "assistant"
+        text = msg_item["content"][0]["text"]
+        assert "UniClaw Commands" in text
+
+    async def test_responses_function_call_output_input_converts_to_tool_message(self, client):
+        """function_call_output items in input should be converted to tool messages."""
+        from extensions.command_router.src.main import _responses_input_to_messages
+
+        body = {
+            "model": "command-router",
+            "input": [
+                {"role": "user", "content": "1"},
+                {
+                    "type": "function_call_output",
+                    "call_id": "call_abc123",
+                    "output": '{"status": "ok"}',
+                },
+            ],
+        }
+        messages = _responses_input_to_messages(body)
+        tool_msgs = [m for m in messages if m["role"] == "tool"]
+        assert len(tool_msgs) == 1
+        assert tool_msgs[0]["tool_call_id"] == "call_abc123"
+        assert tool_msgs[0]["content"] == '{"status": "ok"}'
+
+    async def test_responses_instructions_become_system_message(self, client):
+        """The `instructions` field should be prepended as a system message."""
+        from extensions.command_router.src.main import _responses_input_to_messages
+
+        body = {
+            "model": "command-router",
+            "instructions": "You are a vehicle assistant.",
+            "input": "hello",
+        }
+        messages = _responses_input_to_messages(body)
+        assert messages[0]["role"] == "system"
+        assert messages[0]["content"] == "You are a vehicle assistant."
+
+    async def test_chat_response_to_responses_text(self, client):
+        """_chat_response_to_responses should convert text choices correctly."""
+        from extensions.command_router.src.main import _chat_response_to_responses
+
+        chat_resp = {
+            "model": "command-router",
+            "choices": [
+                {"message": {"role": "assistant", "content": "Hello!"}, "finish_reason": "stop"}
+            ],
+            "usage": {},
+        }
+        result = _chat_response_to_responses(chat_resp)
+        assert result["object"] == "response"
+        assert result["status"] == "completed"
+        assert result["output"][0]["type"] == "message"
+        assert result["output"][0]["content"][0]["text"] == "Hello!"
+
+    async def test_chat_response_to_responses_tool_call(self, client):
+        """_chat_response_to_responses should convert tool_calls to function_call items."""
+        from extensions.command_router.src.main import _chat_response_to_responses
+
+        chat_resp = {
+            "model": "command-router",
+            "choices": [
+                {
+                    "message": {
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [
+                            {
+                                "id": "call_xyz",
+                                "type": "function",
+                                "function": {
+                                    "name": "http_request",
+                                    "arguments": '{"method":"GET","url":"/v"}',
+                                },
+                            }
+                        ],
+                    },
+                    "finish_reason": "tool_calls",
+                }
+            ],
+            "usage": {},
+        }
+        result = _chat_response_to_responses(chat_resp)
+        assert result["output"][0]["type"] == "function_call"
+        assert result["output"][0]["name"] == "http_request"
+        assert result["output"][0]["call_id"] == "call_xyz"
 
 
 # =========================================================================

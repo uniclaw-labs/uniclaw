@@ -200,6 +200,89 @@ class TestTeslaPersonalProvider:
         assert re.search(r'TESLA_USERNAME="[^"$]', script_text) is None
 
 
+# ── Tesla Fleet API ───────────────────────────────────────────────
+
+
+class TestTeslaFleetProvider:
+    """Verify Tesla Fleet API PKCE OAuth2 flow is fully wired in setup.sh."""
+
+    @pytest.fixture
+    def script_text(self):
+        return (REPO_ROOT / "setup.sh").read_text()
+
+    def test_configure_function_exists(self, script_text):
+        assert "configure_tesla_fleet()" in script_text
+
+    def test_write_env_function_exists(self, script_text):
+        assert "write_tesla_fleet_env()" in script_text
+
+    def test_pkce_function_exists(self, script_text):
+        assert "_tesla_fleet_pkce_auth()" in script_text
+
+    def test_pkce_delegates_to_python_script(self, script_text):
+        """PKCE function must call the standalone Python script."""
+        assert "scripts/tesla_fleet_auth.py" in script_text
+
+    def test_pkce_called_in_fresh_setup_step6(self, script_text):
+        """Fresh setup Step 6 must call _tesla_fleet_pkce_auth for tesla_fleet."""
+        # Find the Step 6 section and confirm the PKCE call is inside it
+        step6_idx = script_text.find('step 6 "Authenticating')
+        assert step6_idx != -1, "Step 6 section not found"
+        step6_tail = script_text[step6_idx:]
+        assert "_tesla_fleet_pkce_auth" in step6_tail, (
+            "_tesla_fleet_pkce_auth not called in Step 6"
+        )
+
+    def test_pkce_called_in_mode_add_provider(self, script_text):
+        """Add-provider mode (_mode_add_provider) must call _tesla_fleet_pkce_auth."""
+        func_start = script_text.find("_mode_add_provider()")
+        assert func_start != -1, "_mode_add_provider function not found"
+        # Find the body: scan forward to next top-level function (indicated by ^}$)
+        func_body_start = script_text.find("{", func_start)
+        # Grab ~200 lines after the function opens
+        func_region = script_text[func_body_start : func_body_start + 4000]
+        assert "_tesla_fleet_pkce_auth" in func_region, (
+            "_tesla_fleet_pkce_auth not called inside _mode_add_provider"
+        )
+
+    def test_pkce_calls_have_or_true_guard(self, script_text):
+        """Both _tesla_fleet_pkce_auth call sites must use || true so set -e
+        doesn't abort setup if the user skips the browser flow."""
+        lines = script_text.splitlines()
+        call_lines = [l for l in lines if "_tesla_fleet_pkce_auth" in l and "()" not in l]
+        assert call_lines, "No _tesla_fleet_pkce_auth call sites found"
+        for line in call_lines:
+            assert "|| true" in line, (
+                f"_tesla_fleet_pkce_auth call missing '|| true':\n  {line}"
+            )
+
+    def test_mode_add_provider_re_encrypts_after_pkce(self, script_text):
+        """After PKCE succeeds, _mode_add_provider must call _docker_reencrypt
+        so the new tokens are encrypted at rest before the service restarts."""
+        func_start = script_text.find("_mode_add_provider()")
+        func_body_start = script_text.find("{", func_start)
+        func_region = script_text[func_body_start : func_body_start + 4000]
+        pkce_pos = func_region.find("_tesla_fleet_pkce_auth")
+        reenc_pos = func_region.find("_docker_reencrypt", pkce_pos)
+        assert reenc_pos != -1, (
+            "_docker_reencrypt must be called after _tesla_fleet_pkce_auth "
+            "inside _mode_add_provider"
+        )
+
+    def test_slug_detection_finds_tesla_fleet_from_client_id(self, script_text):
+        """Existing-config detection must identify tesla_fleet via TESLA_CLIENT_ID."""
+        assert "TESLA_(CLIENT_ID|ACCESS_TOKEN)" in script_text or \
+               "TESLA_CLIENT_ID" in script_text
+        assert 'PROVIDER_SLUG="tesla_fleet"' in script_text
+
+    def test_services_not_running_path_shows_manual_command(self, script_text):
+        """When services are not running, setup must show the manual fallback command."""
+        assert "tesla_fleet_auth.py http://localhost:8100" in script_text
+
+    def test_no_hardcoded_tesla_client_secret(self, script_text):
+        assert re.search(r'TESLA_CLIENT_SECRET="[^"$]', script_text) is None
+
+
 # ── Alexa setup.sh structure ──────────────────────────────────────
 
 

@@ -75,6 +75,7 @@ class VehicleRegistry:
         try:
             vehicles = await provider.get_vehicles()
             for v in vehicles:
+                v.provider_type = provider_id  # use registry key, not adapter self-label
                 self._vehicles[v.id] = provider_id
                 self._vehicle_info[v.id] = v
             logger.info(
