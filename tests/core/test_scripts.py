@@ -427,6 +427,42 @@ class TestPythonVersionCheck:
         assert "return 1" in guard_block
 
 
+class TestDockerCredentialStore:
+    """Verify setup.sh auto-fixes the Docker credential store when needed."""
+
+    @pytest.fixture
+    def script_text(self):
+        return (REPO_ROOT / "setup.sh").read_text()
+
+    def test_credential_store_check_present(self, script_text):
+        assert "credsStore" in script_text
+
+    def test_checks_configured_helper_binary(self, script_text):
+        """Derives the binary name from credsStore value dynamically."""
+        assert "docker-credential-${_CREDS_STORE}" in script_text
+
+    def test_removes_creds_store_when_binary_missing(self, script_text):
+        """Removes credsStore rather than switching to another helper."""
+        assert 'cfg.pop("credsStore", None)' in script_text
+
+    def test_check_is_in_prerequisites_step(self, script_text):
+        """The fix must live inside the prerequisites step, before 'has git'."""
+        creds_idx = script_text.find("docker-credential-${_CREDS_STORE}")
+        git_check_idx = script_text.find("has git || die")
+        assert creds_idx != -1
+        assert creds_idx < git_check_idx
+
+    def test_uses_python3_to_rewrite_json(self, script_text):
+        """Rewrite uses python3, not sed/awk, so JSON stays valid."""
+        creds_idx = script_text.find("docker-credential-${_CREDS_STORE}")
+        block = script_text[creds_idx : creds_idx + 1500]
+        assert "python3" in block
+
+    def test_only_acts_when_binary_missing(self, script_text):
+        """The guard must check command -v before patching."""
+        assert "command -v" in script_text and "_HELPER_BIN" in script_text
+
+
 class TestAlexaSetupStructure:
     """Verify Alexa setup script has required patterns."""
 

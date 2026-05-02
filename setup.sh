@@ -1208,6 +1208,31 @@ main() {
   docker compose version >/dev/null 2>&1 || die "Docker Compose v2 not found"
   success "Docker Compose $(docker compose version --short 2>/dev/null)"
 
+  # ── Docker credential store check ─────────────────────────────
+  # BuildKit runs in a subprocess with a restricted PATH.  If credsStore
+  # names a helper binary that isn't on that PATH, every image build fails.
+  # The safest fix is to remove credsStore entirely: when auths is empty
+  # (no private-registry logins) Docker needs no credential helper at all.
+  _DOCKER_CFG="$HOME/.docker/config.json"
+  if [[ -f "$_DOCKER_CFG" ]]; then
+    _CREDS_STORE=$(grep -o '"credsStore"[[:space:]]*:[[:space:]]*"[^"]*"' "$_DOCKER_CFG" \
+                   | grep -o '"[^"]*"$' | tr -d '"')
+    if [[ -n "$_CREDS_STORE" ]]; then
+      _HELPER_BIN="docker-credential-${_CREDS_STORE}"
+      if ! command -v "$_HELPER_BIN" >/dev/null 2>&1; then
+        warn "$_HELPER_BIN not found in PATH — removing credsStore from Docker config"
+        python3 - <<'PYEOF'
+import json, pathlib
+p = pathlib.Path.home() / ".docker" / "config.json"
+cfg = json.loads(p.read_text())
+cfg.pop("credsStore", None)
+p.write_text(json.dumps(cfg, indent="\t"))
+PYEOF
+        success "Docker credential store removed (auths section is empty — no helper needed)"
+      fi
+    fi
+  fi
+
   has git || die "Git not found"
   success "Git $(git --version | cut -d' ' -f3)"
 
