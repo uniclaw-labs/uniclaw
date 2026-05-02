@@ -1,6 +1,231 @@
 # Test Suite
 
-4,200+ tests across Python, Rust, and Frontend at 97% combined source coverage. All tests are fully mocked — no real API calls are made.
+4,800+ tests across Python, Rust, and Frontend. All Python tests are fully mocked
+— no real OEM API calls in CI. Live-API tests are in `tests/integration/` and
+run nightly only.
+
+## Five-Tier Structure
+
+```
+                        [ Playwright E2E ]     ← desktop/e2e/
+                       (15 tests, browser mode)
+
+                    [ Integration tests ]       ← tests/integration/
+                  (live OEM APIs, nightly only)
+
+              [ Contract tests ]                ← tests/contract/
+           (498 tests — all 30+ providers ABC)
+
+         [ Functional tests ]                   ← tests/functional/
+      (26 tests — full FastAPI HTTP path)
+
+   [ Unit tests ]                               ← tests/{core,providers,extensions}/
+  (4,348 tests — isolated, fully mocked)
+```
+
+| Tier | Count | Marker | Runs in CI | Description |
+|---|---|---|---|---|
+| unit | ~4,348 | (default) | ✅ every PR | Isolated provider/core/extension tests |
+| functional | 26 | `functional` | ✅ every PR | Real FastAPI app, mocked HTTP |
+| contract | 498 | `contract` | ✅ every PR | All providers through ABC interface |
+| integration | ~20 | `integration` | ❌ nightly | Live OEM APIs, real credentials |
+| e2e (browser) | ~15 | — (TS/Playwright) | ✅ every PR | React UI + mocked Tauri invoke |
+| e2e (Tauri) | ~5 | — (TS/Playwright) | ❌ nightly | Real Tauri binary + real backend |
+
+## Directory Structure
+
+```
+tests/
+├── conftest.py              # Root fixtures: mock_registry, app_client, AUTH_HEADER
+├── helpers/
+│   └── aiohttp_mocks.py     # MockResponse, make_mock_session, make_multi_response_session
+│
+├── core/                    # Unit: core uniclaw package (869 tests)
+│   ├── test_api.py          # FastAPI endpoint routes
+│   ├── test_auth.py         # AuthManager: login, OTP, session refresh
+│   ├── test_config.py       # pydantic-settings configuration loading
+│   ├── test_encrypt.py      # Secret encryption CLI
+│   ├── test_main.py         # Startup lifecycle, provider registration
+│   ├── test_models.py       # Pydantic request/response model validation
+│   ├── test_registry.py     # VehicleRegistry: registration, lookup
+│   ├── test_rotate_key.py   # Encryption key rotation CLI
+│   ├── test_security.py     # Security hardening (timing attacks, file perms)
+│   ├── test_formatters.py   # Structured logging formatter and redaction
+│   ├── test_scripts.py      # CLI utility and entrypoint script tests
+│   ├── test_oauth.py        # OAuth2 authorization server (JWT, scopes)
+│   ├── test_channel_oauth.py # Channel OAuth2 (Slack, Discord, WA Business)
+│   ├── test_startup.py      # Startup sequence and provider registration
+│   ├── test_coverage_gaps.py
+│   ├── test_install_local.py # install-local.sh: syntax, security, encryption
+│   ├── test_local_scripts.py # telegram_fallback.py + channel_suppression_monitor.py
+│   └── test_entrypoint_security.py # entrypoint.py: wildcard-bind guard
+│
+├── providers/               # Unit: one test file per OEM provider (2,990 tests)
+│   ├── conftest.py          # Shared constants, assert helpers, adapter factories
+│   ├── test_contract.py     # Legacy cross-provider parametrized tests
+│   ├── test_audi.py         # … (one file per provider)
+│   └── test_xpeng.py
+│
+├── extensions/              # Unit: voice assistants + command router (489 tests)
+│   ├── test_alexa.py
+│   ├── test_google_home.py
+│   └── test_command_router.py
+│
+├── functional/              # Functional: full HTTP path, mock provider only (26 tests)
+│   ├── conftest.py          # functional_app_client, make_fake_provider factory
+│   └── providers/
+│       ├── test_token_refresh.py   # OAuthExpired → refresh → 200 regression
+│       ├── test_vehicle_status.py  # GET /vehicles/{id}/status
+│       └── test_commands.py        # lock/unlock/climate/charge endpoints
+│
+├── contract/                # Contract: all 30+ providers through ABC (498 tests)
+│   ├── conftest.py          # ALL_PROVIDERS registry, provider_instance fixture
+│   ├── test_provider_interface.py  # async method signatures, property types
+│   └── test_status_schema.py       # _parse_status({}) returns required keys
+│
+└── integration/             # Integration: live OEM APIs (excluded from CI)
+    ├── conftest.py          # require_env(), require_write_permission()
+    └── providers/
+        ├── test_kia_live.py    # Live KIA: auth, status, lock/unlock
+        └── test_tesla_live.py  # Live Tesla Fleet API: status, token refresh cycle
+
+desktop/e2e/                 # E2E: browser mode (Playwright, TypeScript)
+├── playwright.config.ts     # baseURL :1420, webServer: vite dev
+├── fixtures.ts              # mockPage, withApiMock (route interception)
+├── setup-wizard.e2e.ts
+├── dashboard.e2e.ts
+├── navigation.e2e.ts
+├── docker-controls.e2e.ts
+├── ai-mode-selection.e2e.ts
+└── tauri/                   # E2E: Tauri binary mode (nightly, not in CI)
+    ├── playwright.tauri.config.ts
+    └── app.tauri.ts
+```
+
+## Running Tests
+
+```bash
+# ── Full suite (Docker, matches CI) ──────────────────────────────────
+docker compose run --rm test
+
+# ── Individual tiers ─────────────────────────────────────────────────
+pytest tests/core/ tests/extensions/     # unit: core + extensions
+pytest tests/providers/                  # unit: all providers
+pytest tests/functional/ -m functional  # functional tests
+pytest tests/contract/  -m contract     # contract tests
+
+# ── Live integration (requires real credentials in .env) ──────────────
+pytest tests/integration/ -m integration   # skips without credentials
+
+# ── Playwright E2E (browser mode) ────────────────────────────────────
+cd desktop && npm run test:e2e
+
+# ── Playwright E2E (Tauri binary mode) ───────────────────────────────
+cd desktop && npm run test:e2e:tauri       # requires Tauri build
+
+# ── Parallel execution (automatic via addopts) ────────────────────────
+# -n auto is already in pyproject.toml addopts; no flags needed locally
+pytest tests/providers/ -n 8   # explicit worker count
+```
+
+## pytest Markers
+
+```
+unit        Fast, fully-mocked unit tests. Default tier (no marker needed).
+functional  Full HTTP path through FastAPI. Provider HTTP is mocked.
+contract    Cross-provider ABC interface assertions, parametrized.
+integration Live API calls requiring real credentials. Skipped in CI by addopts.
+```
+
+## Key Conventions
+
+### Async by default
+
+`asyncio_mode = "auto"` in `pyproject.toml`. No `@pytest.mark.asyncio` needed.
+
+### No real API calls in CI
+
+Unit and functional tests use `MockResponse` + `make_mock_session` (custom clients)
+or `MagicMock`/`AsyncMock` (library-backed providers). Integration tests require
+real env vars and are auto-excluded via `-m 'not integration'` in `addopts`.
+
+### Auth header
+
+```python
+from tests.conftest import AUTH_HEADER, WRITE_AUTH_HEADER
+
+async def test_endpoint(app_client):
+    resp = await app_client.get("/vehicles", headers=AUTH_HEADER)
+```
+
+### Functional test pattern
+
+```python
+from tests.functional.conftest import functional_app_client, make_fake_provider
+
+async def test_status_returns_200():
+    provider = make_fake_provider("demo", vehicles=[...], status={...})
+    async with functional_app_client({"demo": provider}) as client:
+        resp = await client.get("/vehicles/demo-ev/status", headers=AUTH_HEADER)
+    assert resp.status_code == 200
+```
+
+### Contract test: adding a new provider
+
+Add an entry to `ALL_PROVIDERS` in `tests/contract/conftest.py`:
+```python
+("my_oem", "providers.my_oem.adapter", "MyOemProvider", _setup_my_oem),
+```
+
+Then implement `_setup_my_oem(provider)` to set required attributes via `__new__`.
+The contract suite will automatically run all 16 interface assertions against it.
+
+### Writing provider tests
+
+See the detailed patterns in the original README section preserved below.
+
+---
+
+## Provider Test Patterns
+
+### Custom-client providers (Ford, OnStar, Mercedes, etc.)
+
+```python
+from tests.helpers.aiohttp_mocks import MockResponse, make_mock_session
+from tests.providers.conftest import make_custom_adapter
+
+provider = make_custom_adapter(FordProvider)
+
+async def test_lock():
+    client._session = make_mock_session("post", MockResponse(200, json_data={"status":"ok"}))
+    result = await client.lock("VIN")
+    assert result["status"] == "ok"
+```
+
+### Library-backed providers (BMW, Tesla, Hyundai/Kia, etc.)
+
+```python
+from tests.providers.conftest import install_mock_module
+
+install_mock_module("bimmer_connected")
+install_mock_module("bimmer_connected.account")
+
+with patch("bimmer_connected.account.MyBMWAccount") as MockAccount:
+    from providers.bmw.adapter import BmwProvider
+    provider = BmwProvider.__new__(BmwProvider)
+    provider._authenticated = True
+```
+
+### Bypass `__init__` with `__new__`
+
+All test fixtures use `__new__` to avoid side effects (HTTP calls, file reads,
+subprocess spawns) during construction. Always set required attributes manually:
+```python
+provider = MyProvider.__new__(MyProvider)
+provider._authenticated = False
+provider._login_error = None
+provider._otp_pending = False
+```
 
 <p align="center">
   <img src="architecture.svg" alt="Test Architecture" width="800" />
