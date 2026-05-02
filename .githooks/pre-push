@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# pre-push hook — runs the full local CI suite before every push.
+# Mirrors all checks in .github/workflows/ci.yml.
+#
+# Escape hatch:  git push --no-verify  (skips this hook entirely)
+# Playwright:    PLAYWRIGHT=1 git push  (adds E2E; off by default, ~90s extra)
+#
+# Install: git config core.hooksPath .githooks
+
+set -euo pipefail
+
+PASS=true
+PIDS=()
+LABELS=()
+
+# ── Colour helpers ────────────────────────────────────────────────────────────
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; NC='\033[0m'
+info()  { echo -e "${YELLOW}pre-push:${NC} $*"; }
+ok()    { echo -e "${GREEN}✓${NC} $1"; }
+fail()  { echo -e "${RED}✗${NC} $1"; PASS=false; }
+
+# ── Background job runner ─────────────────────────────────────────────────────
+# Usage: run_bg LABEL "command string"
+# Redirects stdout/stderr to a temp file; PID stored in PIDS[].
+TMPDIR_HOOKS=$(mktemp -d)
+trap 'rm -rf "$TMPDIR_HOOKS"' EXIT
+
+run_bg() {
+    local label="$1"; shift
+    local log="$TMPDIR_HOOKS/$(echo "$label" | tr ' /' '_-').log"
+    LABELS+=("$label")
+    # Run in a subshell so set -e only applies inside it
+    (eval "$@" > "$log" 2>&1) &
+    PIDS+=("$!")
+}
+
+# ── Wait and collect results ──────────────────────────────────────────────────
+wait_all() {
+    local i
+    for i in "${!PIDS[@]}"; do
+        local pid="${PIDS[$i]}"
+        local label="${LABELS[$i]}"
+        local log="$TMPDIR_HOOKS/$(echo "$label" | tr ' /' '_-').log"
+        if wait "$pid" 2>/dev/null; then
+            ok "$label"
+        else
+            fail "$label"
+            echo "--- $label output ---"
+            cat "$log"
+            echo "---"
+        fi
+    done
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+info "Running full CI suite (this mirrors .github/workflows/ci.yml)"
+info "Escape: git push --no-verify   |   Playwright: PLAYWRIGHT=1 git push"
+echo ""
+
+# ── 1. Python lint ────────────────────────────────────────────────────────────
+run_bg "Python lint (ruff check)" \
+    "ruff check src/ tests/"
+
+run_bg "Python format (ruff format)" \
+    "ruff format --check src/ tests/"
+
+# ── 2. Python tests (all tiers: unit, functional, contract) ──────────────────
+# Uses pytest-xdist (-n auto) via addopts in pyproject.toml.
+# Runs inside Docker to match CI exactly.
+run_bg "Python tests (docker, -n auto)" \
+    "docker compose run --rm test pytest -q --tb=short tests/"
+
+# ── 3. TypeScript / frontend ──────────────────────────────────────────────────
+run_bg "TypeScript check" \
+    "cd desktop && npx tsc --noEmit"
+
+run_bg "Vitest (frontend unit tests)" \
+    "cd desktop && npx vitest run --reporter=dot"
+
+# ── 4. Rust ───────────────────────────────────────────────────────────────────
+run_bg "Cargo clippy" \
+    "cd desktop/src-tauri && cargo clippy -- -D warnings"
+
+run_bg "Cargo fmt" \
+    "cd desktop/src-tauri && cargo fmt -- --check"
+
+run_bg "Cargo tests" \
+    "mkdir -p desktop/dist && cd desktop/src-tauri && cargo test --all-targets"
+
+# ── 5. Security (lightweight local pass) ─────────────────────────────────────
+run_bg "pip-audit" \
+    "pip-audit -r requirements.txt -q 2>/dev/null || true"
+
+run_bg "Bandit" \
+    "bandit -r src/ extensions/ entrypoint.py -lll -q"
+
+# ── 6. Playwright E2E (opt-in) ────────────────────────────────────────────────
+if [[ "${PLAYWRIGHT:-0}" == "1" ]]; then
+    run_bg "Playwright E2E (browser)" \
+        "cd desktop && npx playwright test --config e2e/playwright.config.ts"
+fi
+
+# ── Wait for all background jobs ─────────────────────────────────────────────
+echo ""
+info "Waiting for all checks to complete..."
+wait_all
+
+echo ""
+if [[ "$PASS" == "true" ]]; then
+    echo -e "${GREEN}All checks passed. Pushing.${NC}"
+    exit 0
+else
+    echo -e "${RED}One or more checks failed. Fix the issues above or use:${NC}"
+    echo -e "  ${YELLOW}git push --no-verify${NC}"
+    exit 1
+fi
