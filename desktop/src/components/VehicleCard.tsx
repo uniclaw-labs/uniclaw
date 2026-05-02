@@ -12,7 +12,6 @@ interface Props {
 
 export default function VehicleCard({ vehicle: v, onDelete }: Props) {
   const s = v.status;
-  const isEnergySite = v.id.startsWith("energy_");
 
   return (
     <div className="relative rounded-xl border border-gray-800 bg-gray-900 transition-colors hover:border-gray-700">
