@@ -42,13 +42,13 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": [
-      "../../docker-compose.yml",
-      "../../Dockerfile",
-      "../../.env.example",
-      "../../setup.sh",
-      "../../install-local.sh"
-    ],
+    "resources": {
+      "../../docker-compose.yml": "docker-compose.yml",
+      "../../Dockerfile": "Dockerfile",
+      "../../.env.example": ".env.example",
+      "../../setup.sh": "setup.sh",
+      "../../install-local.sh": "install-local.sh"
+    },
     "macOS": {
       "minimumSystemVersion": "10.15"
     },

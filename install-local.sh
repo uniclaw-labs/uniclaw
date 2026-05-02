@@ -215,6 +215,25 @@ cmd_setup() {
     warn "  (Install Rust from https://rustup.rs to build from source with the WhatsApp patch)"
   fi
 
+  # ── App-bundle mode: clone full source if src/ is absent ─────────
+  # When install-local.sh runs from inside a macOS .app bundle,
+  # SCRIPT_DIR is Contents/Resources/ which ships setup.sh and
+  # install-local.sh but NOT src/ or requirements.txt.  Clone the
+  # repo to $INSTALL_DIR/source so we have the full source tree.
+  if [[ ! -d "$SCRIPT_DIR/src" ]]; then
+    local _src_dir="$INSTALL_DIR/source"
+    step "1b/6" "Fetching UniClaw source"
+    if [[ ! -d "$_src_dir/.git" ]]; then
+      info "Cloning from $REPO_URL ..."
+      git clone --depth 1 "$REPO_URL" "$_src_dir"
+    else
+      info "Updating existing source clone ..."
+      git -C "$_src_dir" pull --ff-only 2>/dev/null || true
+    fi
+    SCRIPT_DIR="$_src_dir"
+    success "Source available at $SCRIPT_DIR"
+  fi
+
   # ── Step 2: Python virtual environment ───────────────────────────
   step "2/6" "Setting up Python environment"
 

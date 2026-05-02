@@ -32,8 +32,11 @@ warn()    { printf "  ${YELLOW}!${NC} %s\n" "$1"; }
 die()     { printf "  ${RED}✗${NC} %s\n" "$1"; exit 1; }
 step()    { printf "\n${BOLD}[%s/6] %s${NC}\n" "$1" "$2"; }
 
-# If stdin is piped (curl | bash), reattach to terminal for prompts
-if [[ ! -t 0 ]] && [[ -e /dev/tty ]]; then
+# If stdin is piped (curl | bash), reattach to terminal for prompts.
+# Guard the open with a dry-run redirect first: when run from a GUI app
+# (e.g. Tauri) /dev/tty exists as a device file but returns ENXIO
+# ("Device not configured"), which under set -e would kill the script.
+if [[ ! -t 0 ]] && { true < /dev/tty; } 2>/dev/null; then
   exec < /dev/tty
 fi
 

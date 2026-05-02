@@ -26,11 +26,20 @@ fn pid_is_running(pid_file: &Path) -> bool {
 /// Absolute path to setup.sh in the embedded Resources bundle,
 /// falling back to a repo-relative path when running in dev mode.
 fn script_path(app: &AppHandle) -> PathBuf {
-    // In production the app bundle ships setup.sh under Resources/
+    // In production the app bundle ships setup.sh under Resources/.
+    // When tauri.conf.json lists resources as "../../setup.sh" (array form),
+    // Tauri encodes each "../" as "_up_/" so the file lands at
+    // Resources/_up_/_up_/setup.sh.  Check both the flat path (object-form
+    // resources, or future config changes) and the encoded path.
     if let Ok(res) = app.path().resource_dir() {
-        let candidate: PathBuf = res.join("setup.sh");
-        if candidate.exists() {
-            return candidate;
+        let candidates = [
+            res.join("setup.sh"),
+            res.join("_up_").join("_up_").join("setup.sh"),
+        ];
+        for candidate in &candidates {
+            if candidate.exists() {
+                return candidate.clone();
+            }
         }
     }
     // Dev / test fallback: walk up the ancestor chain looking for setup.sh

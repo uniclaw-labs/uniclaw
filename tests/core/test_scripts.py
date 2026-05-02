@@ -77,6 +77,11 @@ class TestMainSetupStructure:
         """Piped execution (curl | bash) should reattach stdin to tty."""
         assert "/dev/tty" in script_text
 
+    def test_tty_reattach_guards_against_enxio(self, script_text):
+        """When /dev/tty exists but is not openable (e.g. GUI app, ENXIO), the
+        script must not abort.  Guard is a dry-run redirect probe before exec."""
+        assert "true < /dev/tty" in script_text
+
     def test_checks_docker_prerequisite(self, script_text):
         assert "has docker" in script_text
 
@@ -461,6 +466,32 @@ class TestDockerCredentialStore:
     def test_only_acts_when_binary_missing(self, script_text):
         """The guard must check command -v before patching."""
         assert "command -v" in script_text and "_HELPER_BIN" in script_text
+
+
+class TestLocalInstallAppBundle:
+    """Verify install-local.sh handles the app-bundle case where src/ is absent."""
+
+    @pytest.fixture
+    def script_text(self):
+        return (REPO_ROOT / "install-local.sh").read_text()
+
+    def test_clones_repo_when_src_absent(self, script_text):
+        """When SCRIPT_DIR/src does not exist, the script must clone the repo."""
+        assert 'SCRIPT_DIR/src' in script_text
+        assert 'git clone' in script_text
+
+    def test_updates_script_dir_after_clone(self, script_text):
+        """SCRIPT_DIR must be updated to the clone path so requirements.txt
+        and src/ point to the real source tree."""
+        assert 'SCRIPT_DIR="$_src_dir"' in script_text
+
+    def test_uses_git_pull_on_existing_clone(self, script_text):
+        """A subsequent run must pull instead of re-cloning."""
+        assert 'git pull' in script_text or 'git -C' in script_text
+
+    def test_clone_is_in_install_dir(self, script_text):
+        """The clone target must be inside INSTALL_DIR, not a temp dir."""
+        assert 'INSTALL_DIR/source' in script_text
 
 
 class TestAlexaSetupStructure:
