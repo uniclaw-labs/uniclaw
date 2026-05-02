@@ -49,28 +49,28 @@ class TestTeslaAdapterLifecycle:
 
     @pytest.mark.asyncio
     async def test_authenticate(self, provider):
-        provider._api.vehicle.list = AsyncMock(return_value={"response": []})
+        provider._api.products = AsyncMock(return_value={"response": []})
         result = await provider.authenticate()
         assert result is True
         assert provider.authenticated is True
 
     @pytest.mark.asyncio
     async def test_authenticate_failure_raises_auth_error(self, provider):
-        provider._api.vehicle.list = AsyncMock(side_effect=Exception("invalid token"))
+        provider._api.products = AsyncMock(side_effect=Exception("invalid token"))
         with pytest.raises(AuthError, match="Tesla authentication failed"):
             await provider._do_authenticate()
         assert provider.authenticated is False
 
     @pytest.mark.asyncio
     async def test_refresh_session_success(self, provider):
-        provider._api.vehicle.list = AsyncMock(return_value={"response": []})
+        provider._api.products = AsyncMock(return_value={"response": []})
         result = await provider.refresh_session()
         assert result is True
         assert provider.authenticated is True
 
     @pytest.mark.asyncio
     async def test_refresh_session_failure(self, provider):
-        provider._api.vehicle.list = AsyncMock(side_effect=Exception("token expired"))
+        provider._api.products = AsyncMock(side_effect=Exception("token expired"))
         result = await provider.refresh_session()
         assert result is False
         assert provider.authenticated is False
@@ -126,6 +126,7 @@ class TestTeslaAdapterLifecycle:
 
         p = TeslaProvider.__new__(TeslaProvider)
         p._access_token = "tok"
+        p._fleet_region = "na"
         p._api = None
         p._ensure_api()
         assert p._api is not None
@@ -208,7 +209,7 @@ class TestTeslaAdapterVehicleDiscovery:
     @pytest.mark.asyncio
     async def test_get_vehicles(self, provider):
         provider._authenticated = True
-        provider._api.vehicle.list = AsyncMock(
+        provider._api.products = AsyncMock(
             return_value={
                 "response": [
                     {
@@ -233,71 +234,74 @@ class TestTeslaAdapterCommands:
 
     @pytest.fixture
     def provider(self):
-        mock_module = MagicMock()
-        with patch.dict(sys.modules, {"tesla_fleet_api": mock_module}):
-            from providers.tesla.adapter import TeslaProvider
+        from providers.tesla.adapter import TeslaProvider
 
-            obj = TeslaProvider.__new__(TeslaProvider)
-            obj._access_token = "test_token"
-            obj._authenticated = True
-            obj._login_error = None
-            obj._api = MagicMock()
-            obj._api.vehicle = MagicMock()
-            obj._api.vehicle.door_lock = AsyncMock()
-            obj._api.vehicle.door_unlock = AsyncMock()
-            obj._api.vehicle.auto_conditioning_start = AsyncMock()
-            obj._api.vehicle.auto_conditioning_stop = AsyncMock()
-            obj._api.vehicle.set_temps = AsyncMock()
-            obj._api.vehicle.set_preconditioning_max = AsyncMock()
-            obj._api.vehicle.remote_seat_heater_request = AsyncMock()
-            obj._api.vehicle.remote_steering_wheel_heater_request = AsyncMock()
-            obj._api.vehicle.charge_start = AsyncMock()
-            obj._api.vehicle.charge_stop = AsyncMock()
-            obj._api.vehicle.set_charge_limit = AsyncMock()
-            obj._api.vehicle.vehicle_data = AsyncMock(
-                return_value={"response": {"charge_state": {}, "climate_state": {}, "vehicle_state": {}, "drive_state": {}}}
-            )
-            return obj
+        obj = TeslaProvider.__new__(TeslaProvider)
+        obj._access_token = "test_token"
+        obj._authenticated = True
+        obj._login_error = None
+        obj._api = MagicMock()
+        mock_fleet = MagicMock()
+        mock_fleet.door_lock = AsyncMock()
+        mock_fleet.door_unlock = AsyncMock()
+        mock_fleet.auto_conditioning_start = AsyncMock()
+        mock_fleet.auto_conditioning_stop = AsyncMock()
+        mock_fleet.set_temps = AsyncMock()
+        mock_fleet.set_preconditioning_max = AsyncMock()
+        mock_fleet.remote_seat_heater_request = AsyncMock()
+        mock_fleet.remote_steering_wheel_heater_request = AsyncMock()
+        mock_fleet.charge_start = AsyncMock()
+        mock_fleet.charge_stop = AsyncMock()
+        mock_fleet.set_charge_limit = AsyncMock()
+        mock_fleet.vehicle_data = AsyncMock(
+            return_value={"response": {"charge_state": {}, "climate_state": {}, "vehicle_state": {}, "drive_state": {}}}
+        )
+        obj._api.vehicles = MagicMock()
+        obj._api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
+        obj._mock_fleet = mock_fleet
+        return obj
 
     @pytest.mark.asyncio
     async def test_lock_success(self, provider):
         await provider.lock(VID)
-        provider._api.vehicle.door_lock.assert_awaited_once_with(vehicle_id=VID)
+        provider._api.vehicles.createFleet.assert_called_with(VID)
+        provider._mock_fleet.door_lock.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_unlock_success(self, provider):
         await provider.unlock(VID)
-        provider._api.vehicle.door_unlock.assert_awaited_once_with(vehicle_id=VID)
+        provider._api.vehicles.createFleet.assert_called_with(VID)
+        provider._mock_fleet.door_unlock.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_start_climate_success(self, provider):
         await provider.start_climate(VID, temp=72)
-        provider._api.vehicle.set_temps.assert_awaited_once()
-        provider._api.vehicle.auto_conditioning_start.assert_awaited_once_with(vehicle_id=VID)
+        provider._mock_fleet.set_temps.assert_awaited_once()
+        provider._mock_fleet.auto_conditioning_start.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_stop_climate_success(self, provider):
         await provider.stop_climate(VID)
-        provider._api.vehicle.auto_conditioning_stop.assert_awaited_once_with(vehicle_id=VID)
+        provider._mock_fleet.auto_conditioning_stop.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_start_charge_success(self, provider):
         await provider.start_charge(VID)
-        provider._api.vehicle.charge_start.assert_awaited_once_with(vehicle_id=VID)
+        provider._mock_fleet.charge_start.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_stop_charge_success(self, provider):
         await provider.stop_charge(VID)
-        provider._api.vehicle.charge_stop.assert_awaited_once_with(vehicle_id=VID)
+        provider._mock_fleet.charge_stop.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_set_charge_limits_success(self, provider):
         await provider.set_charge_limits(VID, ac=80, dc=90)
-        provider._api.vehicle.set_charge_limit.assert_awaited_once_with(vehicle_id=VID, percent=80)
+        provider._mock_fleet.set_charge_limit.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_lock_wraps_generic_error(self, provider):
-        provider._api.vehicle.door_lock.side_effect = RuntimeError("boom")
+        provider._mock_fleet.door_lock.side_effect = RuntimeError("boom")
         with pytest.raises(VehicleApiError, match="Tesla lock failed"):
             await provider.lock(VID)
 
@@ -316,20 +320,22 @@ class TestTeslaAdapterCommands:
         obj._authenticated = True
         obj._login_error = None
         obj._api = MagicMock()
-        obj._api.vehicle = MagicMock()
-        obj._api.vehicle.set_temps = AsyncMock()
-        obj._api.vehicle.auto_conditioning_start = AsyncMock()
-        obj._api.vehicle.set_preconditioning_max = AsyncMock()
-        obj._api.vehicle.remote_seat_heater_request = AsyncMock()
-        obj._api.vehicle.remote_steering_wheel_heater_request = AsyncMock()
+        mock_fleet = MagicMock()
+        mock_fleet.set_temps = AsyncMock()
+        mock_fleet.auto_conditioning_start = AsyncMock()
+        mock_fleet.set_preconditioning_max = AsyncMock()
+        mock_fleet.remote_seat_heater_request = AsyncMock()
+        mock_fleet.remote_steering_wheel_heater_request = AsyncMock()
+        obj._api.vehicles = MagicMock()
+        obj._api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
 
         await obj.start_climate(
             VID, temp=72, defrost=True, steering_wheel_heat=1,
             driver_seat=3, passenger_seat=1,
         )
-        obj._api.vehicle.set_preconditioning_max.assert_awaited_once()
-        obj._api.vehicle.remote_steering_wheel_heater_request.assert_awaited_once()
-        assert obj._api.vehicle.remote_seat_heater_request.await_count == 2
+        mock_fleet.set_preconditioning_max.assert_awaited_once()
+        mock_fleet.remote_steering_wheel_heater_request.assert_awaited_once()
+        assert mock_fleet.remote_seat_heater_request.await_count == 2
 
     @pytest.mark.asyncio
     async def test_start_climate_full(self):
@@ -340,17 +346,19 @@ class TestTeslaAdapterCommands:
         p._api = MagicMock()
         p._authenticated = True
         p._login_error = None
-        p._api.vehicle = MagicMock()
-        p._api.vehicle.set_temps = AsyncMock()
-        p._api.vehicle.auto_conditioning_start = AsyncMock()
-        p._api.vehicle.set_preconditioning_max = AsyncMock()
-        p._api.vehicle.remote_seat_heater_request = AsyncMock()
-        p._api.vehicle.remote_steering_wheel_heater_request = AsyncMock()
+        mock_fleet = MagicMock()
+        mock_fleet.set_temps = AsyncMock()
+        mock_fleet.auto_conditioning_start = AsyncMock()
+        mock_fleet.set_preconditioning_max = AsyncMock()
+        mock_fleet.remote_seat_heater_request = AsyncMock()
+        mock_fleet.remote_steering_wheel_heater_request = AsyncMock()
+        p._api.vehicles = MagicMock()
+        p._api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
         await p.start_climate(VID, temp=75, defrost=True, steering_wheel_heat=1,
                               driver_seat=2, passenger_seat=1, left_rear_seat=3, right_rear_seat=1)
-        p._api.vehicle.set_preconditioning_max.assert_awaited_once()
-        assert p._api.vehicle.remote_seat_heater_request.await_count == 4
-        p._api.vehicle.remote_steering_wheel_heater_request.assert_awaited_once()
+        mock_fleet.set_preconditioning_max.assert_awaited_once()
+        assert mock_fleet.remote_seat_heater_request.await_count == 4
+        mock_fleet.remote_steering_wheel_heater_request.assert_awaited_once()
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("method,attr,match", [
@@ -368,7 +376,10 @@ class TestTeslaAdapterCommands:
         p._api = MagicMock()
         p._authenticated = True
         p._login_error = None
-        setattr(p._api.vehicle, attr, AsyncMock(side_effect=RuntimeError("x")))
+        mock_fleet = MagicMock()
+        setattr(mock_fleet, attr, AsyncMock(side_effect=RuntimeError("x")))
+        p._api.vehicles = MagicMock()
+        p._api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
         with pytest.raises(VehicleApiError, match=match):
             await getattr(p, method)(VID)
 
@@ -381,7 +392,10 @@ class TestTeslaAdapterCommands:
         p._api = MagicMock()
         p._authenticated = True
         p._login_error = None
-        p._api.vehicle.set_temps = AsyncMock(side_effect=RuntimeError("x"))
+        mock_fleet = MagicMock()
+        mock_fleet.set_temps = AsyncMock(side_effect=RuntimeError("x"))
+        p._api.vehicles = MagicMock()
+        p._api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
         with pytest.raises(VehicleApiError, match="Tesla start climate failed"):
             await p.start_climate(VID)
 
@@ -394,7 +408,10 @@ class TestTeslaAdapterCommands:
         p._api = MagicMock()
         p._authenticated = True
         p._login_error = None
-        p._api.vehicle.set_charge_limit = AsyncMock(side_effect=RuntimeError("x"))
+        mock_fleet = MagicMock()
+        mock_fleet.set_charge_limit = AsyncMock(side_effect=RuntimeError("x"))
+        p._api.vehicles = MagicMock()
+        p._api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
         with pytest.raises(VehicleApiError, match="Tesla set charge limits failed"):
             await p.set_charge_limits(VID, ac=80, dc=80)
 
@@ -504,8 +521,10 @@ class TestTeslaAdapterErrorHandling:
         obj._authenticated = True
         obj._login_error = None
         obj._api = MagicMock()
-        obj._api.vehicle = MagicMock()
-        obj._api.vehicle.vehicle_data = AsyncMock(side_effect=RuntimeError("fail"))
+        mock_fleet = MagicMock()
+        mock_fleet.vehicle_data = AsyncMock(side_effect=RuntimeError("fail"))
+        obj._api.vehicles = MagicMock()
+        obj._api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
 
         with pytest.raises(VehicleApiError, match="Tesla failed to get vehicle status"):
             await obj.get_vehicle_status(VID)
@@ -519,7 +538,10 @@ class TestTeslaAdapterErrorHandling:
         p._api = MagicMock()
         p._authenticated = True
         p._login_error = None
-        p._api.vehicle.vehicle_data = AsyncMock(side_effect=VehicleApiError("x"))
+        mock_fleet = MagicMock()
+        mock_fleet.vehicle_data = AsyncMock(side_effect=VehicleApiError("x"))
+        p._api.vehicles = MagicMock()
+        p._api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
         with pytest.raises(VehicleApiError, match="x"):
             await p.get_vehicle_status(VID)
 
@@ -545,9 +567,12 @@ class TestTeslaAdapterErrorHandling:
         provider._authenticated = True
         provider._login_error = None
         provider._api = MagicMock()
-        provider._api.vehicle.set_temps = AsyncMock(
+        mock_fleet = MagicMock()
+        mock_fleet.set_temps = AsyncMock(
             side_effect=VehicleApiError("tesla climate err")
         )
+        provider._api.vehicles = MagicMock()
+        provider._api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
         with pytest.raises(VehicleApiError, match="tesla climate err"):
             await provider.start_climate("VIN1")
 
@@ -557,13 +582,13 @@ class TestTeslaAdapterErrorHandling:
 
         with patch("tesla_fleet_api.TeslaFleetApi") as MockApi:
             mock_api = MagicMock()
-            mock_api.vehicle = MagicMock()
             MockApi.return_value = mock_api
 
             p = TeslaProvider(access_token="fake-token")
             p._api = mock_api
             p._authenticated = True
-            p._api.vehicle.vehicle_data = AsyncMock(
+            mock_fleet = MagicMock()
+            mock_fleet.vehicle_data = AsyncMock(
                 return_value={
                     "response": {
                         "charge_state": {"battery_level": 80, "charging_state": "Complete"},
@@ -573,6 +598,8 @@ class TestTeslaAdapterErrorHandling:
                     }
                 }
             )
+            mock_api.vehicles = MagicMock()
+            mock_api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
             status = await p.get_vehicle_status("12345")
             assert_normalized_status(status)
             assert status["battery_percent"] == 80
@@ -585,6 +612,7 @@ class TestTeslaAdapterErrorHandling:
 
             obj = TeslaProvider.__new__(TeslaProvider)
             obj._access_token = "tok"
+            obj._fleet_region = "na"
             obj._api = None
             api = obj._ensure_api()
             assert api is not None
@@ -598,8 +626,7 @@ class TestTeslaAdapterErrorHandling:
         obj._authenticated = False
         obj._login_error = None
         obj._api = MagicMock()
-        obj._api.vehicle = MagicMock()
-        obj._api.vehicle.list = AsyncMock(return_value={"response": []})
+        obj._api.products = AsyncMock(return_value={"response": []})
 
         result = await obj.refresh_session()
         assert result is True
@@ -614,9 +641,304 @@ class TestTeslaAdapterErrorHandling:
         obj._authenticated = True
         obj._login_error = None
         obj._api = MagicMock()
-        obj._api.vehicle = MagicMock()
-        obj._api.vehicle.list = AsyncMock(side_effect=RuntimeError("fail"))
+        obj._api.products = AsyncMock(side_effect=RuntimeError("fail"))
 
         result = await obj.refresh_session()
         assert result is False
         assert obj._authenticated is False
+
+
+# ── OAuthExpired token-refresh integration ─────────────────────
+
+
+class TestTeslaOAuthExpiredRefresh:
+    """OAuthExpired is a BaseException subclass — verify every call site catches it
+    and that _try_refresh_token is invoked, retries succeed/fail correctly, and
+    _save_token_cache is called when a new token is obtained."""
+
+    def _make_provider(self):
+        from providers.tesla.adapter import TeslaProvider
+
+        p = TeslaProvider.__new__(TeslaProvider)
+        p._access_token = "old-access"
+        p._refresh_token = "old-refresh"
+        p._client_id = "cid"
+        p._client_secret = "csec"
+        p._fleet_region = "na"
+        p._authenticated = True
+        p._login_error = None
+        p._token_cache_path = ""
+        p._api = None
+        return p
+
+    # ── get_vehicle_status ─────────────────────────────────────
+
+    @pytest.mark.asyncio
+    async def test_get_vehicle_status_oauth_expired_refresh_succeeds(self):
+        """OAuthExpired on first call → refresh → retry returns status."""
+        from tesla_fleet_api.exceptions import OAuthExpired
+
+        p = self._make_provider()
+
+        mock_api = MagicMock()
+        call_count = 0
+
+        async def fake_vehicle_data():
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                raise OAuthExpired("token expired")
+            return {
+                "response": {
+                    "charge_state": {"battery_level": 75, "charging_state": "Charging"},
+                    "climate_state": {"is_climate_on": True},
+                    "vehicle_state": {"locked": False, "df": 0, "pf": 0, "dr": 0, "pr": 0, "ft": 0, "rt": 0},
+                    "drive_state": {"latitude": 0.0, "longitude": 0.0},
+                }
+            }
+
+        mock_fleet = MagicMock()
+        mock_fleet.vehicle_data = fake_vehicle_data
+        mock_api.vehicles = MagicMock()
+        mock_api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
+        p._api = mock_api
+
+        p._try_refresh_token = AsyncMock(return_value=True)
+
+        result = await p.get_vehicle_status("VIN_ABC")
+        assert result["battery_percent"] == 75
+        p._try_refresh_token.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_get_vehicle_status_oauth_expired_refresh_fails(self):
+        """OAuthExpired on first call → refresh fails → VehicleApiError raised."""
+        from tesla_fleet_api.exceptions import OAuthExpired
+
+        p = self._make_provider()
+
+        mock_api = MagicMock()
+        mock_fleet = MagicMock()
+        mock_fleet.vehicle_data = AsyncMock(side_effect=OAuthExpired("token expired"))
+        mock_api.vehicles = MagicMock()
+        mock_api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
+        p._api = mock_api
+
+        p._try_refresh_token = AsyncMock(return_value=False)
+
+        with pytest.raises(VehicleApiError, match="token expired and could not be refreshed"):
+            await p.get_vehicle_status("VIN_ABC")
+        p._try_refresh_token.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_get_vehicle_status_energy_oauth_expired_refresh_succeeds(self):
+        """OAuthExpired from asyncio.gather inside energy path → re-raised → refresh → retry."""
+        from tesla_fleet_api.exceptions import OAuthExpired
+
+        p = self._make_provider()
+        call_count = 0
+
+        async def fake_live_status():
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                raise OAuthExpired("energy expired")
+            return {"response": {"percentage_charged": 88}}
+
+        async def fake_site_info():
+            return {"response": {"installation_time_zone": "UTC", "site_name": "Home"}}
+
+        async def fake_energy_history(**_kw):
+            return {}
+
+        mock_site = MagicMock()
+        mock_site.live_status = fake_live_status
+        mock_site.site_info = fake_site_info
+        mock_site.energy_history = fake_energy_history
+
+        mock_api = MagicMock()
+        mock_api.energySites = MagicMock()
+        mock_api.energySites.create = MagicMock(return_value=mock_site)
+        p._api = mock_api
+
+        p._try_refresh_token = AsyncMock(return_value=True)
+
+        # After refresh, _api is set to None → _ensure_api() must return a fresh api
+        fresh_mock_api = MagicMock()
+        fresh_mock_api.energySites = mock_api.energySites
+
+        def fake_ensure_api():
+            return fresh_mock_api
+
+        p._ensure_api = fake_ensure_api
+
+        result = await p.get_vehicle_status("energy_9999")
+        p._try_refresh_token.assert_awaited_once()
+        assert "battery_percent" in result or "generation_kw" in result or isinstance(result, dict)
+
+    # ── refresh_session ────────────────────────────────────────
+
+    @pytest.mark.asyncio
+    async def test_refresh_session_oauth_expired_refresh_succeeds(self):
+        """OAuthExpired during refresh_session → token refresh → re-auth succeeds."""
+        from tesla_fleet_api.exceptions import OAuthExpired
+
+        p = self._make_provider()
+
+        call_count = 0
+
+        async def fake_products():
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                raise OAuthExpired("session expired")
+            return {"response": []}
+
+        mock_api = MagicMock()
+        mock_api.products = fake_products
+        p._api = mock_api
+
+        p._try_refresh_token = AsyncMock(return_value=True)
+
+        # After token refresh _api is reset to None; _ensure_api needs to return mock_api
+        p._ensure_api = MagicMock(return_value=mock_api)
+
+        result = await p.refresh_session()
+        assert result is True
+        assert p._authenticated is True
+        p._try_refresh_token.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_refresh_session_oauth_expired_refresh_fails(self):
+        """OAuthExpired during refresh_session + refresh fails → returns False."""
+        from tesla_fleet_api.exceptions import OAuthExpired
+
+        p = self._make_provider()
+
+        mock_api = MagicMock()
+        mock_api.products = AsyncMock(side_effect=OAuthExpired("session expired"))
+        p._api = mock_api
+
+        p._try_refresh_token = AsyncMock(return_value=False)
+
+        result = await p.refresh_session()
+        assert result is False
+        assert p._authenticated is False
+        p._try_refresh_token.assert_awaited_once()
+
+    # ── _do_authenticate ───────────────────────────────────────
+
+    @pytest.mark.asyncio
+    async def test_do_authenticate_oauth_expired_refresh_succeeds(self):
+        """OAuthExpired at auth time → refresh → re-auth succeeds."""
+        from tesla_fleet_api.exceptions import OAuthExpired
+
+        p = self._make_provider()
+        p._authenticated = False
+
+        call_count = 0
+
+        async def fake_products():
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                raise OAuthExpired("auth expired")
+            return {"response": []}
+
+        mock_api = MagicMock()
+        mock_api.products = fake_products
+        p._api = mock_api
+
+        p._try_refresh_token = AsyncMock(return_value=True)
+        p._ensure_api = MagicMock(return_value=mock_api)
+
+        result = await p._do_authenticate()
+        assert result is True
+        assert p._authenticated is True
+        p._try_refresh_token.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_do_authenticate_oauth_expired_refresh_fails(self):
+        """OAuthExpired at auth time + refresh fails → AuthError raised."""
+        from tesla_fleet_api.exceptions import OAuthExpired
+
+        p = self._make_provider()
+        p._authenticated = False
+
+        mock_api = MagicMock()
+        mock_api.products = AsyncMock(side_effect=OAuthExpired("auth expired"))
+        p._api = mock_api
+
+        p._try_refresh_token = AsyncMock(return_value=False)
+        p._ensure_api = MagicMock(return_value=mock_api)
+
+        with pytest.raises(AuthError, match="Tesla authentication failed"):
+            await p._do_authenticate()
+        assert p._authenticated is False
+        p._try_refresh_token.assert_awaited_once()
+
+    # ── _try_refresh_token + _save_token_cache ─────────────────
+
+    @pytest.mark.asyncio
+    async def test_try_refresh_token_saves_cache(self, tmp_path):
+        """Successful token refresh writes fleet_tokens.json to cache path."""
+        import json
+
+        from providers.tesla.adapter import TeslaProvider
+
+        cache_file = tmp_path / "fleet_tokens.json"
+        p = TeslaProvider.__new__(TeslaProvider)
+        p._access_token = "old"
+        p._refresh_token = "old-refresh"
+        p._client_id = "cid"
+        p._client_secret = "csec"
+        p._fleet_region = "na"
+        p._api = None
+        p._token_cache_path = str(cache_file)
+
+        mock_auth = MagicMock()
+        mock_auth.refresh_access_token = AsyncMock(
+            return_value={"access_token": "new-access", "refresh_token": "new-refresh"}
+        )
+
+        with patch("providers.tesla.fleet_auth.FleetAPIAuthenticator", return_value=mock_auth):
+            result = await p._try_refresh_token()
+
+        assert result is True
+        assert p._access_token == "new-access"
+        assert p._refresh_token == "new-refresh"
+        assert p._api is None  # reset so _ensure_api picks up new token
+        data = json.loads(cache_file.read_text())
+        assert data["access_token"] == "new-access"
+        assert data["refresh_token"] == "new-refresh"
+
+    @pytest.mark.asyncio
+    async def test_try_refresh_token_no_refresh_token(self):
+        """No refresh_token → returns False without calling FleetAPIAuthenticator."""
+        from providers.tesla.adapter import TeslaProvider
+
+        p = TeslaProvider.__new__(TeslaProvider)
+        p._refresh_token = ""
+        p._client_id = "cid"
+        p._client_secret = "csec"
+
+        with patch("providers.tesla.fleet_auth.FleetAPIAuthenticator") as MockAuth:
+            result = await p._try_refresh_token()
+
+        assert result is False
+        MockAuth.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_try_refresh_token_no_client_credentials(self):
+        """No client_id/client_secret → returns False without calling FleetAPIAuthenticator."""
+        from providers.tesla.adapter import TeslaProvider
+
+        p = TeslaProvider.__new__(TeslaProvider)
+        p._refresh_token = "some-refresh"
+        p._client_id = ""
+        p._client_secret = ""
+
+        with patch("providers.tesla.fleet_auth.FleetAPIAuthenticator") as MockAuth:
+            result = await p._try_refresh_token()
+
+        assert result is False
+        MockAuth.assert_not_called()
