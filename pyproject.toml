@@ -30,6 +30,13 @@ dev = ["pytest", "httpx", "pytest-asyncio", "pytest-cov", "ruff>=0.8.0", "mypy>=
 asyncio_mode = "auto"
 testpaths = ["tests"]
 pythonpath = ["src", "."]
+markers = [
+    "unit: fast, fully-mocked unit tests (default)",
+    "functional: full HTTP path through FastAPI app, only provider HTTP is mocked",
+    "contract: cross-provider interface contracts, parametrized across all providers",
+    "integration: live API calls requiring real credentials; skipped in CI",
+]
+addopts = "-m 'not integration'"
 
 [build-system]
 requires = ["setuptools>=68.0"]

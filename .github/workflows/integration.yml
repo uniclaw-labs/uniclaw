@@ -1,0 +1,65 @@
+name: Integration Tests
+
+# Run on a nightly schedule OR manual dispatch (with optional provider filter)
+on:
+  schedule:
+    - cron: "0 6 * * *"   # 06:00 UTC every day
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: "Provider to test (e.g. kia, tesla — leave blank for all)"
+        required: false
+        default: ""
+
+jobs:
+  integration:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    # Only run if secrets are present; the individual tests skip gracefully if
+    # the corresponding env var is missing, so this is just a safety gate.
+    if: github.repository_owner == 'ishanray'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build test image
+        run: docker compose build test
+
+      - name: Run integration tests
+        env:
+          # Kia
+          KIA_USERNAME:   ${{ secrets.KIA_USERNAME }}
+          KIA_PASSWORD:   ${{ secrets.KIA_PASSWORD }}
+          KIA_VEHICLE_ID: ${{ secrets.KIA_VEHICLE_ID }}
+          # Tesla Fleet API
+          TESLA_ACCESS_TOKEN:   ${{ secrets.TESLA_ACCESS_TOKEN }}
+          TESLA_REFRESH_TOKEN:  ${{ secrets.TESLA_REFRESH_TOKEN }}
+          TESLA_CLIENT_ID:      ${{ secrets.TESLA_CLIENT_ID }}
+          TESLA_CLIENT_SECRET:  ${{ secrets.TESLA_CLIENT_SECRET }}
+          TESLA_ENERGY_SITE_ID: ${{ secrets.TESLA_ENERGY_SITE_ID }}
+        run: |
+          FILTER="${{ github.event.inputs.provider }}"
+          if [ -n "$FILTER" ]; then
+            TEST_PATH="tests/integration/providers/test_${FILTER}_live.py"
+          else
+            TEST_PATH="tests/integration/"
+          fi
+          docker compose run --rm \
+            -e KIA_USERNAME \
+            -e KIA_PASSWORD \
+            -e KIA_VEHICLE_ID \
+            -e TESLA_ACCESS_TOKEN \
+            -e TESLA_REFRESH_TOKEN \
+            -e TESLA_CLIENT_ID \
+            -e TESLA_CLIENT_SECRET \
+            -e TESLA_ENERGY_SITE_ID \
+            test pytest -m integration -v "$TEST_PATH"
+
+      - name: Upload integration test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integration-test-results
+          path: |
+            .pytest_cache/
+          retention-days: 7

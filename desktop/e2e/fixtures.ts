@@ -187,10 +187,109 @@ async function injectTauriMock(page: Page, handler: InvokeHandler = defaultHandl
   }, handler.toString());
 }
 
-export const test = base.extend<{ mockPage: Page }>({
+// ── API mock routes ───────────────────────────────────────────────────
+
+/** Map of "METHOD /path/pattern" → response body. Supports * wildcard segments. */
+type ApiMockRoutes = Record<string, unknown>;
+
+const DEFAULT_API_ROUTES: ApiMockRoutes = {
+  "GET /health": { status: "ok" },
+  "GET /vehicles": {
+    vehicles: [
+      { id: "demo-ev", name: "Demo EV", model: "Demo Electric", year: "2024", provider: "demo" },
+    ],
+  },
+  "GET /vehicles/*/status": {
+    battery_percent: 78,
+    is_charging: false,
+    is_plugged_in: false,
+    ev_range_miles: 215.5,
+    doors_locked: true,
+    climate_on: false,
+    location: { lat: 37.7749, lon: -122.4194 },
+    last_synced: "2026-05-02T10:00:00Z",
+    charge_limits: { ac: 80, dc: 100 },
+    charge_remaining_minutes: null,
+    engine_on: false,
+    defrost_on: false,
+    climate_temp: "72",
+    odometer: 5000,
+    tire_pressure_warning: false,
+  },
+  "POST /vehicles/*/lock": { status: "ok" },
+  "POST /vehicles/*/unlock": { status: "ok" },
+  "POST /vehicles/*/climate/start": { status: "ok" },
+  "POST /vehicles/*/climate/stop": { status: "ok" },
+  "POST /vehicles/*/charge/start": { status: "ok" },
+  "POST /vehicles/*/charge/stop": { status: "ok" },
+  "GET /providers": { providers: [{ id: "demo", type: "demo", authenticated: true }] },
+  "POST /oauth/token": {
+    access_token: "e2e-test-token",
+    token_type: "Bearer",
+    expires_in: 3600,
+    scope: "vehicles:read vehicles:write providers:read providers:write",
+  },
+};
+
+export const test = base.extend<{
+  mockPage: Page;
+  withApiMock: (overrides?: Partial<ApiMockRoutes>) => Promise<Page>;
+}>({
   mockPage: async ({ page }, use) => {
     await injectTauriMock(page);
     await use(page);
+  },
+
+  /**
+   * withApiMock — intercepts HTTP calls to the vehicle-service API using
+   * Playwright route interception. Use this for tests that exercise the
+   * frontend's fetch/React-Query layer against a realistic API response
+   * without needing a live vehicle-service running.
+   *
+   * Usage:
+   *   test("shows battery level from API", async ({ withApiMock }) => {
+   *     const page = await withApiMock({
+   *       "GET /vehicles/*/status": { battery_percent: 91 },
+   *     });
+   *     await page.goto("/");
+   *     await expect(page.getByText("91%")).toBeVisible();
+   *   });
+   */
+  withApiMock: async ({ page }, use) => {
+    const make = async (overrides: Partial<ApiMockRoutes> = {}) => {
+      const routes: ApiMockRoutes = { ...DEFAULT_API_ROUTES, ...overrides };
+
+      // Intercept all requests to the vehicle-service base URL
+      await page.route("http://127.0.0.1:8100/**", async (route) => {
+        const req = route.request();
+        const method = req.method();
+        const url = new URL(req.url());
+        const path = url.pathname;
+
+        // Match route patterns (supports * wildcard)
+        for (const [pattern, body] of Object.entries(routes)) {
+          const [patMethod, patPath] = pattern.split(" ");
+          if (method !== patMethod) continue;
+          const regex = new RegExp(
+            "^" + patPath.replace(/\*/g, "[^/]+") + "$"
+          );
+          if (regex.test(path)) {
+            await route.fulfill({
+              status: 200,
+              contentType: "application/json",
+              body: JSON.stringify(body),
+            });
+            return;
+          }
+        }
+        // Unmatched routes return 404
+        await route.fulfill({ status: 404, body: JSON.stringify({ detail: "not found" }) });
+      });
+
+      await injectTauriMock(page);
+      return page;
+    };
+    await use(make);
   },
 });
 

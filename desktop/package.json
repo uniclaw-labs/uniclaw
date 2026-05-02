@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test --config e2e/playwright.config.ts",
+    "test:e2e:tauri": "playwright test --config e2e/tauri/playwright.tauri.config.ts",
     "tauri": "tauri"
   },
   "dependencies": {
