@@ -666,6 +666,29 @@ def _handle_vehicle_selection(text: str, session: dict, vehicles: list[dict]) ->
     return _make_text_response(formatter.format_vehicle_menu(vehicles))
 
 
+_GREETINGS: frozenset[str] = frozenset({
+    "hi", "hello", "hey", "howdy", "yo", "sup", "hiya", "hallo", "heya",
+    "greetings", "good morning", "good afternoon", "good evening",
+    "good night", "how are you", "how's it going", "hows it going",
+    "what's up", "whats up", "hi there", "hello there", "hey there",
+})
+
+
+def _is_greeting(text: str) -> bool:
+    """Return True if text is a social greeting with no actionable content."""
+    t = " ".join(text.strip().lower().split()).rstrip("!?.,:;")
+    return t in _GREETINGS
+
+
+def _greeting_response(session: dict) -> dict:
+    """A friendly welcome that shows the current vehicle and action menu."""
+    vehicle_name = session.get("vehicle_name") or "your vehicle"
+    menu = _menu_text_for_session(session)
+    return _make_text_response(
+        f"Hi! I'm controlling {vehicle_name}. Here's what you can do:\n\n{menu}"
+    )
+
+
 def _try_vehicle_switch(text: str, session: dict) -> dict | None:
     """If user types a brand/name that matches a *different* vehicle, switch to it.
 
@@ -1152,6 +1175,10 @@ async def _handle_gemma_hybrid(body: dict) -> Response | dict:
     if switch is not None:
         return switch
 
+    # Greeting? Respond without hitting Ollama (reliable regardless of Ollama health)
+    if _is_greeting(user_text):
+        return _greeting_response(session)
+
     # Unrecognized input — forward to Ollama for natural language chat
     return await _forward_to_ollama(body)
 
@@ -1214,6 +1241,10 @@ def _handle_command_mode(body: dict) -> dict:
     switch = _try_vehicle_switch(user_text, session)
     if switch is not None:
         return switch
+
+    # Greeting? Show friendly welcome with menu
+    if _is_greeting(user_text):
+        return _greeting_response(session)
 
     return _make_text_response(_menu_text_for_session(session))
 

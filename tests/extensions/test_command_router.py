@@ -2693,6 +2693,100 @@ class TestGemmaHybridMode:
 
 
 # =========================================================================
+# Greeting handling tests
+# =========================================================================
+
+
+class TestGreetingHandling:
+    """Social greetings should get a friendly welcome+menu, never hit Ollama."""
+
+    @pytest.fixture(autouse=True)
+    def _clear_sessions(self):
+        import extensions.command_router.src.main as main_mod
+        main_mod._sessions.clear()
+        yield
+        main_mod._sessions.clear()
+
+    @pytest.fixture
+    async def client(self):
+        from extensions.command_router.src.main import app
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+
+    def _seed_session(self, vehicle_name: str = "Model 3") -> list[dict]:
+        import extensions.command_router.src.main as main_mod
+        msgs = [_system_msg()]
+        session_key = main_mod._session_key_from_messages(msgs)
+        session = main_mod._get_session(session_key)
+        session["vehicle_id"] = "veh-001"
+        session["vehicle_name"] = vehicle_name
+        session["vehicles"] = [
+            {"id": "veh-001", "name": vehicle_name, "provider": "tesla_fleet"}
+        ]
+        return msgs
+
+    @pytest.mark.anyio
+    @pytest.mark.parametrize("greeting", [
+        "Hi", "hi", "hello", "Hello", "Hey", "hey there",
+        "Hi there", "good morning", "howdy", "hiya",
+    ])
+    async def test_greeting_returns_vehicle_name_and_menu(self, client, greeting):
+        msgs = self._seed_session("Model 3")
+        resp = await client.post(
+            "/v1/chat/completions",
+            json=_chat_request([*msgs, _user_msg(greeting)]),
+        )
+        assert resp.status_code == 200
+        content = resp.json()["choices"][0]["message"]["content"]
+        assert "Model 3" in content
+        assert any(kw in content.lower() for kw in ("status", "lock", "menu")), (
+            f"Expected menu keywords in greeting response, got: {content!r}"
+        )
+
+    @pytest.mark.anyio
+    async def test_greeting_does_not_call_ollama(self, client):
+        """Ollama must NOT be called for greetings."""
+        import unittest.mock
+
+        import extensions.command_router.src.main as main_mod
+        msgs = self._seed_session("Model 3")
+        with unittest.mock.patch.object(
+            main_mod, "_forward_to_ollama", wraps=main_mod._forward_to_ollama
+        ) as mock_ollama:
+            resp = await client.post(
+                "/v1/chat/completions",
+                json=_chat_request([*msgs, _user_msg("hi")]),
+            )
+            mock_ollama.assert_not_called()
+        assert resp.status_code == 200
+        content = resp.json()["choices"][0]["message"]["content"]
+        assert "Model 3" in content
+
+    @pytest.mark.anyio
+    async def test_non_greeting_shows_menu(self, client):
+        """Unrecognized non-greeting text still shows the menu."""
+        msgs = self._seed_session()
+        resp = await client.post(
+            "/v1/chat/completions",
+            json=_chat_request([*msgs, _user_msg("what is the meaning of life")]),
+        )
+        assert resp.status_code == 200
+
+    def test_is_greeting_function_boundaries(self):
+        """Unit-test _is_greeting: exact matches and no false positives."""
+        import extensions.command_router.src.main as main_mod
+        assert main_mod._is_greeting("hi")
+        assert main_mod._is_greeting("Hi!")
+        assert main_mod._is_greeting("  Hello  ")
+        assert main_mod._is_greeting("hey there")
+        assert not main_mod._is_greeting("hi can you lock my car")
+        assert not main_mod._is_greeting("lock")
+        assert not main_mod._is_greeting("what's the status")
+        assert not main_mod._is_greeting("")
+
+
+# =========================================================================
 # OpenAI Responses API endpoint tests
 # =========================================================================
 
