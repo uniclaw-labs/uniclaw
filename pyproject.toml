@@ -36,7 +36,7 @@ markers = [
     "contract: cross-provider interface contracts, parametrized across all providers",
     "integration: live API calls requiring real credentials; skipped in CI",
 ]
-addopts = "-m 'not integration'"
+addopts = "-m 'not integration' -n auto"
 
 [build-system]
 requires = ["setuptools>=68.0"]
