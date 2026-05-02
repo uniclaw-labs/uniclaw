@@ -159,6 +159,14 @@ providers are parametrized through the same interface assertions.
 
 ## Security Notes
 
+- **Secrets must NEVER be hardcoded**. All credentials (API keys, tokens, client secrets,
+  emails, phone numbers) belong in `.env` (gitignored) and loaded via `os.environ.get()`.
+- **Gitleaks scanning**: `.gitleaks.toml` is committed and enforced in CI. It allowlists
+  known false positives (placeholder tokens in docs, protocol constants). The CI scan uses
+  `--config .gitleaks.toml` exclusively — there is no fallback scan.
+- **Pre-commit hook**: Run `gitleaks detect --verbose` before pushing any credential-related code.
+- **Accidental commit recovery**: Use `git filter-repo --blob-callback` to rewrite all history
+  and purge secrets, then immediately rotate the compromised credential on its provider platform.
 - `.env` must be `chmod 600`; secrets directory `chmod 700`
 - Bot tokens must never be echoed to logs
 - `0.0.0.0` / `::` bind is rejected in local deploy mode
@@ -255,6 +263,35 @@ After every code change:
    - Add provider (option 2) with the affected provider
    - Already-configured re-run (idempotent)
    - Services not running (graceful degradation path)
+
+6. **Secrets and Credentials** (CRITICAL):
+   - **NEVER hardcode**: API keys, OAuth tokens, client secrets, email addresses,
+     phone numbers, or any personally identifiable information (PII) in source code.
+   - **Use environment variables only**: All credentials must be loaded from `.env`
+     via `os.environ.get()` (Python) or `process.env` (Node.js). `.env` is gitignored.
+   - **Validation before commit**:
+     - Run `gitleaks detect --verbose` to scan for leaked secrets before committing
+     - Check `.gitleaks.toml` allowlist if you have legitimate placeholder constants
+     - Grep suspicious files manually: `grep -E "secret|token|key|password|email|@" <file>`
+   - **If secrets are accidentally committed**:
+     - Use `git filter-repo --blob-callback` to purge from all history (not just HEAD)
+     - Verify removal: `git log --all -p -- <file> | grep <secret>` should return 0 matches
+     - Force push to all remotes: `git push <remote> <branch> --force --no-verify`
+     - **Immediately rotate the compromised credential** on the provider's dashboard
+       (e.g., Tesla developer.tesla.com, AWS console, etc.)
+     - Update `.env.example` with placeholder showing the expected env var format
+   - **Examples of correct patterns**:
+     ```python
+     # ✅ CORRECT: Load from environment
+     client_id = os.environ.get('TESLA_CLIENT_ID', '')
+     client_secret = os.environ.get('TESLA_CLIENT_SECRET', '')
+     email = os.environ.get('IMAP_EMAIL', '')
+     
+     # ❌ WRONG: Hardcoded (will be rejected in code review)
+     client_id = 'REDACTED-TESLA-CLIENT-ID'
+     client_secret = 'REDACTED-TESLA-CLIENT-SECRET'
+     email = 'user@example.com'
+     ```
 
 ### UniClaw-Specific Rules
 

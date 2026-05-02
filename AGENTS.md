@@ -159,6 +159,12 @@ providers are parametrized through the same interface assertions.
 
 ## Security Notes
 
+- **Secrets must NEVER be hardcoded**. All credentials (API keys, tokens, client secrets,
+  emails, phone numbers) belong in `.env` (gitignored) and loaded via `os.environ.get()`.
+- **Gitleaks scanning**: `.gitleaks.toml` is committed and enforced in CI. Run `gitleaks detect --verbose`
+  before committing credential-related code.
+- **Accidental commit recovery**: Use `git filter-repo --blob-callback` to purge secrets from history,
+  then immediately rotate the compromised credential on its provider platform.
 - `.env` must be `chmod 600`; secrets directory `chmod 700`
 - Bot tokens must never be echoed to logs
 - `0.0.0.0` / `::` bind is rejected in local deploy mode
