@@ -420,6 +420,12 @@ _tesla_fleet_pkce_auth() {
   local api_base="$1" api_token="$2"
   local auth_header="Authorization: Bearer $api_token"
 
+  # tesla_fleet_auth.py requires Python 3.9+
+  if ! python3 --version 2>/dev/null | grep -qE "3\.(9|1[0-9])"; then
+    warn "Python 3.9+ is required for Tesla Fleet auth — install it and re-run setup.sh"
+    return 1
+  fi
+
   while true; do
     # Run the browser PKCE flow + token exchange
     if ! python3 scripts/tesla_fleet_auth.py "$api_base" "$api_token" ".env"; then
@@ -439,11 +445,7 @@ _tesla_fleet_pkce_auth() {
     while [[ $attempts -lt 15 ]]; do
       local vehicles_json
       vehicles_json=$(curl -sf -H "$auth_header" "$api_base/vehicles" 2>/dev/null || echo "{}")
-      tesla_count=$(python3 -c "
-import sys, json
-vs = json.load(sys.stdin).get('vehicles', [])
-print(sum(1 for v in vs if v.get('provider') == 'tesla_fleet'))
-" <<< "$vehicles_json" 2>/dev/null || echo "0")
+      tesla_count=$(printf '%s' "$vehicles_json" | grep -o '"provider":"tesla_fleet"' | wc -l | tr -d ' ')
       if [[ "$tesla_count" -gt 0 ]]; then
         break
       fi
@@ -769,114 +771,91 @@ write_whatsapp_business_env() {
 # Maps menu number -> (slug, configure function, write function, display name)
 # ══════════════════════════════════════════════════════════════════════
 
+# Single source of truth for provider number → slug → display name
+# Format: "number:slug:Display Name"
+_PROVIDERS=(
+  "1:kia:Kia Connect"
+  "2:hyundai_kia:Hyundai/Genesis"
+  "3:toyota:Toyota"
+  "4:honda:Honda"
+  "5:nissan:Nissan"
+  "6:mazda:Mazda"
+  "7:subaru:Subaru"
+  "8:bmw:BMW"
+  "9:mercedes:Mercedes-Benz"
+  "10:audi:Audi"
+  "11:volkswagen:Volkswagen"
+  "12:porsche:Porsche"
+  "13:volvo:Volvo"
+  "14:renault:Renault"
+  "15:polestar:Polestar"
+  "16:skoda:Skoda"
+  "17:seat:SEAT"
+  "18:cupra:CUPRA"
+  "19:stellantis:Stellantis"
+  "20:tesla_fleet:Tesla Fleet API"
+  "21:ford:Ford"
+  "22:onstar:Chevrolet/GM"
+  "23:rivian:Rivian"
+  "24:lucid:Lucid"
+  "25:byd:BYD"
+  "26:nio:NIO"
+  "27:xpeng:XPeng"
+  "28:jlr:Jaguar/Land Rover"
+  "29:demo:Demo mode"
+  "30:tesla_personal:Tesla Personal Account"
+)
+
+# Single source of truth for channel number → slug → display name
+# Format: "number:slug:Display Name"
+_CHANNELS=(
+  "1:whatsapp:WhatsApp Web"
+  "2:telegram:Telegram"
+  "3:discord:Discord"
+  "4:slack:Slack"
+  "5:matrix:Matrix"
+  "6:mattermost:Mattermost"
+  "7:irc:IRC"
+  "8:lark:Lark"
+  "9:email:Email"
+  "10:webhook:Webhook"
+  "11:whatsapp_business:WhatsApp Business"
+)
+
 # Provider: number -> slug
 provider_slug_for() {
-  case "$1" in
-     1) echo "kia" ;;
-     2) echo "hyundai_kia" ;;
-     3) echo "toyota" ;;
-     4) echo "honda" ;;
-     5) echo "nissan" ;;
-     6) echo "mazda" ;;
-     7) echo "subaru" ;;
-     8) echo "bmw" ;;
-     9) echo "mercedes" ;;
-    10) echo "audi" ;;
-    11) echo "volkswagen" ;;
-    12) echo "porsche" ;;
-    13) echo "volvo" ;;
-    14) echo "renault" ;;
-    15) echo "polestar" ;;
-    16) echo "skoda" ;;
-    17) echo "seat" ;;
-    18) echo "cupra" ;;
-    19) echo "stellantis" ;;
-    20) echo "tesla_fleet" ;;
-    21) echo "ford" ;;
-    22) echo "onstar" ;;
-    23) echo "rivian" ;;
-    24) echo "lucid" ;;
-    25) echo "byd" ;;
-    26) echo "nio" ;;
-    27) echo "xpeng" ;;
-    28) echo "jlr" ;;
-    29) echo "demo" ;;
-    30) echo "tesla_personal" ;;
-     *) echo "" ;;
-  esac
+  local num="$1"
+  for _entry in "${_PROVIDERS[@]}"; do
+    [[ "${_entry%%:*}" == "$num" ]] && { echo "${_entry#*:}" | cut -d: -f1; return; }
+  done
+  echo ""
 }
 
-# Provider: number -> display name (for messages)
+# Provider: number -> display name
 provider_name_for() {
-  case "$1" in
-     1) echo "Kia Connect" ;;
-     2) echo "Hyundai/Genesis" ;;
-     3) echo "Toyota" ;;
-     4) echo "Honda" ;;
-     5) echo "Nissan" ;;
-     6) echo "Mazda" ;;
-     7) echo "Subaru" ;;
-     8) echo "BMW" ;;
-     9) echo "Mercedes-Benz" ;;
-    10) echo "Audi" ;;
-    11) echo "Volkswagen" ;;
-    12) echo "Porsche" ;;
-    13) echo "Volvo" ;;
-    14) echo "Renault" ;;
-    15) echo "Polestar" ;;
-    16) echo "Skoda" ;;
-    17) echo "SEAT" ;;
-    18) echo "CUPRA" ;;
-    19) echo "Stellantis" ;;
-    20) echo "Tesla Fleet API" ;;
-    21) echo "Ford" ;;
-    22) echo "Chevrolet/GM" ;;
-    23) echo "Rivian" ;;
-    24) echo "Lucid" ;;
-    25) echo "BYD" ;;
-    26) echo "NIO" ;;
-    27) echo "XPeng" ;;
-    28) echo "Jaguar/Land Rover" ;;
-    29) echo "Demo mode" ;;
-    30) echo "Tesla Personal Account" ;;
-     *) echo "Unknown" ;;
-  esac
+  local num="$1"
+  for _entry in "${_PROVIDERS[@]}"; do
+    [[ "${_entry%%:*}" == "$num" ]] && { echo "${_entry#*:}" | cut -d: -f2-; return; }
+  done
+  echo "Unknown"
 }
 
 # Channel: number -> slug
 channel_slug_for() {
-  case "$1" in
-     1) echo "whatsapp" ;;
-     2) echo "telegram" ;;
-     3) echo "discord" ;;
-     4) echo "slack" ;;
-     5) echo "matrix" ;;
-     6) echo "mattermost" ;;
-     7) echo "irc" ;;
-     8) echo "lark" ;;
-     9) echo "email" ;;
-    10) echo "webhook" ;;
-    11) echo "whatsapp_business" ;;
-     *) echo "" ;;
-  esac
+  local num="$1"
+  for _entry in "${_CHANNELS[@]}"; do
+    [[ "${_entry%%:*}" == "$num" ]] && { echo "${_entry#*:}" | cut -d: -f1; return; }
+  done
+  echo ""
 }
 
 # Channel: number -> display name
 channel_name_for() {
-  case "$1" in
-     1) echo "WhatsApp Web" ;;
-     2) echo "Telegram" ;;
-     3) echo "Discord" ;;
-     4) echo "Slack" ;;
-     5) echo "Matrix" ;;
-     6) echo "Mattermost" ;;
-     7) echo "IRC" ;;
-     8) echo "Lark" ;;
-     9) echo "Email" ;;
-    10) echo "Webhook" ;;
-    11) echo "WhatsApp Business" ;;
-     *) echo "Unknown" ;;
-  esac
+  local num="$1"
+  for _entry in "${_CHANNELS[@]}"; do
+    [[ "${_entry%%:*}" == "$num" ]] && { echo "${_entry#*:}" | cut -d: -f2-; return; }
+  done
+  echo "Unknown"
 }
 
 # ══════════════════════════════════════════════════════════════════════
@@ -884,29 +863,17 @@ channel_name_for() {
 # ══════════════════════════════════════════════════════════════════════
 
 # ── Safely upsert KEY=VALUE in .env (updates in-place or appends) ────────────
-# Any existing _ENCRYPTED variant and its comment are removed first so the
-# encrypt service can re-encrypt the fresh plaintext value.
+# Any existing _ENCRYPTED variant is removed first so the encrypt service can
+# re-encrypt the fresh plaintext value on next run.
 # Usage: _upsert_env_line KEY VALUE [file]
 _upsert_env_line() {
   local key="$1" val="$2" file="${3:-.env}"
-  python3 - "$key" "$val" "$file" << 'PYEOF'
-import sys, re
-key, val, path = sys.argv[1], sys.argv[2], sys.argv[3]
-text = open(path).read()
-enc_key = key + '_ENCRYPTED'
-# Remove any _ENCRYPTED variant and its trailing comment line
-text = re.sub(
-    rf'^{re.escape(enc_key)}=.*\n(# {re.escape(key)} removed[^\n]*\n)?',
-    '', text, flags=re.MULTILINE)
-# Update in-place or append
-pattern = rf'^{re.escape(key)}=.*$'
-replacement = f'{key}={val}'
-if re.search(pattern, text, flags=re.MULTILINE):
-    text = re.sub(pattern, replacement, text, flags=re.MULTILINE)
-else:
-    text = text.rstrip('\n') + '\n' + replacement + '\n'
-open(path, 'w').write(text)
-PYEOF
+  sed -i.bak "/^${key}_ENCRYPTED=/d" "$file" 2>/dev/null && rm -f "${file}.bak"
+  if grep -qE "^${key}=" "$file" 2>/dev/null; then
+    sed -i.bak "s|^${key}=.*|${key}=${val}|" "$file" && rm -f "${file}.bak"
+  else
+    printf '%s=%s\n' "$key" "$val" >> "$file"
+  fi
 }
 
 # ── Re-encrypt .env via the Docker encrypt-decrypt service ───────────────────
@@ -1082,19 +1049,12 @@ _mode_add_provider() {
     info "Restarting vehicle service..."
     docker compose up -d vehicle-service >/dev/null 2>&1
 
-    # Resolve API token (handles plain and Fernet-encrypted variants)
+    # Resolve API token: prefer secrets/api_token (written at generation time),
+    # then fall back to plaintext in .env
     local _tok
-    _tok=$(grep '^VEHICLE_API_TOKEN=' .env 2>/dev/null | head -1 | cut -d= -f2-) || true
-    if [[ -z "$_tok" ]] && [[ -f secrets/encryption.key ]] && grep -qE '^VEHICLE_API_TOKEN_ENCRYPTED=.+' .env 2>/dev/null; then
-      _tok=$(python3 -c "
-import sys; sys.path.insert(0, 'src')
-from pathlib import Path
-from uniclaw.crypto import decrypt_value, load_key
-key = load_key(Path('secrets/encryption.key'))
-lines = Path('.env').read_text().splitlines()
-enc = next((l.split('=',1)[1] for l in lines if l.startswith('VEHICLE_API_TOKEN_ENCRYPTED=')), '')
-if enc: print(decrypt_value(enc, key))
-" 2>/dev/null) || true
+    _tok=$(cat secrets/api_token 2>/dev/null) || true
+    if [[ -z "$_tok" ]]; then
+      _tok=$(grep '^VEHICLE_API_TOKEN=' .env 2>/dev/null | head -1 | cut -d= -f2-) || true
     fi
 
     if [[ "$PROVIDER_SLUG" == "tesla_fleet" ]]; then
@@ -1386,6 +1346,12 @@ main() {
       OAUTH_DESKTOP_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
     fi
 
+    # Write the API token to secrets/api_token so setup.sh can read it back
+    # even after the encrypt-decrypt service replaces .env's plaintext copy.
+    mkdir -p secrets
+    printf '%s' "$API_TOKEN" > secrets/api_token
+    chmod 600 secrets/api_token
+
     # ── Write .env ─────────────────────────────────────────────
     {
       # Provider-specific section
@@ -1559,24 +1525,12 @@ main() {
     API_TOKEN=""  # Skip the OTP block
   fi
 
-  # Read the API token (handles both fresh and existing/encrypted configs)
+  # Read the API token: prefer secrets/api_token (written at generation time),
+  # then fall back to plaintext in .env
   if [[ -z "${API_TOKEN:-}" ]]; then
-    # Try runtime.env first (optional overlay, may not exist), then plain .env
-    API_TOKEN=$(grep -E '^VEHICLE_API_TOKEN=' secrets/runtime.env 2>/dev/null | head -1 | cut -d= -f2-) || true
+    API_TOKEN=$(cat secrets/api_token 2>/dev/null) || true
     if [[ -z "$API_TOKEN" ]]; then
       API_TOKEN=$(grep -E '^VEHICLE_API_TOKEN=' .env 2>/dev/null | head -1 | cut -d= -f2-) || true
-    fi
-    # Fall back: decrypt from VEHICLE_API_TOKEN_ENCRYPTED in .env using the Fernet key
-    if [[ -z "$API_TOKEN" ]] && [[ -f secrets/encryption.key ]] && grep -qE '^VEHICLE_API_TOKEN_ENCRYPTED=.+' .env 2>/dev/null; then
-      API_TOKEN=$(python3 -c "
-import sys; sys.path.insert(0, 'src')
-from pathlib import Path
-from uniclaw.crypto import decrypt_value, load_key
-key = load_key(Path('secrets/encryption.key'))
-lines = Path('.env').read_text().splitlines()
-enc = next((l.split('=',1)[1] for l in lines if l.startswith('VEHICLE_API_TOKEN_ENCRYPTED=')), '')
-if enc: print(decrypt_value(enc, key))
-" 2>/dev/null) || true
     fi
   fi
 
@@ -1612,9 +1566,11 @@ if enc: print(decrypt_value(enc, key))
       OTP_DONE=""
       for _i in $(seq 1 15); do
         STATUS_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/providers/$AUTH_SLUG/auth/status" 2>/dev/null || echo "{}")
-        IS_AUTH=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('authenticated', False))" 2>/dev/null || echo "False")
-        IS_OTP=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('otp_pending', False))" 2>/dev/null || echo "False")
-        OTP_DEST=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('otp_destination', '') or '')" 2>/dev/null || echo "")
+        IS_AUTH="False"
+        printf '%s' "$STATUS_JSON" | grep -q '"authenticated":true' && IS_AUTH="True"
+        IS_OTP="False"
+        printf '%s' "$STATUS_JSON" | grep -q '"otp_pending":true' && IS_OTP="True"
+        OTP_DEST=$(printf '%s' "$STATUS_JSON" | grep -o '"otp_destination":"[^"]*"' | cut -d'"' -f4)
 
         if [[ "$IS_AUTH" == "True" ]]; then
           success "Already authenticated (session resumed — no OTP needed)"
@@ -1655,7 +1611,8 @@ if enc: print(decrypt_value(enc, key))
 
             # Check if authentication succeeded
             STATUS_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/providers/$AUTH_SLUG/auth/status" 2>/dev/null || echo "{}")
-            IS_AUTH=$(echo "$STATUS_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('authenticated', False))" 2>/dev/null || echo "False")
+            IS_AUTH="False"
+            printf '%s' "$STATUS_JSON" | grep -q '"authenticated":true' && IS_AUTH="True"
 
             if [[ "$IS_AUTH" == "True" ]]; then
               success "Vehicle authenticated successfully"
@@ -1723,23 +1680,21 @@ if enc: print(decrypt_value(enc, key))
     if [[ -n "${OTP_DONE:-}" ]] && [[ -z "$CURRENT_VID" ]]; then
       info "Discovering vehicles on your account..."
       VEHICLES_JSON=$(curl -sf -H "$AUTH_HEADER" "$API_BASE/vehicles" 2>/dev/null || echo "{}")
-      VEHICLE_COUNT=$(echo "$VEHICLES_JSON" | python3 -c "import sys,json; print(len(json.load(sys.stdin).get('vehicles', [])))" 2>/dev/null || echo "0")
+      VEHICLE_COUNT=$(printf '%s' "$VEHICLES_JSON" | grep -o '"id":"[^"]*"' | wc -l | tr -d ' ')
 
       if [[ "$VEHICLE_COUNT" == "0" ]]; then
         warn "No vehicles found on account"
       elif [[ "$VEHICLE_COUNT" == "1" ]]; then
-        VID=$(echo "$VEHICLES_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin)['vehicles'][0]['id'])" 2>/dev/null)
-        VNAME=$(echo "$VEHICLES_JSON" | python3 -c "import sys,json; v=json.load(sys.stdin)['vehicles'][0]; print(f\"{v.get('year','')} {v.get('model','')} ({v.get('name','')})\")" 2>/dev/null)
+        VID=$(printf '%s' "$VEHICLES_JSON" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4)
+        _vyear=$(printf '%s' "$VEHICLES_JSON" | grep -o '"year":[0-9]*' | head -1 | cut -d: -f2)
+        _vmodel=$(printf '%s' "$VEHICLES_JSON" | grep -o '"model":"[^"]*"' | head -1 | cut -d'"' -f4)
+        _vname=$(printf '%s' "$VEHICLES_JSON" | grep -o '"name":"[^"]*"' | head -1 | cut -d'"' -f4)
+        VNAME="$_vyear $_vmodel ($_vname)"
         success "Found vehicle: $VNAME (ID: $VID)"
 
         # Update .env with the discovered vehicle ID
         if [[ -n "$VID" ]]; then
-          # Add or update the vehicle ID var in .env
-          if grep -qE "^${VEHICLE_ID_VAR}=" .env 2>/dev/null; then
-            sed -i.bak "s/^${VEHICLE_ID_VAR}=.*/${VEHICLE_ID_VAR}=$VID/" .env && rm -f .env.bak
-          else
-            printf '%s=%s\n' "$VEHICLE_ID_VAR" "$VID" >> .env
-          fi
+          _upsert_env_line "$VEHICLE_ID_VAR" "$VID"
           success "Set ${VEHICLE_ID_VAR}=$VID in .env"
 
           # Recreate the container so it picks up the new env var
@@ -1752,22 +1707,21 @@ if enc: print(decrypt_value(enc, key))
         # Multiple vehicles — let the user choose
         printf "\n"
         info "Found $VEHICLE_COUNT vehicles:"
-        echo "$VEHICLES_JSON" | python3 -c "
-import sys, json
-vehicles = json.load(sys.stdin).get('vehicles', [])
-for i, v in enumerate(vehicles, 1):
-    print(f\"    {i}) {v.get('year','')} {v.get('model','')} \\\"{v.get('name','')}\\\" (ID: {v.get('id','')})\")" 2>/dev/null
+        _n=1
+        while IFS= read -r _vid; do
+          _vyr=$(printf '%s' "$VEHICLES_JSON" | grep -o '"year":[0-9]*' | sed -n "${_n}p" | cut -d: -f2)
+          _vmd=$(printf '%s' "$VEHICLES_JSON" | grep -o '"model":"[^"]*"' | sed -n "${_n}p" | cut -d'"' -f4)
+          _vnm=$(printf '%s' "$VEHICLES_JSON" | grep -o '"name":"[^"]*"' | sed -n "${_n}p" | cut -d'"' -f4)
+          printf '    %d) %s %s "%s" (ID: %s)\n' "$_n" "$_vyr" "$_vmd" "$_vnm" "$_vid"
+          _n=$((_n + 1))
+        done < <(printf '%s' "$VEHICLES_JSON" | grep -o '"id":"[^"]*"' | cut -d'"' -f4)
         ask "Select vehicle number" "1"
         VINDEX=$((REPLY - 1))
 
-        VID=$(echo "$VEHICLES_JSON" | python3 -c "import sys,json; print(json.load(sys.stdin)['vehicles'][$VINDEX]['id'])" 2>/dev/null || echo "")
+        VID=$(printf '%s' "$VEHICLES_JSON" | grep -o '"id":"[^"]*"' | sed -n "$((VINDEX + 1))p" | cut -d'"' -f4)
 
         if [[ -n "$VID" ]]; then
-          if grep -qE "^${VEHICLE_ID_VAR}=" .env 2>/dev/null; then
-            sed -i.bak "s/^${VEHICLE_ID_VAR}=.*/${VEHICLE_ID_VAR}=$VID/" .env && rm -f .env.bak
-          else
-            printf '%s=%s\n' "$VEHICLE_ID_VAR" "$VID" >> .env
-          fi
+          _upsert_env_line "$VEHICLE_ID_VAR" "$VID"
           success "Set ${VEHICLE_ID_VAR}=$VID in .env"
 
           info "Restarting vehicle service with vehicle ID..."

@@ -101,7 +101,7 @@ class TestMainSetupStructure:
             "kia", "hyundai_kia", "toyota", "honda", "nissan", "mazda",
             "subaru", "bmw", "mercedes", "audi", "volkswagen", "porsche",
             "volvo", "renault", "polestar", "skoda", "seat", "cupra",
-            "stellantis", "tesla", "tesla_personal", "ford", "onstar",
+            "stellantis", "tesla_fleet", "tesla_personal", "ford", "onstar",
             "rivian", "lucid", "byd", "nio", "xpeng", "jlr",
         ]
         for provider in expected_providers:
@@ -155,10 +155,12 @@ class TestTeslaPersonalProvider:
         assert "Tesla Personal" in script_text
 
     def test_slug_table_entry(self, script_text):
-        assert '30) echo "tesla_personal"' in script_text
+        # New array-based dispatch: entry "30:tesla_personal:..."
+        assert '"30:tesla_personal:' in script_text
 
     def test_name_table_entry(self, script_text):
-        assert '30) echo "Tesla Personal Account"' in script_text
+        # New array-based dispatch: entry "30:...:Tesla Personal Account"
+        assert '"30:tesla_personal:Tesla Personal Account"' in script_text
 
     def test_prompts_for_email(self, script_text):
         # configure_tesla_personal should ask for email address
@@ -283,7 +285,146 @@ class TestTeslaFleetProvider:
         assert re.search(r'TESLA_CLIENT_SECRET="[^"$]', script_text) is None
 
 
-# ── Alexa setup.sh structure ──────────────────────────────────────
+# ── Dispatch table arrays ────────────────────────────────────────
+
+
+class TestDispatchArrays:
+    """Verify _PROVIDERS and _CHANNELS arrays are the single source of truth."""
+
+    @pytest.fixture
+    def script_text(self):
+        return (REPO_ROOT / "setup.sh").read_text()
+
+    def test_providers_array_declared(self, script_text):
+        assert "_PROVIDERS=(" in script_text
+
+    def test_channels_array_declared(self, script_text):
+        assert "_CHANNELS=(" in script_text
+
+    def test_no_case_statement_for_provider_slug(self, script_text):
+        """provider_slug_for must not use a case statement any more."""
+        idx = script_text.find("provider_slug_for()")
+        func_body = script_text[idx : idx + 300]
+        assert "case " not in func_body, (
+            "provider_slug_for() should iterate _PROVIDERS, not use case"
+        )
+
+    def test_no_case_statement_for_channel_slug(self, script_text):
+        """channel_slug_for must not use a case statement any more."""
+        idx = script_text.find("channel_slug_for()")
+        func_body = script_text[idx : idx + 300]
+        assert "case " not in func_body, (
+            "channel_slug_for() should iterate _CHANNELS, not use case"
+        )
+
+    def test_all_30_providers_in_array(self, script_text):
+        expected_slugs = [
+            "kia", "hyundai_kia", "toyota", "honda", "nissan", "mazda",
+            "subaru", "bmw", "mercedes", "audi", "volkswagen", "porsche",
+            "volvo", "renault", "polestar", "skoda", "seat", "cupra",
+            "stellantis", "tesla_fleet", "ford", "onstar", "rivian",
+            "lucid", "byd", "nio", "xpeng", "jlr", "demo",
+            "tesla_personal",
+        ]
+        # Each slug appears in a "N:slug:Name" entry in _PROVIDERS
+        for slug in expected_slugs:
+            assert f":{slug}:" in script_text, (
+                f"Provider slug '{slug}' not found in _PROVIDERS array"
+            )
+
+    def test_all_11_channels_in_array(self, script_text):
+        expected_slugs = [
+            "whatsapp", "telegram", "discord", "slack", "matrix",
+            "mattermost", "irc", "lark", "email", "webhook",
+            "whatsapp_business",
+        ]
+        for slug in expected_slugs:
+            assert f":{slug}:" in script_text, (
+                f"Channel slug '{slug}' not found in _CHANNELS array"
+            )
+
+
+# ── Token file and upsert helper ─────────────────────────────────
+
+
+class TestTokenFileAndUpsert:
+    """Verify VEHICLE_API_TOKEN handling and _upsert_env_line implementation."""
+
+    @pytest.fixture
+    def script_text(self):
+        return (REPO_ROOT / "setup.sh").read_text()
+
+    def test_api_token_written_to_secrets_file(self, script_text):
+        """Token must be written to secrets/api_token at generation time."""
+        assert "secrets/api_token" in script_text
+        # The write line must use printf (not echo) for reliable no-newline output
+        assert "printf '%s' \"$API_TOKEN\" > secrets/api_token" in script_text
+
+    def test_token_read_from_secrets_file_first(self, script_text):
+        """Token resolution must try secrets/api_token before .env."""
+        tok_idx = script_text.find("cat secrets/api_token")
+        assert tok_idx != -1, "'cat secrets/api_token' not found in token resolution"
+
+    def test_no_python_in_upsert_env_line(self, script_text):
+        """_upsert_env_line must not call Python."""
+        idx = script_text.find("_upsert_env_line()")
+        assert idx != -1, "_upsert_env_line function not found"
+        # Find the closing brace of the function body
+        body_start = script_text.find("{", idx)
+        body_end = script_text.find("\n}", body_start)
+        func_body = script_text[body_start : body_end + 2]
+        assert "python" not in func_body, (
+            "_upsert_env_line must not call python3"
+        )
+
+    def test_upsert_uses_sed(self, script_text):
+        """_upsert_env_line must use sed for in-place substitution."""
+        idx = script_text.find("_upsert_env_line()")
+        body_start = script_text.find("{", idx)
+        body_end = script_text.find("\n}", body_start)
+        func_body = script_text[body_start : body_end + 2]
+        assert "sed -i.bak" in func_body
+
+    def test_no_fernet_decrypt_in_token_resolution(self, script_text):
+        """Token resolution must not call Fernet decrypt."""
+        assert "decrypt_value" not in script_text
+        assert "uniclaw.crypto" not in script_text
+
+
+# ── Python version check for Tesla PKCE ─────────────────────────
+
+
+class TestPythonVersionCheck:
+    """Verify Python 3.9+ check guards the Tesla PKCE flow."""
+
+    @pytest.fixture
+    def script_text(self):
+        return (REPO_ROOT / "setup.sh").read_text()
+
+    def test_python_version_check_present(self, script_text):
+        assert "python3 --version" in script_text
+
+    def test_version_check_is_inside_pkce_function(self, script_text):
+        func_idx = script_text.find("_tesla_fleet_pkce_auth()")
+        assert func_idx != -1
+        body_start = script_text.find("{", func_idx)
+        body_end = script_text.find("\n}", body_start)
+        func_body = script_text[body_start : body_end + 2]
+        assert "python3 --version" in func_body
+
+    def test_version_check_requires_39_plus(self, script_text):
+        """The regex must cover 3.9 and 3.10+ (e.g. 3.9|1[0-9])."""
+        assert "3.(9|1" in script_text or '3\\.(9|1' in script_text
+
+    def test_version_check_returns_on_failure(self, script_text):
+        func_idx = script_text.find("_tesla_fleet_pkce_auth()")
+        body_start = script_text.find("{", func_idx)
+        body_end = script_text.find("\n}", body_start)
+        func_body = script_text[body_start : body_end + 2]
+        # The guard block must contain a return 1
+        ver_idx = func_body.find("python3 --version")
+        guard_block = func_body[ver_idx : ver_idx + 200]
+        assert "return 1" in guard_block
 
 
 class TestAlexaSetupStructure:
@@ -548,11 +689,12 @@ class TestSetupAuthSlugScoping:
         return None
 
     def test_auth_slug_set_before_health_check(self, script_lines):
-        """AUTH_SLUG must be assigned before the health check loop starts."""
-        slug_line = self._find_line(script_lines, 'AUTH_SLUG=')
-        health_line = self._find_line(script_lines, "Waiting for vehicle service")
+        """AUTH_SLUG must be assigned before the main auth health check loop."""
+        slug_line = self._find_line(script_lines, 'AUTH_SLUG=')  # in main auth section
+        # Use the comment that only appears in the main auth health check (not configure_docker)
+        health_line = self._find_line(script_lines, "Wait for the vehicle service to become healthy")
         assert slug_line is not None, "AUTH_SLUG assignment not found in setup.sh"
-        assert health_line is not None, "Health check loop not found in setup.sh"
+        assert health_line is not None, "Main auth health check not found in setup.sh"
         assert slug_line < health_line, (
             f"AUTH_SLUG (line {slug_line + 1}) must be set before health check "
             f"(line {health_line + 1})"
@@ -578,7 +720,11 @@ class TestSetupAuthSlugScoping:
     def test_auth_slug_not_only_inside_health_success(self, script_lines):
         """AUTH_SLUG must NOT appear only between 'Vehicle service is up' and the fi closing it."""
         slug_line = self._find_line(script_lines, 'AUTH_SLUG=')
-        success_line = self._find_line(script_lines, "Vehicle service is up")
+        # Use last occurrence of 'Vehicle service is up' (main auth flow, not configure_docker)
+        success_line = None
+        for i, line in enumerate(script_lines):
+            if "Vehicle service is up" in line:
+                success_line = i
         assert slug_line is not None, "AUTH_SLUG assignment not found"
         assert success_line is not None, "'Vehicle service is up' not found"
         assert slug_line < success_line, (
