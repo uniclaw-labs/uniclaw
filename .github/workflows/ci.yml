@@ -29,8 +29,12 @@ jobs:
       - name: Ruff lint
         run: docker compose run --rm test ruff check uniclaw/ providers/ extensions/ tests/
 
-  test:
-    name: Tests
+  # ── Python test shards ───────────────────────────────────────────────────────
+  # Each shard builds the test image once and runs its slice with -n 4 workers.
+  # Coverage is collected only in py-core (reduces Docker overhead in shards).
+
+  py-core:
+    name: "Tests: core + extensions + functional"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,12 +48,11 @@ jobs:
           docker compose run --rm \
             -v ${{ github.workspace }}/coverage-html:/tmp/coverage-html \
             -v ${{ github.workspace }}/coverage-lcov:/tmp/coverage-lcov \
-            test pytest -v \
+            test pytest -n 4 --tb=short \
               --cov=uniclaw --cov=providers --cov=extensions \
-              --cov-report=term-missing \
               --cov-report=html:/tmp/coverage-html \
               --cov-report=lcov:/tmp/coverage-lcov/python-lcov.info \
-              tests/
+              tests/core/ tests/extensions/ tests/functional/
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
@@ -66,6 +69,77 @@ jobs:
           name: python-coverage
           path: coverage-lcov/python-lcov.info
           retention-days: 30
+
+  py-contract:
+    name: "Tests: contract"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build test image
+        run: docker compose build test
+
+      - name: Run contract tests
+        run: |
+          docker compose run --rm test pytest -n 4 --tb=short tests/contract/
+
+  py-providers-a-l:
+    name: "Tests: providers a-l"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build test image
+        run: docker compose build test
+
+      - name: Run provider tests (a-l)
+        run: |
+          docker compose run --rm test pytest -n 4 --tb=short \
+            tests/providers/test_audi.py \
+            tests/providers/test_bmw.py \
+            tests/providers/test_byd.py \
+            tests/providers/test_contract.py \
+            tests/providers/test_cupra.py \
+            tests/providers/test_demo.py \
+            tests/providers/test_ford.py \
+            tests/providers/test_honda.py \
+            tests/providers/test_hyundai_kia.py \
+            tests/providers/test_jlr.py \
+            tests/providers/test_kia.py \
+            tests/providers/test_lucid.py
+
+  py-providers-m-z:
+    name: "Tests: providers m-z"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build test image
+        run: docker compose build test
+
+      - name: Run provider tests (m-z)
+        run: |
+          docker compose run --rm test pytest -n 4 --tb=short \
+            tests/providers/test_mazda.py \
+            tests/providers/test_mercedes.py \
+            tests/providers/test_nio.py \
+            tests/providers/test_nissan.py \
+            tests/providers/test_onstar.py \
+            tests/providers/test_polestar.py \
+            tests/providers/test_porsche.py \
+            tests/providers/test_renault.py \
+            tests/providers/test_rivian.py \
+            tests/providers/test_seat.py \
+            tests/providers/test_skoda.py \
+            tests/providers/test_stellantis.py \
+            tests/providers/test_subaru.py \
+            tests/providers/test_tesla.py \
+            tests/providers/test_teslapy.py \
+            tests/providers/test_toyota.py \
+            tests/providers/test_utils.py \
+            tests/providers/test_volkswagen.py \
+            tests/providers/test_volvo.py \
+            tests/providers/test_xpeng.py
 
   desktop-check:
     name: Desktop Check
@@ -300,9 +374,42 @@ jobs:
             desktop/src-tauri/cargo-audit.json
           retention-days: 30
 
+  # ── Validate orchestrator ────────────────────────────────────────────────────
+  # Fails the PR if ANY parallel shard or job failed.
+  # This is the single required status check to configure in branch protection.
+  validate:
+    name: Validate (all shards)
+    runs-on: ubuntu-latest
+    if: always()
+    needs:
+      - lint
+      - py-core
+      - py-contract
+      - py-providers-a-l
+      - py-providers-m-z
+      - desktop-check
+      - security-gates
+      - docker-build
+    steps:
+      - name: Check all shards passed
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+
+          needs_json = os.environ.get("NEEDS_JSON", "{}")
+          needs = json.loads(needs_json)
+          failed = [k for k, v in needs.items() if v.get("result") not in ("success", "skipped")]
+          if failed:
+              print("One or more CI jobs failed:", failed)
+              sys.exit(1)
+          print("All", len(needs), "jobs passed.")
+          PY
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+
   coverage-report:
     name: Coverage Report
-    needs: [test, desktop-check, security-gates]
+    needs: [py-core, desktop-check, security-gates]
     runs-on: ubuntu-latest
     if: always()
     steps:
