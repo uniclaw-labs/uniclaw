@@ -177,15 +177,29 @@ providers are parametrized through the same interface assertions.
 Behavioral rules derived from Andrej Karpathy's observations on LLM coding pitfalls.
 These apply to every AI-assisted change in this repository.
 
-### 1. Think Before Coding
+### 1. Think Before Coding — Architectural Questions Are Mandatory
 
-**Don't assume. Don't hide confusion. Surface tradeoffs.**
+**This is a hard gate. No code is written until all applicable questions are answered.**
 
-Before implementing:
+Before implementing anything, answer every applicable question out loud:
+
+**Placement questions (required for every change):**
+1. Where does this logic belong? (orchestrator vs service layer vs UI layer)
+2. What happens when a second instance of this pattern arrives? (can it be added without touching this code?)
+3. Can auto-discovery or convention make a central registry unnecessary?
+4. Is this needed at setup time only, at runtime only, or both?
+5. Do both deploy modes (local + Docker) share one implementation?
+6. What is the minimal interface the caller needs to invoke?
+
+If you cannot answer all six — stop. Name what's missing. Ask before writing.
+
+**Surface tradeoffs before writing code:**
 - State assumptions explicitly. If uncertain, ask.
 - If multiple interpretations exist, present them — don't pick silently.
 - If a simpler approach exists, say so. Push back when warranted.
 - If something is unclear, stop. Name what's confusing. Ask.
+
+**The test:** If a senior engineer would be surprised to find this logic where you placed it — it's in the wrong place. Answer question 1 again before proceeding.
 
 ### 2. Simplicity First
 
@@ -264,7 +278,16 @@ After every code change:
    - Already-configured re-run (idempotent)
    - Services not running (graceful degradation path)
 
-6. **Secrets and Credentials** (CRITICAL):
+6. **install-local.sh readiness specifically**: Never declare "ready" from
+  process health alone. For local mode, setup completion must verify business-level
+  readiness with live API checks:
+  - Provider auth status endpoint succeeds and reports authenticated
+  - Vehicles endpoint returns at least one discovered vehicle
+  - For `AI_MODE=command`, command-router completion endpoint must return a valid response payload
+  - For `ENABLE_TELEGRAM=true`, Telegram Bot API `getMe` must succeed with configured bot token
+  - If these checks fail, setup must exit non-zero and report a clear failure reason
+
+7. **Secrets and Credentials** (CRITICAL):
    - **NEVER hardcode**: API keys, OAuth tokens, client secrets, email addresses,
      phone numbers, or any personally identifiable information (PII) in source code.
    - **Use environment variables only**: All credentials must be loaded from `.env`
@@ -287,7 +310,7 @@ After every code change:
      client_secret = os.environ.get('TESLA_CLIENT_SECRET', '')
      email = os.environ.get('IMAP_EMAIL', '')
      
-     # ❌ WRONG: Hardcoded (will be rejected in code review)
+     # ❌ WRONG: Hardcoded (will be rejected in code review)REDACTED-PHONE
      client_id = 'REDACTED-TESLA-CLIENT-ID'
      client_secret = 'REDACTED-TESLA-CLIENT-SECRET'
      email = 'user@example.com'

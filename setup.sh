@@ -1219,7 +1219,7 @@ main() {
   _DOCKER_CFG="$HOME/.docker/config.json"
   if [[ -f "$_DOCKER_CFG" ]]; then
     _CREDS_STORE=$(grep -o '"credsStore"[[:space:]]*:[[:space:]]*"[^"]*"' "$_DOCKER_CFG" \
-                   | grep -o '"[^"]*"$' | tr -d '"')
+                   | grep -o '"[^"]*"$' | tr -d '"' || true)
     if [[ -n "$_CREDS_STORE" ]]; then
       _HELPER_BIN="docker-credential-${_CREDS_STORE}"
       if ! command -v "$_HELPER_BIN" >/dev/null 2>&1; then
@@ -1794,6 +1794,12 @@ PYEOF
         fi
       fi
     fi
+  fi
+
+  # ── Run readiness validation ──────────────────────────────────
+  info "Running readiness validation"
+  if ! docker compose exec vehicle-service python -m uniclaw.readiness >/dev/null 2>&1; then
+    warn "Some readiness checks failed — see logs with: docker compose logs -f"
   fi
 
   # ── Done ──────────────────────────────────────────────────────

@@ -153,6 +153,33 @@ banner() {
   printf "\n"
 }
 
+_local_detect_provider_slug() {
+  local env_file="$1"
+
+  if grep -qE '^TESLA_(CLIENT_ID|ACCESS_TOKEN)=.+' "$env_file" 2>/dev/null; then
+    echo "tesla_fleet"
+    return
+  fi
+  if grep -qE '^TESLA_USERNAME=.+' "$env_file" 2>/dev/null; then
+    echo "tesla_personal"
+    return
+  fi
+  for slug in kia hyundai_kia toyota honda nissan mazda subaru bmw mercedes audi \
+              volkswagen porsche volvo renault polestar skoda seat cupra stellantis \
+              ford onstar rivian lucid byd nio xpeng jlr; do
+    local prefix
+    prefix=$(echo "$slug" | tr '[:lower:]' '[:upper:]')
+    if grep -qE "^${prefix}_(USERNAME|EMAIL|ACCESS_TOKEN|CLIENT_ID)=.+" "$env_file" 2>/dev/null; then
+      echo "$slug"
+      return
+    fi
+  done
+
+  echo ""
+}
+
+# Readiness validation moved to service layer (src/uniclaw/readiness.py)
+
 # ═════════════════════════════════════════════════════════════════════
 # SETUP
 # ═════════════════════════════════════════════════════════════════════
@@ -407,7 +434,17 @@ cmd_setup() {
   "$BIN_DIR/start"
 
   printf "\n"
-  "$BIN_DIR/status"
+  if ! "$BIN_DIR/status" --strict; then
+    printf "\n"
+    die "Local readiness checks failed — inspect logs with: $BIN_DIR/logs"
+  fi
+
+  # Run business-level readiness checks (provider auth, vehicles, channels).
+  # Use --setup mode: authentication failures are "next steps", not fatal errors.
+  # The provider hasn't been authenticated yet on first install — that happens
+  # through the desktop app or OEM flow after setup completes.
+  info "Running readiness validation"
+  "$VENV_DIR/bin/python3" "$SCRIPT_DIR/scripts/check_readiness.py" "http://127.0.0.1:8100" --setup
 
   # Offer to register as a background service (skip in non-interactive mode)
   if [[ -z "${SKIP_CONFIG_FLAG:-}" ]]; then
@@ -733,6 +770,34 @@ if [[ "$AI_MODE_CHECK" == "gemma" ]] && [[ -f "$BIN/ollama" ]]; then
   fi
 fi
 
+# ── command-router (command mode) ─────────────────────────────────────
+COMMAND_ROUTER_PID_FILE="$RUN/command-router.pid"
+if [[ "$AI_MODE_CHECK" == "command" ]]; then
+  if [[ -f "$COMMAND_ROUTER_PID_FILE" ]] && kill -0 "$(cat "$COMMAND_ROUTER_PID_FILE")" 2>/dev/null; then
+    echo "  ▸ command-router already running (PID $(cat "$COMMAND_ROUTER_PID_FILE"))"
+  else
+    (
+      cd "$INSTALL_DIR" || exit 1
+      export PYTHONPATH="$REPO_DIR/src:$REPO_DIR/extensions/command_router:$REPO_DIR"
+      export VEHICLE_SERVICE_URL="http://127.0.0.1:8100"
+      export COMMAND_ROUTER_HOST="127.0.0.1"
+      export COMMAND_ROUTER_PORT="8200"
+      "$VENV/bin/python3" "$REPO_DIR/extensions/command_router/entrypoint.py"
+    ) >> "$LOGS/command-router.log" 2>&1 &
+    echo $! > "$COMMAND_ROUTER_PID_FILE"
+    echo "  ✓ command-router started (PID $!)"
+  fi
+
+  echo "  ▸ Waiting for command-router..."
+  for _ci in $(seq 1 20); do
+    if curl -sf "http://127.0.0.1:8200/health" >/dev/null 2>&1; then
+      echo "  ✓ command-router is healthy"
+      break
+    fi
+    sleep 1
+  done
+fi
+
 # ── zeroclaw ─────────────────────────────────────────────────────────
 ZC_PID_FILE="$RUN/zeroclaw.pid"
 
@@ -929,6 +994,7 @@ _stop_service() {
 }
 
 _stop_service "zeroclaw"
+_stop_service "command-router"
 _stop_service "telegram-fallback"
 _stop_service "channel-suppression-monitor"
 _stop_service "ollama"
@@ -948,34 +1014,81 @@ set -uo pipefail
 
 RUN="$INSTALL_DIR/run"
 GREEN='\033[0;32m'; RED='\033[0;31m'; YELLOW='\033[1;33m'; NC='\033[0m'
+STRICT=0
+if [[ "${1:-}" == "--strict" ]]; then
+  STRICT=1
+fi
+
+# shellcheck source=/dev/null
+if [[ -f "$INSTALL_DIR/.env" ]]; then
+  source "$INSTALL_DIR/.env"
+fi
+
+FAILURES=0
 
 _check() {
-  local name="$1" pid_file="$RUN/$1.pid" url="${2:-}"
+  local name="$1" pid_file="$RUN/$1.pid" url="${2:-}" required="${3:-0}"
   if [[ -f "$pid_file" ]]; then
     local pid; pid="$(cat "$pid_file")"
     if kill -0 "$pid" 2>/dev/null; then
       local health=""
+      local ok=1
       if [[ -n "$url" ]]; then
-        curl -sf "$url" >/dev/null 2>&1 \
-          && health=" ${GREEN}(healthy)${NC}" \
-          || health=" ${YELLOW}(not responding)${NC}"
+        if curl -sf "$url" >/dev/null 2>&1; then
+          health=" ${GREEN}(healthy)${NC}"
+        else
+          health=" ${YELLOW}(not responding)${NC}"
+          ok=0
+        fi
       fi
       printf "  ${GREEN}●${NC} %-20s running  PID %-6s%b\n" "$name" "$pid" "$health"
+      if [[ "$required" == "1" ]] && [[ "$ok" == "0" ]]; then
+        FAILURES=$((FAILURES + 1))
+      fi
     else
       printf "  ${RED}●${NC} %-20s dead     (stale PID $pid)\n" "$name"
       rm -f "$pid_file"
+      if [[ "$required" == "1" ]]; then
+        FAILURES=$((FAILURES + 1))
+      fi
     fi
   else
     printf "  ${RED}●${NC} %-20s stopped\n" "$name"
+    if [[ "$required" == "1" ]]; then
+      FAILURES=$((FAILURES + 1))
+    fi
   fi
 }
 
 printf "\n"
-_check vehicle-service "http://127.0.0.1:8100/health"
-_check zeroclaw        "http://127.0.0.1:3000/health"
-_check telegram-fallback
-_check channel-suppression-monitor
+_check vehicle-service "http://127.0.0.1:8100/health" "1"
+_check zeroclaw        "http://127.0.0.1:3000/health" "1"
+
+AI_MODE_CHECK="${AI_MODE:-anthropic}"
+if [[ "$AI_MODE_CHECK" == "command" ]]; then
+  _check command-router "http://127.0.0.1:8200/health" "1"
+fi
+if [[ "$AI_MODE_CHECK" == "gemma" ]]; then
+  _check ollama "http://127.0.0.1:11434/api/tags" "1"
+fi
+
+if [[ "${ENABLE_TELEGRAM:-false}" == "true" ]]; then
+  _check telegram-fallback "" "1"
+else
+  _check telegram-fallback
+fi
+
+if [[ "${ENABLE_TELEGRAM:-false}" == "true" || "${ENABLE_WHATSAPP:-false}" == "true" || "${ENABLE_DISCORD:-false}" == "true" || "${ENABLE_SLACK:-false}" == "true" || "${ENABLE_MATTERMOST:-false}" == "true" || "${ENABLE_MATRIX:-false}" == "true" || "${ENABLE_IRC:-false}" == "true" || "${ENABLE_WEBHOOK:-false}" == "true" || "${ENABLE_EMAIL:-false}" == "true" ]]; then
+  _check channel-suppression-monitor "" "1"
+else
+  _check channel-suppression-monitor
+fi
 printf "\n"
+
+if [[ "$STRICT" == "1" ]] && [[ "$FAILURES" -gt 0 ]]; then
+  printf "  ${RED}✗ readiness checks failed (%s required service(s))${NC}\n\n" "$FAILURES"
+  exit 1
+fi
 STATUSSCRIPT
 }
 
@@ -990,7 +1103,7 @@ _write_logs_script() {
 LOGS="$INSTALL_DIR/logs"
 
 printf "── vehicle-service + zeroclaw logs (Ctrl-C to stop) ─────\n\n"
-tail -f "$LOGS/vehicle-service.log" "$LOGS/zeroclaw.log" "$LOGS/telegram-fallback.log" "$LOGS/channel-suppression.log" 2>/dev/null \
+tail -f "$LOGS/vehicle-service.log" "$LOGS/zeroclaw.log" "$LOGS/command-router.log" "$LOGS/telegram-fallback.log" "$LOGS/channel-suppression.log" 2>/dev/null \
   || { echo "No log files yet — start services first with $INSTALL_DIR/bin/start"; exit 1; }
 LOGSSCRIPT
 }

@@ -467,6 +467,13 @@ class TestDockerCredentialStore:
         """The guard must check command -v before patching."""
         assert "command -v" in script_text and "_HELPER_BIN" in script_text
 
+    def test_creds_store_extraction_is_guarded(self, script_text):
+        """Missing credsStore must not terminate setup under set -euo pipefail."""
+        idx = script_text.find('_CREDS_STORE=$(grep -o')
+        assert idx != -1
+        block = script_text[idx : idx + 260]
+        assert "|| true)" in block
+
 
 class TestLocalInstallAppBundle:
     """Verify install-local.sh handles the app-bundle case where src/ is absent."""
@@ -492,6 +499,51 @@ class TestLocalInstallAppBundle:
     def test_clone_is_in_install_dir(self, script_text):
         """The clone target must be inside INSTALL_DIR, not a temp dir."""
         assert 'INSTALL_DIR/source' in script_text
+
+
+class TestLocalInstallReadiness:
+    """Verify local install readiness checks use service-layer validators."""
+
+    @pytest.fixture
+    def script_text(self):
+        return (REPO_ROOT / "install-local.sh").read_text()
+
+    def test_start_script_starts_command_router_in_command_mode(self, script_text):
+        assert 'COMMAND_ROUTER_PID_FILE="$RUN/command-router.pid"' in script_text
+        assert 'cd "$INSTALL_DIR"' in script_text
+        assert '"$VENV/bin/python3" "$REPO_DIR/extensions/command_router/entrypoint.py"' in script_text
+
+    def test_status_supports_strict_mode(self, script_text):
+        assert 'if [[ "${1:-}" == "--strict" ]]; then' in script_text
+        assert 'readiness checks failed' in script_text
+
+    def test_status_checks_command_router_health(self, script_text):
+        assert '_check command-router "http://127.0.0.1:8200/health" "1"' in script_text
+
+    def test_stop_script_includes_command_router(self, script_text):
+        assert '_stop_service "command-router"' in script_text
+
+    def test_setup_runs_readiness_validation_via_script(self, script_text):
+        """Setup should call check_readiness.py script, not inline validation."""
+        assert 'scripts/check_readiness.py' in script_text
+        assert '127.0.0.1:8100' in script_text
+
+    def test_post_setup_validation_functions_removed(self, script_text):
+        """Old per-channel validation functions should be removed."""
+        assert '_local_post_setup_validate' not in script_text
+        assert '_local_post_setup_validate_command_mode' not in script_text
+        assert '_local_post_setup_validate_telegram' not in script_text
+
+    def test_validation_logic_in_service_layer(self):
+        """Business logic should live in src/uniclaw/validators/, not scripts."""
+        # Check if validator modules are importable rather than checking file existence
+        # (more robust across different deployment environments)
+        try:
+            from uniclaw.validators.base import ReadinessCheck, CheckResult
+            from uniclaw.validators.vehicles import VehicleProviderReadinessCheck
+            from uniclaw.validators.channels.telegram import TelegramChannelReadinessCheck
+        except ImportError as e:
+            pytest.fail(f"Validator modules must be importable: {e}")
 
 
 class TestAlexaSetupStructure:
