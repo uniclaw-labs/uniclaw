@@ -43,10 +43,9 @@ _oauth_client_registry = None
 _channel_oauth_registry = None
 
 # Path for persisting channel OAuth2 tokens (same dir as vehicle session)
-_CHANNEL_TOKENS_PATH = (
-    Path(os.environ.get("TOKEN_PERSIST_PATH", "./vehicle_session.json")).parent
-    / "channel_tokens.env"
-)
+_DATA_DIR = Path(os.environ.get("TOKEN_PERSIST_PATH", "./vehicle_session.json")).parent
+_CHANNEL_TOKENS_PATH = _DATA_DIR / "channel_tokens.env"
+_TESLA_TOKEN_CACHE_PATH = _DATA_DIR / "fleet_tokens.json"
 
 app = FastAPI(
     title="Vehicle API Service",
@@ -168,16 +167,19 @@ async def startup():
             client_id=tesla_client_id,
             client_secret=tesla_client_secret,
             fleet_region=settings.tesla_fleet_region,
-            token_cache_path="/app/.teslapy/fleet_tokens.json",
+            token_cache_path=str(_TESLA_TOKEN_CACHE_PATH),
         ))
 
     # Personal Account (TeslaPy — reverse-engineered)
     # TeslaPy uses cached tokens from local OAuth2 authentication (~/.teslapy/)
-    # Check if a cached token exists; if so, register the provider
+    # Only register if TESLA_USERNAME is configured — this prevents a stale
+    # ~/.teslapy/ cache from silently re-enabling the provider after credentials
+    # have been removed.
     from pathlib import Path
+    tesla_username = settings.get_tesla_username()
     teslapy_cache_dir = Path.home() / ".teslapy"
     tesla_registered = False
-    if teslapy_cache_dir.exists():
+    if tesla_username and teslapy_cache_dir.exists():
         # Find first .json file (username.json) in .teslapy directory
         cache_files = list(teslapy_cache_dir.glob("*.json"))
         if cache_files:
@@ -190,14 +192,12 @@ async def startup():
             tesla_registered = True
 
     # Fallback: check environment variables when no cache-based provider was registered
-    if not tesla_registered:
-        tesla_username = settings.get_tesla_username()
-        if tesla_username:
-            from providers.tesla.teslapy_adapter import TeslaPyProvider
-            registry.register_provider("tesla_personal", TeslaPyProvider(
-                username=tesla_username,
-                password=settings.get_tesla_password(),
-            ))
+    if not tesla_registered and tesla_username:
+        from providers.tesla.teslapy_adapter import TeslaPyProvider
+        registry.register_provider("tesla_personal", TeslaPyProvider(
+            username=tesla_username,
+            password=settings.get_tesla_password(),
+        ))
 
     # ── Hyundai / Kia / Genesis (Extended) ──────────────────────
     hyundai_kia_username = settings.get_hyundai_kia_username()

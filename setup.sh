@@ -397,13 +397,32 @@ write_stellantis_env() {
 
 configure_tesla_fleet() {
   printf "\n  ${DIM}── Tesla Fleet API credentials ──${NC}\n"
-  info "Prerequisites: app registered at developer.tesla.com, then run: python3 register_app.py"
-  info "Client ID + Secret enable automatic token refresh"
+  info "Prerequisites: app registered at developer.tesla.com"
+  info "Client ID + Secret enable automatic token refresh and app domain registration."
   ask "Client ID (from developer.tesla.com)" ""; TESLA_CLIENT_ID="$REPLY"
   ask_secret "Client secret"; TESLA_CLIENT_SECRET="$REPLY"
   ask "Fleet region (NA, EU, CN)" "NA"; TESLA_FLEET_REGION="$REPLY"
-  info "Leave the access token blank — setup will open the Tesla login page in your browser"
-  ask_secret "Access token (leave blank to use browser login flow)"; TESLA_ACCESS_TOKEN="$REPLY"
+  ask "App domain (from developer.tesla.com, without https://)"; TESLA_APP_DOMAIN="$REPLY"
+  # Strip accidental https:// prefix
+  TESLA_APP_DOMAIN="${TESLA_APP_DOMAIN#https://}"
+  TESLA_APP_DOMAIN="${TESLA_APP_DOMAIN#http://}"
+
+  # Generate a key pair for this app if one doesn't exist yet and display it for deployment
+  local _priv="./secrets/tesla_private.pem"
+  local _pub="./secrets/tesla_public.pem"
+  mkdir -p ./secrets 2>/dev/null || true
+  if [[ ! -f "$_priv" ]]; then
+    openssl ecparam -name prime256v1 -genkey -noout -out "$_priv" 2>/dev/null \
+      && openssl ec -in "$_priv" -pubout -out "$_pub" 2>/dev/null \
+      && chmod 600 "$_priv" || true
+  fi
+  if [[ -f "$_pub" ]]; then
+    printf "\n  ${YELLOW}${BOLD}Deploy this public key to your Cloudflare Worker at:${NC}\n"
+    printf "  ${DIM}GET /.well-known/appspecific/com.tesla.3p.public-key.pem${NC}\n\n"
+    cat "$_pub"
+    printf "\n  Then press Enter to continue.\n"
+    read -r
+  fi
 }
 
 write_tesla_fleet_env() {
@@ -411,7 +430,8 @@ write_tesla_fleet_env() {
   printf 'TESLA_CLIENT_ID=%s\n' "$TESLA_CLIENT_ID"
   printf 'TESLA_CLIENT_SECRET=%s\n' "$TESLA_CLIENT_SECRET"
   printf 'TESLA_FLEET_REGION=%s\n' "${TESLA_FLEET_REGION:-NA}"
-  printf 'TESLA_ACCESS_TOKEN=%s\n' "${TESLA_ACCESS_TOKEN:-}"
+  printf 'TESLA_APP_DOMAIN=%s\n' "${TESLA_APP_DOMAIN:-}"
+  printf 'TESLA_ACCESS_TOKEN=\n'
   printf 'TESLA_REFRESH_TOKEN=\n'
 }
 
@@ -422,6 +442,24 @@ write_tesla_fleet_env() {
 _tesla_fleet_pkce_auth() {
   local api_base="$1" api_token="$2"
   local auth_header="Authorization: Bearer $api_token"
+
+  # Step 1 — Register the app with the Tesla Fleet API region (one-time, idempotent).
+  # This must happen before user tokens can call Fleet API endpoints.
+  local _app_domain="${TESLA_APP_DOMAIN:-}"
+  _app_domain="${_app_domain#https://}"; _app_domain="${_app_domain#http://}"
+  if [[ -z "$_app_domain" ]]; then
+    warn "TESLA_APP_DOMAIN not set — skipping app registration (set it with setup.sh add-provider)"
+  else
+    info "Registering Tesla Fleet API app with Tesla (one-time, safe to re-run)..."
+    if docker compose exec -T \
+        -e TESLA_APP_DOMAIN="$_app_domain" \
+        vehicle-service python3 /app/register_app.py 2>&1 | \
+        grep -v "^$" | sed 's/^/  /'; then
+      success "Tesla Fleet API app registered"
+    else
+      warn "App registration step failed — will attempt browser login anyway"
+    fi
+  fi
 
   # tesla_fleet_auth.py requires Python 3.9+
   if ! python3 --version 2>/dev/null | grep -qE "3\.(9|1[0-9])"; then
@@ -1298,6 +1336,9 @@ PYEOF
     # ── Vehicle provider selection ─────────────────────────────
     _select_provider
 
+    # ── Messaging channel selection ─────────────────────────────
+    _select_channels_with_oauth
+
     # ── AI mode ──────────────────────────────────────────────────
     printf "\n  ${DIM}── AI mode ──${NC}\n"
     printf "    ${BOLD}Cloud AI:${NC}\n"
@@ -1351,9 +1392,6 @@ PYEOF
     esac
 
     success "AI mode: $AI_MODE"
-
-    # ── Messaging channel selection ─────────────────────────────
-    _select_channels_with_oauth
 
     # Generate random API token and OAuth2 credentials
     if has openssl; then

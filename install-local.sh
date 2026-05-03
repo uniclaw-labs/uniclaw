@@ -178,6 +178,99 @@ _local_detect_provider_slug() {
   echo ""
 }
 
+# ── Auth helpers ──────────────────────────────────────────────────────
+
+# Decrypt VEHICLE_API_TOKEN from the encrypted form written by uniclaw.encrypt
+# (step 4 of cmd_setup). Prints the plaintext token to stdout. Reads env_file
+# to pick up VEHICLE_API_TOKEN (plaintext) or VEHICLE_API_TOKEN_ENCRYPTED.
+_decrypt_api_token() {
+  local env_file="$1"
+  source "$env_file" 2>/dev/null || true
+  if [[ -n "${VEHICLE_API_TOKEN:-}" ]]; then
+    printf "%s" "$VEHICLE_API_TOKEN"
+    return 0
+  fi
+  [[ -z "${VEHICLE_API_TOKEN_ENCRYPTED:-}" ]] && return 0
+  PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
+    SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
+    VEHICLE_API_TOKEN_ENCRYPTED="${VEHICLE_API_TOKEN_ENCRYPTED}" \
+    "$VENV_DIR/bin/python3" - <<'PYEOF' 2>/dev/null
+import os, sys
+sys.path.insert(0, os.environ.get("PYTHONPATH", "").split(":")[0])
+from uniclaw.crypto import decrypt_value, load_key
+from pathlib import Path
+key_path = Path(os.environ.get("SECRETS_KEY_PATH", "secrets/encryption.key"))
+if key_path.exists():
+    key = load_key(key_path)
+    print(decrypt_value(os.environ["VEHICLE_API_TOKEN_ENCRYPTED"], key))
+PYEOF
+}
+
+# Decrypt any env var from an env file — handles both plaintext KEY=value
+# and encrypted KEY_ENCRYPTED=<ciphertext> forms. Prints plaintext to stdout.
+# Usage: _decrypt_env_var KEY env_file
+_decrypt_env_var() {
+  local key="$1" env_file="$2"
+  # Source the env file so we can read both forms
+  local _plain _enc
+  _plain=$(grep -E "^${key}=[^[:space:]]" "$env_file" 2>/dev/null | head -1 | cut -d= -f2-)
+  _enc=$(  grep -E "^${key}_ENCRYPTED=" "$env_file" 2>/dev/null | head -1 | cut -d= -f2-)
+  if [[ -n "$_plain" ]]; then
+    printf "%s" "$_plain"
+    return 0
+  fi
+  [[ -z "$_enc" ]] && return 0
+  PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
+    SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
+    _ENC_VAL="$_enc" \
+    "$VENV_DIR/bin/python3" - <<'PYEOF' 2>/dev/null
+import os, sys
+sys.path.insert(0, os.environ.get("PYTHONPATH", "").split(":")[0])
+from uniclaw.crypto import decrypt_value, load_key
+from pathlib import Path
+key_path = Path(os.environ.get("SECRETS_KEY_PATH", "secrets/encryption.key"))
+if key_path.exists():
+    key = load_key(key_path)
+    print(decrypt_value(os.environ["_ENC_VAL"], key), end="")
+PYEOF
+}
+
+# Parse an auth/status (or auth/login) JSON blob in one Python call.# Prints three newline-separated values: authenticated  otp_pending  otp_destination
+_json_auth_status() {
+  "$VENV_DIR/bin/python3" -c "
+import json, sys
+try:
+    d = json.load(sys.stdin)
+    print('true' if d.get('authenticated') else 'false')
+    print('true' if d.get('otp_pending') or d.get('status') == 'otp_pending' else 'false')
+    print(d.get('otp_destination') or 'your email/SMS')
+except Exception:
+    print('false'); print('false'); print('your email/SMS')
+" <<< "$1" 2>/dev/null || printf "false\nfalse\nyour email/SMS\n"
+}
+
+# Prompt the user for an OTP code and POST it to the auth/otp endpoint.
+_local_submit_otp() {
+  local api_url="$1" api_token="$2" slug="$3" otp_dest="$4"
+  printf "\n"
+  ask "OTP sent to $otp_dest — enter the code"
+  local otp_code="$REPLY"
+  curl -sf -X POST \
+    -H "Authorization: Bearer $api_token" \
+    -H "Content-Type: application/json" \
+    -d "{\"code\": \"$otp_code\"}" \
+    "$api_url/providers/$slug/auth/otp" >/dev/null 2>&1 || true
+}
+
+# Trigger vehicle discovery for an already-authenticated provider.
+# Idempotent — safe to call even when discovery already ran.
+_local_discover_vehicles() {
+  local api_url="$1" api_token="$2" slug="$3"
+  curl -sf -X POST \
+    -H "Authorization: Bearer $api_token" \
+    "$api_url/providers/$slug/discover" >/dev/null 2>&1 || true
+}
+
 # Drives provider authentication to completion during install.
 #
 # For direct-auth providers (Toyota, BMW, VW, etc.) the service authenticates
@@ -205,86 +298,126 @@ _local_complete_provider_auth() {
   fi
 
   # Demo mode or no provider configured — nothing to authenticate
-  if [[ -z "$slug" || "$slug" == "demo" ]]; then
-    return 0
+  [[ -z "$slug" || "$slug" == "demo" ]] && return 0
+
+  # Tesla Fleet: step 1 — register app with Tesla partner API (one-time, idempotent),
+  # step 2 — run the PKCE browser flow to obtain user tokens.
+  if [[ "$slug" == "tesla_fleet" ]]; then
+    local api_token; api_token=$(_decrypt_api_token "$env_file")
+    # Decrypt credentials for register_app.py (needs plaintext client secret)
+    local _cid _csec _reg
+    _cid=$(  _decrypt_env_var "TESLA_CLIENT_ID"     "$env_file")
+    _csec=$( _decrypt_env_var "TESLA_CLIENT_SECRET" "$env_file")
+    _reg=$(  _decrypt_env_var "TESLA_FLEET_REGION"  "$env_file")
+
+    if [[ -n "$_cid" && -n "$_csec" ]]; then
+      local _dom; _dom=$( _decrypt_env_var "TESLA_APP_DOMAIN" "$env_file")
+      if [[ -z "$_dom" ]]; then
+        warn "TESLA_APP_DOMAIN not set — skipping app registration"
+      else
+        printf "\n"
+        info "Registering Tesla Fleet API app with Tesla (one-time, safe to re-run)..."
+        TESLA_CLIENT_ID="$_cid" \
+        TESLA_CLIENT_SECRET="$_csec" \
+        TESLA_FLEET_REGION="${_reg:-NA}" \
+        TESLA_APP_DOMAIN="$_dom" \
+          "$VENV_DIR/bin/python3" "$SCRIPT_DIR/register_app.py" \
+          || warn "App registration step failed — continuing to browser login"
+      fi
+    else
+      warn "TESLA_CLIENT_ID or TESLA_CLIENT_SECRET not found — skipping app registration"
+    fi
+
+    printf "\n"
+    info "Opening Tesla login in your browser — complete the login, then return here."
+    "$VENV_DIR/bin/python3" "$SCRIPT_DIR/scripts/tesla_fleet_auth.py" \
+      "http://127.0.0.1:8100" "$api_token" "$env_file" \
+      && return 0 || return 1
   fi
 
-  # Browser-OAuth providers cannot be completed inline
-  if [[ "$slug" == "tesla_fleet" || "$slug" == "tesla_personal" ]]; then
+  # tesla_personal: auth must happen via the desktop app after setup
+  if [[ "$slug" == "tesla_personal" ]]; then
     printf "\n"
-    info "Tesla requires browser-based OAuth2."
+    info "Tesla (personal) requires browser-based OAuth2."
     info "After setup, open the UniClaw desktop app → Provider Setup to authenticate."
     return 1
   fi
 
-  # Source .env to get VEHICLE_API_TOKEN and VEHICLE_API_URL
-  source "$env_file" 2>/dev/null || true
-  local api_url="${VEHICLE_API_URL:-http://127.0.0.1:8100}"
-  local api_token="${VEHICLE_API_TOKEN:-}"
+  local api_url="${VEHICLE_SERVICE_URL:-http://127.0.0.1:8100}"
+  local api_token
+  api_token=$(_decrypt_api_token "$env_file")
 
-  printf "\n"
-  info "Waiting for $slug provider to authenticate..."
-
-  # Providers that require the user to enter an OTP after service startup
+  # OTP providers: a code is sent to the user's phone/email after login
   local _otp_providers="kia rivian"
 
-  local max_wait=30
-  local waited=0
-  local status_json="" authenticated="" otp_pending=""
+  # ── Trigger the login flow ─────────────────────────────────────────
+  # POST /auth/login starts the auth (sends OTP for Kia/Rivian, begins token
+  # exchange for direct-auth providers). GET /auth/status only reports state.
+  printf "\n"
+  info "Triggering $slug login..."
+  local login_resp
+  login_resp=$(curl -sf -X POST \
+    -H "Authorization: Bearer $api_token" \
+    -H "Content-Type: application/json" \
+    "$api_url/providers/$slug/auth/login" 2>/dev/null) || login_resp=""
+
+  # Parse the login response once (avoids multiple Python subprocesses)
+  local _l_auth _l_otp _l_dest
+  read -r _l_auth _l_otp _l_dest <<< "$(_json_auth_status "$login_resp" | tr '\n' ' ')"
+
+  if [[ "$_l_auth" == "true" ]]; then
+    # Login completed immediately — discover_vehicles was already called server-side
+    success "$slug authenticated and ready"
+    return 0
+  fi
+
+  local max_wait=90 waited=0
+  local _otp_submitted=false _otp_attempts=0 _max_otp_attempts=3
+
+  if [[ "$_l_otp" == "true" ]]; then
+    # OTP sent immediately on login (Kia/Rivian fast path)
+    _local_submit_otp "$api_url" "$api_token" "$slug" "$_l_dest"
+    _otp_submitted=true
+    _otp_attempts=1
+    # Fall through to the polling loop to wait for authenticated=true
+  fi
 
   while [[ $waited -lt $max_wait ]]; do
+    sleep 2; waited=$((waited + 2))
+
+    local status_json
     status_json=$(curl -sf \
       -H "Authorization: Bearer $api_token" \
       "$api_url/providers/$slug/auth/status" 2>/dev/null) || status_json=""
 
-    authenticated=$("$VENV_DIR/bin/python3" -c \
-      "import json,sys; d=json.load(sys.stdin); print('true' if d.get('authenticated') else 'false')" \
-      <<< "$status_json" 2>/dev/null || echo "false")
-    otp_pending=$("$VENV_DIR/bin/python3" -c \
-      "import json,sys; d=json.load(sys.stdin); print('true' if d.get('otp_pending') else 'false')" \
-      <<< "$status_json" 2>/dev/null || echo "false")
+    # Parse all fields in a single Python call
+    local _auth _otp _dest
+    read -r _auth _otp _dest <<< "$(_json_auth_status "$status_json" | tr '\n' ' ')"
 
-    if [[ "$authenticated" == "true" ]]; then
+    if [[ "$_auth" == "true" ]]; then
+      # Ensure discovery ran — /auth/otp returns 'processing' when auth took >10s
+      _local_discover_vehicles "$api_url" "$api_token" "$slug"
       success "$slug authenticated and ready"
       return 0
     fi
 
-    if [[ "$otp_pending" == "true" ]] && echo "$_otp_providers" | grep -qw "$slug"; then
-      local otp_dest
-      otp_dest=$("$VENV_DIR/bin/python3" -c \
-        "import json,sys; d=json.load(sys.stdin); print(d.get('otp_destination') or 'your email/SMS')" \
-        <<< "$status_json" 2>/dev/null || echo "your email/SMS")
-      printf "\n"
-      ask "OTP sent to $otp_dest — enter the code"
-      local otp_code="$REPLY"
-
-      curl -sf -X POST \
-        -H "Authorization: Bearer $api_token" \
-        -H "Content-Type: application/json" \
-        -d "{\"code\": \"$otp_code\"}" \
-        "$api_url/providers/$slug/auth/otp" >/dev/null 2>&1 || true
-
-      # Re-poll for auth completion after OTP submission (service verifies async)
-      local inner=0
-      while [[ $inner -lt 20 ]]; do
-        sleep 2; inner=$((inner + 2))
-        status_json=$(curl -sf \
-          -H "Authorization: Bearer $api_token" \
-          "$api_url/providers/$slug/auth/status" 2>/dev/null) || status_json=""
-        authenticated=$("$VENV_DIR/bin/python3" -c \
-          "import json,sys; d=json.load(sys.stdin); print('true' if d.get('authenticated') else 'false')" \
-          <<< "$status_json" 2>/dev/null || echo "false")
-        if [[ "$authenticated" == "true" ]]; then
-          success "$slug authenticated and ready"
-          return 0
-        fi
-      done
-      die "OTP verification failed for $slug — check credentials and retry setup"
+    if [[ "$_otp" == "true" ]] && echo "$_otp_providers" | grep -qw "$slug"; then
+      _otp_submitted=true
+      _otp_attempts=$((_otp_attempts + 1))
+      if [[ $_otp_attempts -gt 1 ]]; then
+        local _remaining=$((_max_otp_attempts - _otp_attempts + 1))
+        warn "Incorrect OTP — $_remaining attempt(s) remaining"
+      fi
+      if [[ $_otp_attempts -gt $_max_otp_attempts ]]; then
+        die "OTP verification failed after $_max_otp_attempts attempts — check credentials and retry setup"
+      fi
+      _local_submit_otp "$api_url" "$api_token" "$slug" "$_dest"
     fi
-
-    sleep 2; waited=$((waited + 2))
   done
 
+  if [[ "$_otp_submitted" == "true" ]]; then
+    die "OTP verification failed for $slug — check credentials and retry setup"
+  fi
   die "$slug authentication timed out — check credentials and: $BIN_DIR/logs"
 }
 
@@ -433,10 +566,12 @@ cmd_setup() {
       cp "$SCRIPT_DIR/.env.example" "$env_file"
       chmod 600 "$env_file"
 
-      # Generate a secure VEHICLE_API_TOKEN
-      TOKEN=$(python_bin -c "import secrets; print(secrets.token_hex(32))")
-      sed -i.bak "s|^VEHICLE_API_TOKEN=.*|VEHICLE_API_TOKEN=$TOKEN|" "$env_file" && rm -f "$env_file.bak"
-      success "Generated VEHICLE_API_TOKEN"
+      # Generate required service secrets
+      _upsert_env_line_local "VEHICLE_API_TOKEN"                 "$(python_bin -c 'import secrets; print(secrets.token_hex(32))')" "$env_file"
+      _upsert_env_line_local "OAUTH_JWT_SECRET"                  "$(python_bin -c 'import secrets; print(secrets.token_hex(32))')" "$env_file"
+      _upsert_env_line_local "OAUTH_COMMAND_ROUTER_CLIENT_ID"    "command-router"                                               "$env_file"
+      _upsert_env_line_local "OAUTH_COMMAND_ROUTER_CLIENT_SECRET" "$(python_bin -c 'import secrets; print(secrets.token_hex(32))')" "$env_file"
+      success "Generated service secrets (API token, JWT secret, command-router OAuth)"
 
       # Set the local service URL
       sed -i.bak "s|^VEHICLE_SERVICE_URL=.*|VEHICLE_SERVICE_URL=http://127.0.0.1:8100|" "$env_file" && rm -f "$env_file.bak"
@@ -542,22 +677,17 @@ cmd_setup() {
 
   success "Helper scripts created in $BIN_DIR/"
 
-  # ── Start services and validate ───────────────────────────────────
+  # ── Start services ────────────────────────────────────────────────
   step "─" "Starting services"
   "$BIN_DIR/start"
 
-  printf "\n"
-  if ! "$BIN_DIR/status" --strict; then
-    printf "\n"
-    die "Local readiness checks failed — inspect logs with: $BIN_DIR/logs"
-  fi
-
   # ── Provider authentication ────────────────────────────────────────
-  # Drive the provider auth flow to completion before validating readiness.
-  # Use the provider slug from setup (if configured), not auto-detection.
+  # Auth must run before the readiness check — the service needs a live token
+  # before it can report vehicles as discovered.
   # OTP providers (kia, rivian): prompts user for the OTP the service just sent.
   # Direct providers (Toyota, BMW, etc.): service auto-auths; just poll for done.
-  # Browser OAuth (Tesla Fleet/Personal): cannot complete inline — returns 1.
+  # Tesla Fleet: runs PKCE browser flow (tesla_fleet_auth.py) — returns 0 on success, 1 to skip strict check.
+  # Tesla Personal: cannot complete inline — returns 1 (user must use desktop app).
   local _browser_oauth=0
   _local_complete_provider_auth "$env_file" "${_provider_slug:-}" || _browser_oauth=1
 
@@ -565,6 +695,13 @@ cmd_setup() {
   # Strict mode: all applicable checks must pass or setup fails.
   # For browser-OAuth providers (Tesla) that can't auth inline, use --setup
   # mode so the installer completes and the user can finish auth via desktop.
+  #
+  # Decrypt the API token so check_readiness.py can authenticate — step 4
+  # (encryption) replaced the plaintext VEHICLE_API_TOKEN with
+  # VEHICLE_API_TOKEN_ENCRYPTED, leaving the current shell with an empty token.
+  VEHICLE_API_TOKEN=$(_decrypt_api_token "$env_file")
+  export VEHICLE_API_TOKEN
+
   info "Running readiness validation"
   if [[ "$_browser_oauth" -eq 0 ]]; then
     "$VENV_DIR/bin/python3" "$SCRIPT_DIR/scripts/check_readiness.py" "http://127.0.0.1:8100" \
@@ -1106,11 +1243,13 @@ set -uo pipefail
 RUN="$INSTALL_DIR/run"
 
 _stop_service() {
-  local name="$1" pid_file="$RUN/$1.pid"
+  local name="$1" pid_file="$RUN/$1.pid" port="${2:-}"
   if [[ -f "$pid_file" ]]; then
     local pid; pid="$(cat "$pid_file")"
     if kill -0 "$pid" 2>/dev/null; then
       kill "$pid" && echo "  ✓ $name stopped (PID $pid)"
+      # Allow SIGTERM to propagate to child processes (e.g. uvicorn workers)
+      sleep 1.0
     else
       echo "  ▸ $name was not running"
     fi
@@ -1118,14 +1257,22 @@ _stop_service() {
   else
     echo "  ▸ $name: no PID file found"
   fi
+  # Kill any orphaned process still holding the port (handles stale PID files
+  # and uvicorn worker processes that outlive their parent)
+  if [[ -n "$port" ]]; then
+    local orphan; orphan="$(lsof -ti :"$port" 2>/dev/null || true)"
+    if [[ -n "$orphan" ]]; then
+      kill $orphan 2>/dev/null && echo "  ✓ $name orphan on :$port killed (PID $orphan)" || true
+    fi
+  fi
 }
 
 _stop_service "zeroclaw"
-_stop_service "command-router"
+_stop_service "command-router"    8200
 _stop_service "telegram-fallback"
 _stop_service "channel-suppression-monitor"
 _stop_service "ollama"
-_stop_service "vehicle-service"
+_stop_service "vehicle-service"   8100
 STOPSCRIPT
 }
 
@@ -1450,11 +1597,36 @@ open(path, 'w').write(text)
 PYEOF
 }
 
+# Blanks the listed env keys in-place (zeros value, removes _ENCRYPTED variants).
+# Only modifies keys that already exist in the file — does not add new ones.
+# Usage: _clear_env_keys FILE KEY [KEY ...]
+_clear_env_keys() {
+  local file="$1"; shift
+  python_bin - "$file" "$@" << 'PYEOF'
+import sys, re
+path = sys.argv[1]
+keys = sys.argv[2:]
+text = open(path).read()
+for key in keys:
+    enc_key = key + '_ENCRYPTED'
+    text = re.sub(
+        rf'^{re.escape(enc_key)}=.*\n(# {re.escape(key)} removed[^\n]*\n)?',
+        '', text, flags=re.MULTILINE)
+    text = re.sub(rf'^{re.escape(key)}=.*$', f'{key}=', text, flags=re.MULTILINE)
+open(path, 'w').write(text)
+PYEOF
+}
+
 # ── Shared interactive provider configure ──────────────────────────────────
 # Usage: _local_configure_provider <env_file>
 # Prompts user to pick a provider and writes credentials via _upsert_env_line_local.
+# Interactive output (menus, prompts, success messages) is redirected to stderr so the
+# function can be called as:  slug=$(_local_configure_provider env_file)
+# and the captured value will be ONLY the slug, not the menu text.
 _local_configure_provider() {
   local env_file="$1"
+  local _prov
+  {
   printf "\n  ${DIM}── Vehicle provider ──${NC}\n"
   printf "    ${BOLD}Asian brands:${NC}\n"
   printf "      1) Kia Connect     2) Hyundai/Genesis  3) Toyota\n"
@@ -1474,7 +1646,7 @@ _local_configure_provider() {
   printf "     29) Jaguar/Land Rover\n"
   printf "     30) Demo mode (fake vehicles) / skip for now\n"
   ask "Choice" "30"
-  local _prov="$REPLY"
+  _prov="$REPLY"
 
   case "$_prov" in
     1)  printf "\n  ${DIM}── Kia Connect USA ──${NC}\n"
@@ -1616,10 +1788,35 @@ _local_configure_provider() {
         _upsert_env_line_local "STELLANTIS_CLIENT_SECRET" "$_csec"  "$env_file"
         success "Stellantis configured" ;;
     20) printf "\n  ${DIM}── Tesla (Fleet API) ──${NC}\n"
-        info "Requires a Fleet API access token (developer.tesla.com)"
-        ask_secret "Access token"; local _tok="$REPLY"
-        _upsert_env_line_local "TESLA_ACCESS_TOKEN" "$_tok" "$env_file"
-        success "Tesla (Fleet) configured" ;;
+        info "Requires a developer app registered at developer.tesla.com"
+        ask "Client ID"; local _cid="$REPLY"
+        ask_secret "Client secret"; local _csec="$REPLY"
+        ask "Fleet region (NA, EU, CN)" "NA"; local _reg="$REPLY"
+        ask "App domain (from developer.tesla.com, without https://)"; local _dom="$REPLY"
+        # Strip accidental https:// prefix
+        _dom="${_dom#https://}"; _dom="${_dom#http://}"
+        _upsert_env_line_local "TESLA_CLIENT_ID"     "$_cid"  "$env_file"
+        _upsert_env_line_local "TESLA_CLIENT_SECRET" "$_csec" "$env_file"
+        _upsert_env_line_local "TESLA_FLEET_REGION"  "$_reg"  "$env_file"
+        _upsert_env_line_local "TESLA_APP_DOMAIN"    "$_dom"  "$env_file"
+        # Generate a key pair for this app if one doesn't exist yet
+        local _key_dir="$INSTALL_DIR/secrets"
+        local _priv="$_key_dir/tesla_private.pem"
+        local _pub="$_key_dir/tesla_public.pem"
+        mkdir -p "$_key_dir"
+        if [[ ! -f "$_priv" ]]; then
+          openssl ecparam -name prime256v1 -genkey -noout -out "$_priv" 2>/dev/null \
+            && openssl ec -in "$_priv" -pubout -out "$_pub" 2>/dev/null \
+            && chmod 600 "$_priv"
+        fi
+        if [[ -f "$_pub" ]]; then
+          printf "\n  ${YELLOW}${BOLD}Deploy this public key to your Cloudflare Worker at:${NC}\n"
+          printf "  ${DIM}GET /.well-known/appspecific/com.tesla.3p.public-key.pem${NC}\n\n"
+          cat "$_pub"
+          printf "\n  Then press Enter to continue.\n"
+          read -r
+        fi
+        success "Tesla (Fleet) configured — browser login will run after service starts" ;;
     21) printf "\n  ${DIM}── Ford (FordPass) ──${NC}\n"
         ask "Email"; local _email="$REPLY"; ask_secret "Password"; local _pass="$REPLY"
         ask "VIN (optional)" ""; local _vin="$REPLY"
@@ -1676,6 +1873,7 @@ _local_configure_provider() {
     *)  info "Skipping vehicle provider — add credentials to $env_file manually when ready"
         info "(See .env.example for all supported env var names)" ;;
   esac
+  } >&2  # All interactive output → stderr; keeps stdout clean for slug capture
 
   # Echo the provider slug that was configured (used by setup to pass to auth completion)
   case "$_prov" in
@@ -1716,8 +1914,11 @@ _local_configure_provider() {
 # ── Shared interactive channel configure ───────────────────────────────────
 # Usage: _local_configure_channels <env_file>
 # Prompts user to pick one or more channels and writes config via _upsert_env_line_local.
+# Interactive output is redirected to stderr so it doesn't pollute any caller's stdout
+# capture, consistent with _local_configure_provider.
 _local_configure_channels() {
   local env_file="$1"
+  {
   printf "\n  ${DIM}── Messaging channels ──${NC}\n"
   printf "      1) WhatsApp Web         2) Telegram\n"
   printf "      3) Discord              4) Slack\n"
@@ -1835,6 +2036,7 @@ _local_configure_channels() {
       *)  warn "Unknown channel number: $_ch_num — skipping" ;;
     esac
   done
+  } >&2  # All interactive output → stderr
 }
 
 cmd_add_provider() {
@@ -1849,7 +2051,8 @@ cmd_add_provider() {
 
   step "─" "Adding a vehicle provider"
 
-  _local_configure_provider "$env_file"
+  local _add_slug
+  _add_slug=$(_local_configure_provider "$env_file")
 
   # Re-encrypt
   step "─" "Re-encrypting credentials"
@@ -1862,7 +2065,7 @@ cmd_add_provider() {
     python_bin -m uniclaw.encrypt
   success "Credentials encrypted"
 
-  # Restart if services are running
+  # Restart services so the new provider is loaded before auth
   if [[ -f "$RUN_DIR/vehicle_api.pid" ]] || pgrep -f "uniclaw" >/dev/null 2>&1; then
     info "Restarting services to load new provider..."
     [[ -x "$BIN_DIR/restart" ]] && "$BIN_DIR/restart" \
@@ -1871,7 +2074,200 @@ cmd_add_provider() {
     info "Start services with: $BIN_DIR/start"
   fi
 
+  # Complete provider auth inline (OTP, PKCE browser flow, etc.)
+  # For Tesla Fleet this runs the browser login; for Tesla Personal it skips.
+  _local_complete_provider_auth "$env_file" "${_add_slug:-}"
+
   printf "\n  ${GREEN}${BOLD}Provider added!${NC}\n\n"
+}
+
+# ─────────────────────────────────────────────────────────────────────
+# Return the set of env keys for a given provider slug.
+# Printed one per line to stdout.
+_provider_env_keys() {
+  local slug="$1"
+  case "$slug" in
+    kia)           echo "KIA_USERNAME KIA_PASSWORD KIA_VEHICLE_ID KIA_OTP_NOTIFY_TYPE" ;;
+    hyundai_kia)   echo "HYUNDAI_KIA_USERNAME HYUNDAI_KIA_PASSWORD HYUNDAI_KIA_BRAND HYUNDAI_KIA_REGION HYUNDAI_KIA_PIN" ;;
+    toyota)        echo "TOYOTA_USERNAME TOYOTA_PASSWORD TOYOTA_REGION" ;;
+    honda)         echo "HONDA_USERNAME HONDA_PASSWORD HONDA_REGION" ;;
+    nissan)        echo "NISSAN_USERNAME NISSAN_PASSWORD NISSAN_REGION" ;;
+    mazda)         echo "MAZDA_EMAIL MAZDA_PASSWORD MAZDA_REGION" ;;
+    subaru)        echo "SUBARU_USERNAME SUBARU_PASSWORD SUBARU_PIN SUBARU_DEVICE_ID SUBARU_DEVICE_NAME" ;;
+    bmw)           echo "BMW_USERNAME BMW_PASSWORD BMW_REGION" ;;
+    mercedes)      echo "MERCEDES_CLIENT_ID MERCEDES_CLIENT_SECRET MERCEDES_ACCESS_TOKEN MERCEDES_REFRESH_TOKEN" ;;
+    audi)          echo "AUDI_USERNAME AUDI_PASSWORD AUDI_COUNTRY AUDI_SPIN" ;;
+    volkswagen)    echo "VOLKSWAGEN_USERNAME VOLKSWAGEN_PASSWORD" ;;
+    porsche)       echo "PORSCHE_USERNAME PORSCHE_PASSWORD" ;;
+    volvo)         echo "VOLVO_USERNAME VOLVO_PASSWORD VOLVO_VCC_API_KEY" ;;
+    renault)       echo "RENAULT_USERNAME RENAULT_PASSWORD RENAULT_LOCALE RENAULT_ACCOUNT_ID" ;;
+    polestar)      echo "POLESTAR_USERNAME POLESTAR_PASSWORD" ;;
+    skoda)         echo "SKODA_USERNAME SKODA_PASSWORD" ;;
+    seat)          echo "SEAT_USERNAME SEAT_PASSWORD" ;;
+    cupra)         echo "CUPRA_USERNAME CUPRA_PASSWORD" ;;
+    stellantis)    echo "STELLANTIS_USERNAME STELLANTIS_PASSWORD STELLANTIS_BRAND STELLANTIS_CLIENT_ID STELLANTIS_CLIENT_SECRET" ;;
+    tesla_fleet)   echo "TESLA_CLIENT_ID TESLA_CLIENT_SECRET TESLA_ACCESS_TOKEN TESLA_REFRESH_TOKEN TESLA_FLEET_REGION TESLA_FLEET_DOMAIN" ;;
+    ford)          echo "FORD_USERNAME FORD_PASSWORD FORD_VIN" ;;
+    onstar)        echo "ONSTAR_USERNAME ONSTAR_PASSWORD ONSTAR_PIN ONSTAR_VIN" ;;
+    rivian)        echo "RIVIAN_USERNAME RIVIAN_PASSWORD RIVIAN_OTP_NOTIFY_TYPE" ;;
+    lucid)         echo "LUCID_USERNAME LUCID_PASSWORD" ;;
+    tesla_personal) echo "TESLA_USERNAME TESLA_PASSWORD" ;;
+    byd)           echo "BYD_USERNAME BYD_PASSWORD" ;;
+    nio)           echo "NIO_USERNAME NIO_PASSWORD" ;;
+    xpeng)         echo "XPENG_USERNAME XPENG_PASSWORD" ;;
+    jlr)           echo "JLR_USERNAME JLR_PASSWORD" ;;
+    demo)          ;; # nothing to clear
+    *) warn "Unknown provider slug: $slug" ;;
+  esac
+}
+
+# ─────────────────────────────────────────────────────────────────────
+# Remove a single provider: blank its credentials, re-encrypt, restart.
+# ─────────────────────────────────────────────────────────────────────
+cmd_remove_provider() {
+  local env_file="$INSTALL_DIR/.env"
+
+  if [[ ! -f "$env_file" ]]; then
+    die "No .env at $env_file — nothing to remove"
+  fi
+
+  step "─" "Select provider to remove"
+
+  # Re-use the same menu by asking _local_configure_provider in a dry-run
+  # fashion — but that would write creds. Instead, show a simple slug list.
+  printf "\n  Pick the provider to remove:\n"
+  printf "    1) Kia          2) Hyundai/Genesis  3) Toyota        4) Honda\n"
+  printf "    5) Nissan       6) Mazda            7) Subaru        8) BMW\n"
+  printf "    9) Mercedes    10) Audi            11) Volkswagen   12) Porsche\n"
+  printf "   13) Volvo       14) Renault         15) Polestar     16) Skoda\n"
+  printf "   17) SEAT        18) CUPRA           19) Stellantis   20) Tesla Fleet\n"
+  printf "   21) Ford        22) Chevrolet/GM    23) Rivian       24) Lucid\n"
+  printf "   25) Tesla Personal  26) BYD         27) NIO          28) XPeng\n"
+  printf "   29) Jaguar/LR\n"
+  ask "Choice"
+  local _choice="$REPLY"
+
+  local _slug
+  case "$_choice" in
+    1)  _slug=kia ;;           2)  _slug=hyundai_kia ;;  3)  _slug=toyota ;;
+    4)  _slug=honda ;;         5)  _slug=nissan ;;        6)  _slug=mazda ;;
+    7)  _slug=subaru ;;        8)  _slug=bmw ;;           9)  _slug=mercedes ;;
+    10) _slug=audi ;;          11) _slug=volkswagen ;;   12) _slug=porsche ;;
+    13) _slug=volvo ;;         14) _slug=renault ;;       15) _slug=polestar ;;
+    16) _slug=skoda ;;         17) _slug=seat ;;          18) _slug=cupra ;;
+    19) _slug=stellantis ;;   20) _slug=tesla_fleet ;;   21) _slug=ford ;;
+    22) _slug=onstar ;;        23) _slug=rivian ;;        24) _slug=lucid ;;
+    25) _slug=tesla_personal;; 26) _slug=byd ;;           27) _slug=nio ;;
+    28) _slug=xpeng ;;         29) _slug=jlr ;;
+    *) die "Invalid choice" ;;
+  esac
+
+  local _keys
+  _keys=$(_provider_env_keys "$_slug")
+  if [[ -z "$_keys" ]]; then
+    info "Nothing to clear for provider: $_slug"
+    exit 0
+  fi
+
+  info "Blanking credentials for: $_slug"
+  # shellcheck disable=SC2086
+  _clear_env_keys "$env_file" $_keys
+  success "Credentials cleared for $_slug"
+
+  # Re-encrypt so no stale ciphertext lingers
+  step "─" "Re-encrypting credentials"
+  PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
+    TOKEN_PERSIST_PATH="$DATA_DIR/vehicle_session.json" \
+    SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
+    ENV_FILE="$env_file" \
+    python_bin -m uniclaw.encrypt
+  success "Credentials re-encrypted"
+
+  # Restart if services are running
+  if [[ -f "$RUN_DIR/vehicle_api.pid" ]] || pgrep -f "uniclaw" >/dev/null 2>&1; then
+    info "Restarting services..."
+    [[ -x "$BIN_DIR/restart" ]] && "$BIN_DIR/restart" \
+      || info "Run $BIN_DIR/restart to apply changes"
+  else
+    info "Start services with: $BIN_DIR/start"
+  fi
+
+  printf "\n  ${GREEN}${BOLD}Provider removed.${NC}\n\n"
+}
+
+# ─────────────────────────────────────────────────────────────────────
+# Reset all providers: blank every known credential, prompt to re-add.
+# ─────────────────────────────────────────────────────────────────────
+cmd_reset_providers() {
+  local env_file="$INSTALL_DIR/.env"
+
+  if [[ ! -f "$env_file" ]]; then
+    die "No .env at $env_file — nothing to reset"
+  fi
+
+  warn "This will blank ALL vehicle provider credentials in $env_file."
+  ask "Type YES to confirm"
+  if [[ "$REPLY" != "YES" ]]; then
+    info "Aborted."
+    exit 0
+  fi
+
+  step "─" "Clearing all provider credentials"
+
+  local _all_slugs=(
+    kia hyundai_kia toyota honda nissan mazda subaru bmw mercedes audi
+    volkswagen porsche volvo renault polestar skoda seat cupra stellantis
+    tesla_fleet ford onstar rivian lucid tesla_personal byd nio xpeng jlr
+  )
+
+  for _s in "${_all_slugs[@]}"; do
+    local _keys
+    _keys=$(_provider_env_keys "$_s")
+    [[ -z "$_keys" ]] && continue
+    # shellcheck disable=SC2086
+    _clear_env_keys "$env_file" $_keys
+  done
+  success "All provider credentials cleared"
+
+  # Re-encrypt the now-empty values
+  step "─" "Re-encrypting credentials"
+  PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
+    TOKEN_PERSIST_PATH="$DATA_DIR/vehicle_session.json" \
+    SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
+    ENV_FILE="$env_file" \
+    python_bin -m uniclaw.encrypt
+  success "Credentials re-encrypted"
+
+  # Now offer to add providers back
+  printf "\n  ${BOLD}All provider credentials cleared.${NC}\n"
+  info "You can now re-add providers one by one."
+
+  local _add_more="y"
+  while [[ "$_add_more" == "y" ]]; do
+    _local_configure_provider "$env_file"
+    ask "Add another provider? (y/n)" "n"
+    _add_more="$REPLY"
+  done
+
+  # Re-encrypt again after re-adding (fresh plaintext values need encrypting)
+  step "─" "Encrypting new credentials"
+  PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
+    TOKEN_PERSIST_PATH="$DATA_DIR/vehicle_session.json" \
+    SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
+    ENV_FILE="$env_file" \
+    python_bin -m uniclaw.encrypt
+  success "New credentials encrypted"
+
+  # Restart if services are running
+  if [[ -f "$RUN_DIR/vehicle_api.pid" ]] || pgrep -f "uniclaw" >/dev/null 2>&1; then
+    info "Restarting services..."
+    [[ -x "$BIN_DIR/restart" ]] && "$BIN_DIR/restart" \
+      || info "Run $BIN_DIR/restart to apply changes"
+  else
+    info "Start services with: $BIN_DIR/start"
+  fi
+
+  printf "\n  ${GREEN}${BOLD}Providers reset complete.${NC}\n\n"
 }
 
 cmd_add_channel() {
@@ -1937,6 +2333,8 @@ case "${CMD_ARGS[0]:-setup}" in
   --logs)     cmd_logs ;;
   --uninstall) cmd_uninstall ;;
   --add-provider) cmd_add_provider ;;
+  --remove-provider) cmd_remove_provider ;;
+  --reset-providers) cmd_reset_providers ;;
   --add-channel)  cmd_add_channel ;;
   --fresh)        cmd_fresh ;;
   -h | --help)
@@ -1944,6 +2342,8 @@ case "${CMD_ARGS[0]:-setup}" in
     printf "       --dir <path>       Install venv/bin/data/logs into <path> (default: repo root)\n"
     printf "       --skip-config      Skip interactive config questions (use existing .env)\n"
     printf "       --add-provider     Add a vehicle provider to existing install (no full reinstall)\n"
+    printf "       --remove-provider  Remove (blank) one vehicle provider's credentials\n"
+    printf "       --reset-providers  Blank ALL vehicle provider credentials and re-add from scratch\n"
     printf "       --add-channel      Add a messaging channel to existing install (no full reinstall)\n"
     printf "       --fresh            Stop all services, wipe install dir, run a clean setup.\n"
     printf "       Omit subcommand (or use --setup) to run interactive setup.\n"

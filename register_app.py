@@ -19,23 +19,30 @@ Usage:
 """
 
 import json
+import os
 import sys
 
 import requests
 
 # ── Configuration ─────────────────────────────────────────────────────────────
-# Must match https://developer.tesla.com/en_US/dashboard exactly.
+# Credentials read from environment variables (set by setup.sh / install-local.sh).
 CLIENT_ID     = os.environ.get('TESLA_CLIENT_ID', '')
 CLIENT_SECRET = os.environ.get('TESLA_CLIENT_SECRET', '')
 
-# The domain you entered when creating the app on developer.tesla.com.
-# For a test/localhost app Tesla typically accepts the domain portion only
-# (no scheme, no path).  Update this to match your registered application URI.
-DOMAIN = 'localhost'
+# The domain registered on https://developer.tesla.com/en_US/dashboard.
+# Must match exactly what you entered there (no https://, no trailing slash).
+# Set via TESLA_APP_DOMAIN env var — required, no default.
+_domain_raw = os.environ.get('TESLA_APP_DOMAIN', '')
+# Strip accidental scheme prefix if the user pasted a full URL
+DOMAIN = _domain_raw.removeprefix('https://').removeprefix('http://')
 
-# Fleet API region endpoint — change to the EU/CN endpoint if your account
-# is not in North America.
-FLEET_BASE = 'https://fleet-api.prd.na.vn.cloud.tesla.com'
+# Fleet API region — override with TESLA_FLEET_REGION (NA, EU, CN).
+_REGION_BASES = {
+    'EU': 'https://fleet-api.prd.eu.vn.cloud.tesla.com',
+    'CN': 'https://fleet-api.prd.cn.vn.cloud.tesla.com',
+}
+_region = os.environ.get('TESLA_FLEET_REGION', 'NA').upper()
+FLEET_BASE = _REGION_BASES.get(_region, 'https://fleet-api.prd.na.vn.cloud.tesla.com')
 SSO_BASE   = 'https://auth.tesla.com'
 USER_AGENT = 'TeslaApp/4.10.0'
 # ──────────────────────────────────────────────────────────────────────────────
@@ -96,10 +103,10 @@ def register_partner(token: str) -> None:
 
     if resp.status_code in (200, 201):
         print()
-        print('Registration successful.')
-        print('You can now run:')
-        print('  docker run -it --rm -e DISPLAY= -v "$PWD/cache:/home/tsla" '
-              'teslapy:latest cli -e <your-tesla-email> -l')
+        print('Registration successful — your app domain is registered with the Tesla Fleet API.')
+    elif resp.status_code == 422 and 'already been taken' in resp.text:
+        print()
+        print('Already registered — your app domain is already registered with the Tesla Fleet API.')
     else:
         print()
         print('Registration failed.  Check the domain value and your client credentials.')
@@ -107,5 +114,11 @@ def register_partner(token: str) -> None:
 
 
 if __name__ == '__main__':
+    if not CLIENT_ID or not CLIENT_SECRET:
+        print('Error: TESLA_CLIENT_ID and TESLA_CLIENT_SECRET must be set as environment variables.')
+        sys.exit(1)
+    if not DOMAIN:
+        print('Error: TESLA_APP_DOMAIN must be set — use the domain from developer.tesla.com (no https://).')
+        sys.exit(1)
     partner_token = get_partner_token()
     register_partner(partner_token)

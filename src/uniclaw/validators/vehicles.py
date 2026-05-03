@@ -6,8 +6,7 @@ Validates that:
 - The provider has discovered at least one vehicle
 """
 
-import os
-from typing import Optional
+from pathlib import Path
 
 import requests
 
@@ -22,12 +21,12 @@ class VehicleProviderReadinessCheck(ReadinessCheck):
         return "Vehicles (provider auth + discovery)"
 
     def is_applicable(self, env: dict[str, str]) -> bool:
-        """Always applicable if VEHICLE_API_URL is set."""
-        return bool(env.get("VEHICLE_API_URL"))
+        """Applicable if either VEHICLE_API_URL or VEHICLE_SERVICE_URL is set."""
+        return bool(env.get("VEHICLE_API_URL") or env.get("VEHICLE_SERVICE_URL"))
 
     def check(self, env: dict[str, str]) -> CheckResult:
         """Check provider authentication and vehicle count via API."""
-        api_url = env.get("VEHICLE_API_URL", "").rstrip("/")
+        api_url = (env.get("VEHICLE_API_URL") or env.get("VEHICLE_SERVICE_URL") or "").rstrip("/")
         if not api_url:
             return CheckResult(
                 name=self.name,
@@ -82,8 +81,25 @@ class VehicleProviderReadinessCheck(ReadinessCheck):
             )
 
     def _get_auth_headers(self, env: dict[str, str]) -> dict[str, str]:
-        """Get authorization headers if token is available."""
+        """Get authorization headers if token is available.
+
+        Handles both the plaintext VEHICLE_API_TOKEN and the encrypted form
+        VEHICLE_API_TOKEN_ENCRYPTED (written by uniclaw.encrypt at setup time).
+        """
         token = env.get("VEHICLE_API_TOKEN")
+        if not token:
+            # Try to decrypt inline if the key is present
+            encrypted = env.get("VEHICLE_API_TOKEN_ENCRYPTED")
+            key_path_str = env.get("SECRETS_KEY_PATH", "secrets/encryption.key")
+            if encrypted and key_path_str:
+                try:
+                    from uniclaw.crypto import decrypt_value, load_key
+                    key_path = Path(key_path_str)
+                    if key_path.exists():
+                        key = load_key(key_path)
+                        token = decrypt_value(encrypted, key)
+                except Exception:
+                    pass
         if token:
             return {"Authorization": f"Bearer {token}"}
         return {}

@@ -98,6 +98,27 @@ async def provider_auth_otp(
     return {"status": "processing", "message": "OTP submitted, login in progress"}
 
 
+@router.post("/providers/{provider_id}/discover")
+@limiter.limit("10/minute")
+async def provider_discover(
+    request: Request,
+    provider_id: str,
+    reg: VehicleRegistry = Depends(_providers_write_dep()),
+):
+    """Trigger vehicle discovery for an already-authenticated provider.
+
+    Called by the local installer after confirming authenticated=true to
+    ensure vehicles are indexed even when the /auth/otp endpoint returned
+    'processing' (i.e. auth completed outside its 10s internal poll window).
+    """
+    _validate_provider_id(provider_id)
+    provider = reg.get_provider(provider_id)
+    if not provider.authenticated:
+        raise HTTPException(status_code=409, detail="Provider is not authenticated yet")
+    await reg.discover_vehicles(provider_id)
+    return {"status": "ok", "provider_id": provider_id}
+
+
 # ── Tesla Fleet API Registration ──────────────────────────────────
 
 
@@ -318,7 +339,11 @@ async def tesla_fleet_oauth_callback(
         if success:
             await reg.discover_vehicles("tesla_fleet")
         logger.info("Tesla Fleet provider registered with fresh user token (authenticated=%s)", success)
-    except Exception as e:
+    except BaseException as e:
+        # Catch BaseException (not just Exception) as a safety net: Python 3.11+
+        # ExceptionGroup / chained exceptions from the Tesla Fleet API library can
+        # escape a plain `except Exception` under anyio, causing a spurious 500
+        # even though the token exchange itself succeeded.
         logger.warning("Could not register Tesla Fleet provider after token exchange: %s", e)
 
     # Clear stored CSRF state

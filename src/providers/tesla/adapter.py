@@ -246,6 +246,7 @@ class TeslaProvider(VehicleProvider):
                 raise AuthError(f"Tesla Fleet API partner token exchange failed: {e}") from e
 
         from tesla_fleet_api.exceptions import OAuthExpired as _OAuthExpired
+        from tesla_fleet_api.exceptions import PreconditionFailed as _PreconditionFailed
         try:
             api = self._ensure_api()
             # Verify the token works by fetching the products list (includes cars +
@@ -272,6 +273,18 @@ class TeslaProvider(VehicleProvider):
             self._authenticated = False
             self._login_error = str(e)
             raise AuthError(f"Tesla authentication failed: {e}") from e
+        except _PreconditionFailed:
+            # PreconditionFailed means products() refused the request — typically the
+            # Fleet API app isn't fully registered (run register_app.py), or the
+            # token lacks the required scopes.  The tokens themselves are valid;
+            # do NOT raise so the OAuth callback can still return them to the caller.
+            self._authenticated = False
+            self._login_error = "Fleet API precondition not met — run register_app.py to register your app domain"
+            logger.warning(
+                "Tesla Fleet: PreconditionFailed from products() — "
+                "app may not be registered. Tokens are saved; run register_app.py."
+            )
+            return False
         except Exception as e:
             self._authenticated = False
             self._login_error = str(e)
