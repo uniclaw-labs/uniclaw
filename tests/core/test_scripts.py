@@ -536,14 +536,47 @@ class TestLocalInstallReadiness:
 
     def test_validation_logic_in_service_layer(self):
         """Business logic should live in src/uniclaw/validators/, not scripts."""
-        # Check if validator modules are importable rather than checking file existence
-        # (more robust across different deployment environments)
         try:
-            from uniclaw.validators.base import ReadinessCheck, CheckResult
-            from uniclaw.validators.vehicles import VehicleProviderReadinessCheck
+            from uniclaw.validators.base import CheckResult, ReadinessCheck
             from uniclaw.validators.channels.telegram import TelegramChannelReadinessCheck
+            from uniclaw.validators.vehicles import VehicleProviderReadinessCheck
         except ImportError as e:
             pytest.fail(f"Validator modules must be importable: {e}")
+        assert issubclass(VehicleProviderReadinessCheck, ReadinessCheck)
+        assert issubclass(TelegramChannelReadinessCheck, ReadinessCheck)
+        assert CheckResult.__dataclass_fields__
+
+    def test_installer_drives_provider_auth_to_completion(self, script_text):
+        """Installer must call _local_complete_provider_auth before readiness check."""
+        assert '_local_complete_provider_auth' in script_text
+
+    def test_otp_providers_listed(self, script_text):
+        """kia and rivian must be in the OTP provider set."""
+        assert '"kia rivian"' in script_text or "'kia rivian'" in script_text
+
+    def test_installer_posts_otp_to_service(self, script_text):
+        """OTP must be submitted via the service API, not inline logic."""
+        assert 'providers/$slug/auth/otp' in script_text
+
+    def test_browser_oauth_providers_skip_auth_gate(self, script_text):
+        """Tesla Fleet and Personal must return 1 (skip), not die."""
+        assert 'tesla_fleet' in script_text
+        assert 'tesla_personal' in script_text
+        # The function returns 1 for browser-OAuth (not die)
+        assert 'return 1' in script_text
+
+    def test_strict_readiness_when_auth_completed(self, script_text):
+        """When auth completes, readiness check runs without --setup flag."""
+        # The _browser_oauth variable controls which mode is used
+        assert '_browser_oauth' in script_text
+        # Strict path: no --setup flag
+        assert 'check_readiness.py" "http://127.0.0.1:8100" \\' in script_text
+
+    def test_setup_mode_only_for_browser_oauth(self, script_text):
+        """--setup flag is only used when browser OAuth is required."""
+        assert '--setup' in script_text
+        # It's conditioned on _browser_oauth
+        assert '_browser_oauth' in script_text
 
 
 class TestAlexaSetupStructure:

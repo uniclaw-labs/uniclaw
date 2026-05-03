@@ -178,6 +178,116 @@ _local_detect_provider_slug() {
   echo ""
 }
 
+# Drives provider authentication to completion during install.
+#
+# For direct-auth providers (Toyota, BMW, VW, etc.) the service authenticates
+# automatically on startup — this function polls until authenticated=true.
+#
+# For OTP providers (kia, rivian): polls until otp_pending=true, prompts the
+# user for the code, POSTs it, then re-polls for authenticated=true.
+#
+# For browser-OAuth providers (tesla_fleet, tesla_personal): cannot complete
+# inline — prints a next-steps note and returns 1 so the caller uses --setup
+# mode for the readiness check instead of failing hard.
+#
+# Usage: _local_complete_provider_auth <env_file> [provider_slug]
+# If provider_slug is provided, uses it directly (set during setup).
+# If omitted, auto-detects from env file (fallback for add-provider flow).
+#
+# Returns: 0 if authenticated (readiness check should run strict),
+#          1 if browser OAuth required (readiness check runs --setup)
+_local_complete_provider_auth() {
+  local env_file="$1"
+  local slug="${2:-}"
+  # If slug not provided, auto-detect (fallback for add-provider)
+  if [[ -z "$slug" ]]; then
+    slug=$(_local_detect_provider_slug "$env_file")
+  fi
+
+  # Demo mode or no provider configured — nothing to authenticate
+  if [[ -z "$slug" || "$slug" == "demo" ]]; then
+    return 0
+  fi
+
+  # Browser-OAuth providers cannot be completed inline
+  if [[ "$slug" == "tesla_fleet" || "$slug" == "tesla_personal" ]]; then
+    printf "\n"
+    info "Tesla requires browser-based OAuth2."
+    info "After setup, open the UniClaw desktop app → Provider Setup to authenticate."
+    return 1
+  fi
+
+  # Source .env to get VEHICLE_API_TOKEN and VEHICLE_API_URL
+  source "$env_file" 2>/dev/null || true
+  local api_url="${VEHICLE_API_URL:-http://127.0.0.1:8100}"
+  local api_token="${VEHICLE_API_TOKEN:-}"
+
+  printf "\n"
+  info "Waiting for $slug provider to authenticate..."
+
+  # Providers that require the user to enter an OTP after service startup
+  local _otp_providers="kia rivian"
+
+  local max_wait=30
+  local waited=0
+  local status_json="" authenticated="" otp_pending=""
+
+  while [[ $waited -lt $max_wait ]]; do
+    status_json=$(curl -sf \
+      -H "Authorization: Bearer $api_token" \
+      "$api_url/providers/$slug/auth/status" 2>/dev/null) || status_json=""
+
+    authenticated=$("$VENV_DIR/bin/python3" -c \
+      "import json,sys; d=json.load(sys.stdin); print('true' if d.get('authenticated') else 'false')" \
+      <<< "$status_json" 2>/dev/null || echo "false")
+    otp_pending=$("$VENV_DIR/bin/python3" -c \
+      "import json,sys; d=json.load(sys.stdin); print('true' if d.get('otp_pending') else 'false')" \
+      <<< "$status_json" 2>/dev/null || echo "false")
+
+    if [[ "$authenticated" == "true" ]]; then
+      success "$slug authenticated and ready"
+      return 0
+    fi
+
+    if [[ "$otp_pending" == "true" ]] && echo "$_otp_providers" | grep -qw "$slug"; then
+      local otp_dest
+      otp_dest=$("$VENV_DIR/bin/python3" -c \
+        "import json,sys; d=json.load(sys.stdin); print(d.get('otp_destination') or 'your email/SMS')" \
+        <<< "$status_json" 2>/dev/null || echo "your email/SMS")
+      printf "\n"
+      ask "OTP sent to $otp_dest — enter the code"
+      local otp_code="$REPLY"
+
+      curl -sf -X POST \
+        -H "Authorization: Bearer $api_token" \
+        -H "Content-Type: application/json" \
+        -d "{\"code\": \"$otp_code\"}" \
+        "$api_url/providers/$slug/auth/otp" >/dev/null 2>&1 || true
+
+      # Re-poll for auth completion after OTP submission (service verifies async)
+      local inner=0
+      while [[ $inner -lt 20 ]]; do
+        sleep 2; inner=$((inner + 2))
+        status_json=$(curl -sf \
+          -H "Authorization: Bearer $api_token" \
+          "$api_url/providers/$slug/auth/status" 2>/dev/null) || status_json=""
+        authenticated=$("$VENV_DIR/bin/python3" -c \
+          "import json,sys; d=json.load(sys.stdin); print('true' if d.get('authenticated') else 'false')" \
+          <<< "$status_json" 2>/dev/null || echo "false")
+        if [[ "$authenticated" == "true" ]]; then
+          success "$slug authenticated and ready"
+          return 0
+        fi
+      done
+      die "OTP verification failed for $slug — check credentials and retry setup"
+    fi
+
+    sleep 2; waited=$((waited + 2))
+  done
+
+  die "$slug authentication timed out — check credentials and: $BIN_DIR/logs"
+}
+
 # Readiness validation moved to service layer (src/uniclaw/readiness.py)
 
 # ═════════════════════════════════════════════════════════════════════
@@ -186,6 +296,9 @@ _local_detect_provider_slug() {
 
 cmd_setup() {
   banner
+
+  # Provider slug selected during setup (will be populated if user configures one)
+  local _provider_slug=""
 
   # Always cd to the repo root so pip install -e . works correctly
   cd "$SCRIPT_DIR"
@@ -329,7 +442,13 @@ cmd_setup() {
       sed -i.bak "s|^VEHICLE_SERVICE_URL=.*|VEHICLE_SERVICE_URL=http://127.0.0.1:8100|" "$env_file" && rm -f "$env_file.bak"
       success "Set VEHICLE_SERVICE_URL=http://127.0.0.1:8100"
 
-      # AI mode
+      # Vehicle provider (first)
+      _provider_slug=$(_local_configure_provider "$env_file")
+
+      # Messaging channels
+      _local_configure_channels "$env_file"
+
+      # AI mode (after channels, informational, less critical)
       printf "\n  ${DIM}── AI Provider ──${NC}\n"
       printf "    1) Anthropic Claude (API key required)\n"
       printf "    2) OpenAI GPT-4o (API key required)\n"
@@ -362,12 +481,6 @@ cmd_setup() {
           ;;
       esac
       success "AI mode configured"
-
-      # Vehicle provider
-      _local_configure_provider "$env_file"
-
-      # Messaging channel
-      _local_configure_channels "$env_file"
     fi
   fi  # end SKIP_CONFIG_FLAG
 
@@ -439,12 +552,26 @@ cmd_setup() {
     die "Local readiness checks failed — inspect logs with: $BIN_DIR/logs"
   fi
 
-  # Run business-level readiness checks (provider auth, vehicles, channels).
-  # Use --setup mode: authentication failures are "next steps", not fatal errors.
-  # The provider hasn't been authenticated yet on first install — that happens
-  # through the desktop app or OEM flow after setup completes.
+  # ── Provider authentication ────────────────────────────────────────
+  # Drive the provider auth flow to completion before validating readiness.
+  # Use the provider slug from setup (if configured), not auto-detection.
+  # OTP providers (kia, rivian): prompts user for the OTP the service just sent.
+  # Direct providers (Toyota, BMW, etc.): service auto-auths; just poll for done.
+  # Browser OAuth (Tesla Fleet/Personal): cannot complete inline — returns 1.
+  local _browser_oauth=0
+  _local_complete_provider_auth "$env_file" "${_provider_slug:-}" || _browser_oauth=1
+
+  # ── Readiness validation ───────────────────────────────────────────
+  # Strict mode: all applicable checks must pass or setup fails.
+  # For browser-OAuth providers (Tesla) that can't auth inline, use --setup
+  # mode so the installer completes and the user can finish auth via desktop.
   info "Running readiness validation"
-  "$VENV_DIR/bin/python3" "$SCRIPT_DIR/scripts/check_readiness.py" "http://127.0.0.1:8100" --setup
+  if [[ "$_browser_oauth" -eq 0 ]]; then
+    "$VENV_DIR/bin/python3" "$SCRIPT_DIR/scripts/check_readiness.py" "http://127.0.0.1:8100" \
+      || die "Readiness validation failed — inspect logs with: $BIN_DIR/logs"
+  else
+    "$VENV_DIR/bin/python3" "$SCRIPT_DIR/scripts/check_readiness.py" "http://127.0.0.1:8100" --setup
+  fi
 
   # Offer to register as a background service (skip in non-interactive mode)
   if [[ -z "${SKIP_CONFIG_FLAG:-}" ]]; then
@@ -1548,6 +1675,41 @@ _local_configure_provider() {
         success "Jaguar/Land Rover configured" ;;
     *)  info "Skipping vehicle provider — add credentials to $env_file manually when ready"
         info "(See .env.example for all supported env var names)" ;;
+  esac
+
+  # Echo the provider slug that was configured (used by setup to pass to auth completion)
+  case "$_prov" in
+    1) echo "kia" ;;
+    2) echo "hyundai_kia" ;;
+    3) echo "toyota" ;;
+    4) echo "honda" ;;
+    5) echo "nissan" ;;
+    6) echo "mazda" ;;
+    7) echo "subaru" ;;
+    8) echo "bmw" ;;
+    9) echo "mercedes" ;;
+    10) echo "audi" ;;
+    11) echo "volkswagen" ;;
+    12) echo "porsche" ;;
+    13) echo "volvo" ;;
+    14) echo "renault" ;;
+    15) echo "polestar" ;;
+    16) echo "skoda" ;;
+    17) echo "seat" ;;
+    18) echo "cupra" ;;
+    19) echo "stellantis" ;;
+    20) echo "tesla_fleet" ;;
+    21) echo "ford" ;;
+    22) echo "onstar" ;;
+    23) echo "rivian" ;;
+    24) echo "lucid" ;;
+    25) echo "tesla_personal" ;;
+    26) echo "byd" ;;
+    27) echo "nio" ;;
+    28) echo "xpeng" ;;
+    29) echo "jlr" ;;
+    30) echo "demo" ;;
+    *) echo "" ;;  # no provider selected
   esac
 }
 
