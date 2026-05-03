@@ -15,14 +15,7 @@ fn project_dir_marker(app: &tauri::AppHandle) -> Option<PathBuf> {
 /// walk-up from cwd. When found via cwd, the path is persisted so that
 /// production (DMG) launches can locate the project even when cwd is `/`.
 pub fn resolve_project_dir(app: &tauri::AppHandle) -> PathBuf {
-    // 1. Bundled resource dir (future-proofing)
-    if let Ok(dir) = app.path().resource_dir() {
-        if dir.join("docker-compose.yml").exists() {
-            return dir;
-        }
-    }
-
-    // 2. Saved project dir from a previous successful resolution
+    // 1. Saved project dir from a previous successful resolution
     if let Some(marker) = project_dir_marker(app) {
         if let Ok(saved) = std::fs::read_to_string(&marker) {
             let path_str = saved.trim();
@@ -35,7 +28,7 @@ pub fn resolve_project_dir(app: &tauri::AppHandle) -> PathBuf {
         }
     }
 
-    // 3. Walk up from cwd
+    // 2. Walk up from cwd
     if let Some(dir) = crate::config::find_project_dir_from_cwd() {
         save_project_dir(app, &dir);
         return dir;

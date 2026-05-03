@@ -43,8 +43,6 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../../docker-compose.yml": "docker-compose.yml",
-      "../../Dockerfile": "Dockerfile",
       "../../.env.example": ".env.example",
       "../../setup.sh": "setup.sh",
       "../../install-local.sh": "install-local.sh"
