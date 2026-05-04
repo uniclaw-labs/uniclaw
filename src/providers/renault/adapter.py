@@ -1,11 +1,11 @@
 """Renault provider — wraps renault_api into VehicleProvider."""
 
-
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
+
 
 class RenaultProvider(VehicleProvider):
     """VehicleProvider implementation for Renault via renault-api."""
@@ -34,9 +34,7 @@ class RenaultProvider(VehicleProvider):
             from renault_api.renault_client import RenaultClient
 
             websession = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30))
-            self._client = RenaultClient(
-                websession=websession, locale=self._locale
-            )
+            self._client = RenaultClient(websession=websession, locale=self._locale)
         return self._client
 
     # ── Properties ─────────────────────────────────────────────────
@@ -82,9 +80,7 @@ class RenaultProvider(VehicleProvider):
 
             # Cache vehicles
             vehicles_resp = await self._account.get_vehicles()
-            self._vehicles_cache = (
-                vehicles_resp.vehicleLinks if vehicles_resp.vehicleLinks else []
-            )
+            self._vehicles_cache = vehicles_resp.vehicleLinks if vehicles_resp.vehicleLinks else []
 
             self._authenticated = True
             self._login_error = None
@@ -137,14 +133,10 @@ class RenaultProvider(VehicleProvider):
 
         try:
             vehicles_resp = await self._account.get_vehicles()
-            vehicle_links = (
-                vehicles_resp.vehicleLinks if vehicles_resp.vehicleLinks else []
-            )
+            vehicle_links = vehicles_resp.vehicleLinks if vehicles_resp.vehicleLinks else []
             self._vehicles_cache = vehicle_links
         except Exception as e:
-            raise VehicleApiError(
-                f"Renault failed to fetch vehicles: {e}"
-            ) from e
+            raise VehicleApiError(f"Renault failed to fetch vehicles: {e}") from e
 
         vehicles = []
         for v in vehicle_links:
@@ -197,9 +189,7 @@ class RenaultProvider(VehicleProvider):
         except VehicleApiError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Renault failed to get vehicle status: {e}"
-            ) from e
+            raise VehicleApiError(f"Renault failed to get vehicle status: {e}") from e
 
     async def _fetch_and_parse_status(self, vehicle) -> dict:
         """Fetch all status endpoints and normalize into standard dict."""
@@ -394,20 +384,18 @@ class RenaultProvider(VehicleProvider):
         except Exception as e:
             raise VehicleApiError(f"Renault stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         try:
             vehicle = await self._get_vehicle_api(vehicle_id)
             await vehicle.set_charge_mode(charge_mode="schedule_mode")
             logger.info(
                 "Renault charge limits set for %s: ac=%d, dc=%d",
-                vehicle_id, ac, dc,
+                vehicle_id,
+                ac,
+                dc,
             )
         except Exception as e:
-            raise VehicleApiError(
-                f"Renault set charge limits failed: {e}"
-            ) from e
+            raise VehicleApiError(f"Renault set charge limits failed: {e}") from e
 
     async def check_action_status(self, vehicle_id: str) -> bool:
         # Renault commands are fire-and-forget

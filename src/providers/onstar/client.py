@@ -98,9 +98,7 @@ class OnStarClient:
             data = json.loads(text)
         except (json.JSONDecodeError, ValueError):
             if resp.status >= 400:
-                raise VehicleApiError(
-                    f"GM API error (HTTP {resp.status}): {text[:500]}"
-                )
+                raise VehicleApiError(f"GM API error (HTTP {resp.status}): {text[:500]}")
             return {}
 
         if resp.status >= 400:
@@ -138,9 +136,7 @@ class OnStarClient:
             ) as resp:
                 if resp.status != 200:
                     text = await resp.text()
-                    raise AuthError(
-                        f"GM OAuth login failed (HTTP {resp.status}): {text[:500]}"
-                    )
+                    raise AuthError(f"GM OAuth login failed (HTTP {resp.status}): {text[:500]}")
                 token_data = await resp.json()
         except aiohttp.ClientError as e:
             raise AuthError(f"GM OAuth connection error: {e}") from e
@@ -218,22 +214,16 @@ class OnStarClient:
         session = await self._ensure_session()
         url = f"{GM_API_URL}/{endpoint}"
         logger.debug("GET %s", url)
-        async with session.get(
-            url, headers=self._auth_headers(), ssl=self._ssl
-        ) as resp:
+        async with session.get(url, headers=self._auth_headers(), ssl=self._ssl) as resp:
             return await self._handle_response(resp)
 
-    async def _post(
-        self, endpoint: str, body: dict | None = None, use_pin: bool = False
-    ) -> dict:
+    async def _post(self, endpoint: str, body: dict | None = None, use_pin: bool = False) -> dict:
         await self._ensure_auth()
         session = await self._ensure_session()
         url = f"{GM_API_URL}/{endpoint}"
         headers = self._command_headers() if use_pin else self._auth_headers()
         logger.debug("POST %s", url)
-        async with session.post(
-            url, json=body or {}, headers=headers, ssl=self._ssl
-        ) as resp:
+        async with session.post(url, json=body or {}, headers=headers, ssl=self._ssl) as resp:
             return await self._handle_response(resp)
 
     # ── Vehicle Discovery ───────────────────────────────────────────
@@ -407,9 +397,7 @@ class OnStarClient:
         logger.info("OnStar charge stop command sent for %s", vin)
         return data
 
-    async def set_charge_mode(
-        self, vin: str, charge_mode: str = "IMMEDIATE"
-    ) -> dict:
+    async def set_charge_mode(self, vin: str, charge_mode: str = "IMMEDIATE") -> dict:
         """Set the charge mode."""
         data = await self._post(
             f"account/vehicles/{vin}/requests",
@@ -425,14 +413,8 @@ class OnStarClient:
         if not self.last_command_id:
             return True
         try:
-            data = await self._get(
-                f"account/vehicles/{vin}/requests/{self.last_command_id}"
-            )
-            status = (
-                data.get("commandResponse", {})
-                .get("status", "")
-                .upper()
-            )
+            data = await self._get(f"account/vehicles/{vin}/requests/{self.last_command_id}")
+            status = data.get("commandResponse", {}).get("status", "").upper()
             return status in ("SUCCESS", "FAILURE", "COMPLETED")
         except VehicleApiError:
             return True

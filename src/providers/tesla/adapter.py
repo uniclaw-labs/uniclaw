@@ -1,6 +1,5 @@
 """Tesla Fleet API provider — wraps tesla_fleet_api into VehicleProvider."""
 
-
 from datetime import UTC, timedelta
 
 from uniclaw.errors import AuthError, VehicleApiError
@@ -8,6 +7,24 @@ from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
+
+# Pre-import exception classes so they are resolved once at module load time.
+# Lazy per-call imports are fragile under pytest-xdist: a parallel worker that
+# has sys.modules["tesla_fleet_api"] replaced by a MagicMock (e.g. because a
+# previous test patched it and the fixture cleanup ran in a different order)
+# would cause "ModuleNotFoundError: 'tesla_fleet_api' is not a package" deep
+# inside method bodies.  Binding the classes here, before any test can touch
+# sys.modules, avoids that entirely.
+try:
+    from tesla_fleet_api.exceptions import OAuthExpired as _OAuthExpired
+    from tesla_fleet_api.exceptions import PreconditionFailed as _PreconditionFailed
+except ImportError:  # tesla_fleet_api not installed (e.g. CI without extra deps)
+
+    class _OAuthExpired(Exception):  # type: ignore[no-redef]
+        pass
+
+    class _PreconditionFailed(Exception):  # type: ignore[no-redef]
+        pass
 
 
 def _update_env_token(env_path: str, key: str, value: str) -> None:
@@ -67,30 +84,36 @@ def _sum_energy_history(resp: object) -> dict:
     def _s(field: str) -> float:
         return sum(float(row.get(field) or 0) for row in series)
 
-    solar_wh          = _s("solar_energy_exported")
-    home_wh           = (_s("consumer_energy_imported_from_solar")
-                         + _s("consumer_energy_imported_from_grid")
-                         + _s("consumer_energy_imported_from_battery")
-                         + _s("consumer_energy_imported_from_generator"))
-    bat_charged_wh    = (_s("battery_energy_imported_from_solar")
-                         + _s("battery_energy_imported_from_grid")
-                         + _s("battery_energy_imported_from_generator"))
+    solar_wh = _s("solar_energy_exported")
+    home_wh = (
+        _s("consumer_energy_imported_from_solar")
+        + _s("consumer_energy_imported_from_grid")
+        + _s("consumer_energy_imported_from_battery")
+        + _s("consumer_energy_imported_from_generator")
+    )
+    bat_charged_wh = (
+        _s("battery_energy_imported_from_solar")
+        + _s("battery_energy_imported_from_grid")
+        + _s("battery_energy_imported_from_generator")
+    )
     bat_discharged_wh = _s("battery_energy_exported")
-    grid_in_wh        = _s("grid_energy_imported")
-    grid_out_wh       = (_s("grid_energy_exported_from_solar")
-                         + _s("grid_energy_exported_from_battery")
-                         + _s("grid_energy_exported_from_generator"))
+    grid_in_wh = _s("grid_energy_imported")
+    grid_out_wh = (
+        _s("grid_energy_exported_from_solar")
+        + _s("grid_energy_exported_from_battery")
+        + _s("grid_energy_exported_from_generator")
+    )
 
     def _kwh(wh: float) -> float:
         return round(wh / 1000, 3)
 
     return {
-        "generated_kwh":          _kwh(solar_wh),
-        "home_used_kwh":          _kwh(home_wh),
-        "battery_charged_kwh":    _kwh(bat_charged_wh),
+        "generated_kwh": _kwh(solar_wh),
+        "home_used_kwh": _kwh(home_wh),
+        "battery_charged_kwh": _kwh(bat_charged_wh),
         "battery_discharged_kwh": _kwh(bat_discharged_wh),
-        "grid_imported_kwh":      _kwh(grid_in_wh),
-        "grid_exported_kwh":      _kwh(grid_out_wh),
+        "grid_imported_kwh": _kwh(grid_in_wh),
+        "grid_exported_kwh": _kwh(grid_out_wh),
     }
 
 
@@ -125,6 +148,7 @@ class TeslaProvider(VehicleProvider):
         try:
             import json
             from pathlib import Path
+
             p = Path(self._token_cache_path)
             if p.exists():
                 data = json.loads(p.read_text())
@@ -141,12 +165,17 @@ class TeslaProvider(VehicleProvider):
         try:
             import json
             from pathlib import Path
+
             p = Path(self._token_cache_path)
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_text(json.dumps({
-                "access_token": self._access_token,
-                "refresh_token": self._refresh_token,
-            }))
+            p.write_text(
+                json.dumps(
+                    {
+                        "access_token": self._access_token,
+                        "refresh_token": self._refresh_token,
+                    }
+                )
+            )
             logger.info("Tesla: token cache saved to %s", self._token_cache_path)
         except Exception as e:
             logger.warning("Tesla: could not save token cache: %s", e)
@@ -234,7 +263,9 @@ class TeslaProvider(VehicleProvider):
             try:
                 from .fleet_auth import FleetAPIAuthenticator
 
-                auth = FleetAPIAuthenticator(self._client_id, self._client_secret, self._fleet_region)
+                auth = FleetAPIAuthenticator(
+                    self._client_id, self._client_secret, self._fleet_region
+                )
                 partner_token = await auth.get_partner_token()
                 # Store as the working token for now (partner-scoped, read-only)
                 self._access_token = partner_token
@@ -245,8 +276,6 @@ class TeslaProvider(VehicleProvider):
                 self._login_error = str(e)
                 raise AuthError(f"Tesla Fleet API partner token exchange failed: {e}") from e
 
-        from tesla_fleet_api.exceptions import OAuthExpired as _OAuthExpired
-        from tesla_fleet_api.exceptions import PreconditionFailed as _PreconditionFailed
         try:
             api = self._ensure_api()
             # Verify the token works by fetching the products list (includes cars +
@@ -269,7 +298,9 @@ class TeslaProvider(VehicleProvider):
                 except Exception as retry_err:
                     self._authenticated = False
                     self._login_error = str(retry_err)
-                    raise AuthError(f"Tesla authentication failed after token rotation: {retry_err}") from retry_err
+                    raise AuthError(
+                        f"Tesla authentication failed after token rotation: {retry_err}"
+                    ) from retry_err
             self._authenticated = False
             self._login_error = str(e)
             raise AuthError(f"Tesla authentication failed: {e}") from e
@@ -279,7 +310,9 @@ class TeslaProvider(VehicleProvider):
             # token lacks the required scopes.  The tokens themselves are valid;
             # do NOT raise so the OAuth callback can still return them to the caller.
             self._authenticated = False
-            self._login_error = "Fleet API precondition not met — run register_app.py to register your app domain"
+            self._login_error = (
+                "Fleet API precondition not met — run register_app.py to register your app domain"
+            )
             logger.warning(
                 "Tesla Fleet: PreconditionFailed from products() — "
                 "app may not be registered. Tokens are saved; run register_app.py."
@@ -296,7 +329,6 @@ class TeslaProvider(VehicleProvider):
         pass
 
     async def refresh_session(self) -> bool:
-        from tesla_fleet_api.exceptions import OAuthExpired as _OAuthExpired
         try:
             api = self._ensure_api()
             await api.products()
@@ -318,7 +350,9 @@ class TeslaProvider(VehicleProvider):
                     return False
             self._authenticated = False
             self._login_error = "OAuthExpired — token refresh unavailable"
-            logger.error("Tesla session refresh failed: OAuthExpired and refresh token not available")
+            logger.error(
+                "Tesla session refresh failed: OAuthExpired and refresh token not available"
+            )
             return False
         except Exception as e:
             self._authenticated = False
@@ -387,10 +421,9 @@ class TeslaProvider(VehicleProvider):
     # ── Vehicle Commands ───────────────────────────────────────────
 
     async def get_vehicle_status(self, vehicle_id: str) -> dict:
-        from tesla_fleet_api.exceptions import OAuthExpired
         try:
             return await self._get_vehicle_status_inner(vehicle_id)
-        except OAuthExpired:
+        except _OAuthExpired:
             if await self._try_refresh_token():
                 return await self._get_vehicle_status_inner(vehicle_id)
             raise VehicleApiError("Tesla token expired and could not be refreshed")
@@ -400,7 +433,7 @@ class TeslaProvider(VehicleProvider):
     async def _get_vehicle_status_inner(self, vehicle_id: str) -> dict:
         api = self._ensure_api()
         if vehicle_id.startswith(self._ENERGY_PREFIX):
-            site_id = int(vehicle_id[len(self._ENERGY_PREFIX):])
+            site_id = int(vehicle_id[len(self._ENERGY_PREFIX) :])
             site = api.energySites.create(site_id)
 
             import asyncio as _asyncio
@@ -418,12 +451,12 @@ class TeslaProvider(VehicleProvider):
             _site_tz_name = "UTC"
             if isinstance(info_resp_pre, dict):
                 _site_tz_name = (
-                    info_resp_pre.get("response", {}).get("installation_time_zone")
-                    or "UTC"
+                    info_resp_pre.get("response", {}).get("installation_time_zone") or "UTC"
                 )
 
             import zoneinfo as _zi
             from datetime import datetime
+
             try:
                 _local_tz = _zi.ZoneInfo(_site_tz_name)
             except Exception:
@@ -432,26 +465,31 @@ class TeslaProvider(VehicleProvider):
             today = datetime.now(_local_tz).date()
             # Tesla calendar_history requires full ISO 8601 datetimes; pass the site tz
             # so Tesla aligns aggregation buckets to the correct calendar day.
-            end_dt      = f"{today.isoformat()}T23:59:59.999Z"
-            day_start   = f"{today.isoformat()}T00:00:00.000Z"
-            week_start  = f"{(today - timedelta(days=today.weekday())).isoformat()}T00:00:00.000Z"
+            end_dt = f"{today.isoformat()}T23:59:59.999Z"
+            day_start = f"{today.isoformat()}T00:00:00.000Z"
+            week_start = f"{(today - timedelta(days=today.weekday())).isoformat()}T00:00:00.000Z"
             month_start = f"{today.replace(day=1).isoformat()}T00:00:00.000Z"
 
             results = await _asyncio.gather(
-                site.energy_history(period="day",   start_date=day_start,   end_date=end_dt, time_zone=_site_tz_name),
-                site.energy_history(period="week",  start_date=week_start,  end_date=end_dt, time_zone=_site_tz_name),
-                site.energy_history(period="month", start_date=month_start, end_date=end_dt, time_zone=_site_tz_name),
+                site.energy_history(
+                    period="day", start_date=day_start, end_date=end_dt, time_zone=_site_tz_name
+                ),
+                site.energy_history(
+                    period="week", start_date=week_start, end_date=end_dt, time_zone=_site_tz_name
+                ),
+                site.energy_history(
+                    period="month", start_date=month_start, end_date=end_dt, time_zone=_site_tz_name
+                ),
                 return_exceptions=True,
             )
             live_resp, info_resp = live_resp_pre, info_resp_pre
             hist_day, hist_week, hist_month = results
 
-            live  = live_resp.get("response", {}) if isinstance(live_resp, dict) else {}
-            info  = info_resp.get("response", {}) if isinstance(info_resp, dict) else {}
+            live = live_resp.get("response", {}) if isinstance(live_resp, dict) else {}
+            info = info_resp.get("response", {}) if isinstance(info_resp, dict) else {}
 
             # If live_status or site_info failed with OAuthExpired, re-raise so the
             # outer get_vehicle_status() can refresh the token and retry.
-            from tesla_fleet_api.exceptions import OAuthExpired as _OAuthExpired
             for _res in (live_resp, info_resp):
                 if isinstance(_res, _OAuthExpired):
                     raise _res
@@ -459,13 +497,15 @@ class TeslaProvider(VehicleProvider):
             # Log any energy_history failures so they're visible in the backend logs
             for label, res in (("day", hist_day), ("week", hist_week), ("month", hist_month)):
                 if isinstance(res, Exception):
-                    logger.warning("Tesla energy_history(%s) failed: %s: %s", label, type(res).__name__, res)
+                    logger.warning(
+                        "Tesla energy_history(%s) failed: %s: %s", label, type(res).__name__, res
+                    )
 
             status = self._parse_energy_status(live, info)
             status["energy"] = {
                 "periods": {
                     "today": _sum_energy_history(hist_day),
-                    "week":  _sum_energy_history(hist_week),
+                    "week": _sum_energy_history(hist_week),
                     "month": _sum_energy_history(hist_month),
                 }
             }
@@ -483,9 +523,7 @@ class TeslaProvider(VehicleProvider):
             await api.vehicles.createFleet(vehicle_id).wake_up()
             logger.info("Tesla wake-up command sent for %s", vehicle_id)
         except Exception as e:
-            raise VehicleApiError(
-                f"Tesla failed to refresh vehicle data: {e}"
-            ) from e
+            raise VehicleApiError(f"Tesla failed to refresh vehicle data: {e}") from e
 
     async def lock(self, vehicle_id: str) -> None:
         if vehicle_id.startswith(self._ENERGY_PREFIX):
@@ -599,9 +637,7 @@ class TeslaProvider(VehicleProvider):
         except Exception as e:
             raise VehicleApiError(f"Tesla stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         if vehicle_id.startswith(self._ENERGY_PREFIX):
             raise VehicleApiError("Use set_charge_limits on your car, not on the Powerwall")
         try:
@@ -610,14 +646,14 @@ class TeslaProvider(VehicleProvider):
             await api.vehicles.createFleet(vehicle_id).set_charge_limit(percent=ac)
             logger.info(
                 "Tesla charge limit set for %s: ac=%d, dc=%d",
-                vehicle_id, ac, dc,
+                vehicle_id,
+                ac,
+                dc,
             )
         except VehicleApiError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Tesla set charge limits failed: {e}"
-            ) from e
+            raise VehicleApiError(f"Tesla set charge limits failed: {e}") from e
 
     async def check_action_status(self, vehicle_id: str) -> bool:
         # Tesla commands are fire-and-forget via Fleet API
@@ -637,21 +673,21 @@ class TeslaProvider(VehicleProvider):
     def _parse_energy_status(live: dict, info: dict) -> dict:
         """Parse Powerwall live_status + site_info into a normalized status dict."""
         # ── Real-time power flow (watts) ───────────────────────────
-        solar_w       = live.get("solar_power", 0) or 0
-        battery_w     = live.get("battery_power", 0) or 0   # negative = charging
-        load_w        = live.get("load_power", 0) or 0
-        grid_w        = live.get("grid_power", 0) or 0      # negative = exporting
-        generator_w   = live.get("generator_power", 0) or 0
-        pct_charged   = live.get("percentage_charged")
-        grid_status   = live.get("grid_status", "")
+        solar_w = live.get("solar_power", 0) or 0
+        battery_w = live.get("battery_power", 0) or 0  # negative = charging
+        load_w = live.get("load_power", 0) or 0
+        grid_w = live.get("grid_power", 0) or 0  # negative = exporting
+        generator_w = live.get("generator_power", 0) or 0
+        pct_charged = live.get("percentage_charged")
+        grid_status = live.get("grid_status", "")
         island_status = live.get("island_status", "")
-        storm_mode    = live.get("storm_mode_active", False)
+        storm_mode = live.get("storm_mode_active", False)
 
-        is_charging  = battery_w < 0
-        is_on_grid   = island_status == "on_grid"
+        is_charging = battery_w < 0
+        is_on_grid = island_status == "on_grid"
         is_exporting = grid_w < 0
         battery_flow = "charging" if is_charging else ("discharging" if battery_w > 0 else "idle")
-        grid_flow    = "exporting" if is_exporting else ("importing" if grid_w > 0 else "idle")
+        grid_flow = "exporting" if is_exporting else ("importing" if grid_w > 0 else "idle")
 
         # Self-powered estimate: fraction of home load met without grid import
         self_powered_pct: float | None = None
@@ -661,15 +697,15 @@ class TeslaProvider(VehicleProvider):
 
         # ── Static site config ─────────────────────────────────────
         components = info.get("components", {})
-        gateways   = components.get("gateways", [])
+        gateways = components.get("gateways", [])
         total_capacity_wh = sum(g.get("nameplate_energy_watts", 0) for g in gateways) or None
 
         backup_reserve_pct = info.get("backup_reserve_percent")
-        operation_mode     = info.get("default_real_mode", "")
-        site_name          = info.get("site_name", "")
-        has_solar          = components.get("solar", False)
-        part_names         = [g.get("part_name", "") for g in gateways]
-        firmware_versions  = [g.get("firmware_version", "") for g in gateways]
+        operation_mode = info.get("default_real_mode", "")
+        site_name = info.get("site_name", "")
+        has_solar = components.get("solar", False)
+        part_names = [g.get("part_name", "") for g in gateways]
+        firmware_versions = [g.get("firmware_version", "") for g in gateways]
 
         return {
             # ── Cross-provider normalized fields ───────────────────
@@ -685,36 +721,35 @@ class TeslaProvider(VehicleProvider):
             "odometer": None,
             "ev_range": None,
             "ac_charge_limit": backup_reserve_pct,
-
             # ── Real-time power flow (VehicleStatus.power shape) ──
             "power": {
                 "home_load_kw": round(load_w / 1000, 3),
-                "solar_kw":     round(solar_w / 1000, 3),
-                "battery_kw":   round(abs(battery_w) / 1000, 3),
-                "grid_kw":      round(abs(grid_w) / 1000, 3),
+                "solar_kw": round(solar_w / 1000, 3),
+                "battery_kw": round(abs(battery_w) / 1000, 3),
+                "grid_kw": round(abs(grid_w) / 1000, 3),
                 "battery_flow": battery_flow,
-                "grid_flow":    grid_flow,
+                "grid_flow": grid_flow,
             },
-
             # ── Impact / sustainability (VehicleStatus.impact shape) ─
             "impact": {
                 "self_powered_percent_estimate": self_powered_pct,
-                "operation_mode":    operation_mode,
+                "operation_mode": operation_mode,
                 "storm_mode_active": storm_mode,
-                "is_on_grid":        is_on_grid,
-                "grid_status":       grid_status,
-                "island_status":     island_status,
+                "is_on_grid": is_on_grid,
+                "grid_status": grid_status,
+                "island_status": island_status,
             },
-
             # ── Static site config ─────────────────────────────────
             "site": {
-                "name":               site_name,
+                "name": site_name,
                 "backup_reserve_pct": backup_reserve_pct,
-                "total_capacity_kwh": round(total_capacity_wh / 1000, 1) if total_capacity_wh else None,
-                "has_solar":          has_solar,
-                "hardware":           part_names,
-                "firmware":           firmware_versions,
-                "generator_kw":       round(generator_w / 1000, 3),
+                "total_capacity_kwh": round(total_capacity_wh / 1000, 1)
+                if total_capacity_wh
+                else None,
+                "has_solar": has_solar,
+                "hardware": part_names,
+                "firmware": firmware_versions,
+                "generator_kw": round(generator_w / 1000, 3),
             },
         }
 
@@ -787,9 +822,9 @@ class TeslaProvider(VehicleProvider):
 
             try:
                 # Tesla timestamps are Unix milliseconds
-                last_synced = datetime.fromtimestamp(
-                    timestamp / 1000, tz=UTC
-                ).strftime("%Y-%m-%dT%H:%M:%SZ")
+                last_synced = datetime.fromtimestamp(timestamp / 1000, tz=UTC).strftime(
+                    "%Y-%m-%dT%H:%M:%SZ"
+                )
             except (TypeError, ValueError, OSError):
                 last_synced = str(timestamp)
 
@@ -797,9 +832,7 @@ class TeslaProvider(VehicleProvider):
             "battery_percent": battery_percent,
             "is_charging": is_charging,
             "is_plugged_in": is_plugged_in,
-            "battery_preconditioning": charge_state.get(
-                "preconditioning_enabled", False
-            ),
+            "battery_preconditioning": charge_state.get("preconditioning_enabled", False),
             "charge_remaining_minutes": charge_remaining_minutes,
             "charge_limits": {"ac": ac_limit, "dc": ac_limit},
             "ev_range_miles": ev_range_miles,

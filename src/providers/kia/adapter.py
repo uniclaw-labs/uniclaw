@@ -14,6 +14,7 @@ logger = get_logger(__name__)
 
 T = TypeVar("T")
 
+
 class KiaProvider(VehicleProvider):
     """VehicleProvider implementation for Kia Connect USA."""
 
@@ -112,7 +113,8 @@ class KiaProvider(VehicleProvider):
 
     async def get_vehicle_status(self, vehicle_id: str) -> dict:
         raw = await self._with_retry(
-            self._auth.client.get_cached_vehicle_status, vehicle_id,
+            self._auth.client.get_cached_vehicle_status,
+            vehicle_id,
         )
         return self._parse_status(raw)
 
@@ -162,12 +164,12 @@ class KiaProvider(VehicleProvider):
     async def stop_charge(self, vehicle_id: str) -> None:
         await self._with_retry(self._auth.client.stop_charge, vehicle_id)
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         await self._with_retry(
             self._auth.client.set_charge_limits,
-            vehicle_id=vehicle_id, ac_limit=ac, dc_limit=dc,
+            vehicle_id=vehicle_id,
+            ac_limit=ac,
+            dc_limit=dc,
         )
 
     async def check_action_status(self, vehicle_id: str) -> bool:
@@ -231,16 +233,16 @@ class KiaProvider(VehicleProvider):
             "climate_temp": _deep_get(climate, "airTemp.value"),
             "defrost_on": climate.get("defrost"),
             "location": {"lat": loc.get("lat"), "lon": loc.get("lon")},
-            "odometer": _deep_get(
-                raw, "vehicleConfig.vehicleDetail.vehicle.mileage"
-            ),
+            "odometer": _deep_get(raw, "vehicleConfig.vehicleDetail.vehicle.mileage"),
             "battery_12v_percent": _deep_get(vs, "batteryStatus.stateOfCharge"),
             "tire_pressure_warning": _deep_get(vs, "tirePressure.all"),
             "low_fuel_light": vs.get("lowFuelLight"),
             "last_synced": _deep_get(vs, "syncDate.utc"),
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _deep_get(data: dict, path: str, default=None):
     """Safely traverse nested dicts: _deep_get(d, 'a.b.c') == d['a']['b']['c']."""
@@ -253,6 +255,7 @@ def _deep_get(data: dict, path: str, default=None):
         if data is None:
             return default
     return data
+
 
 def _safe_list_get(lst: list, idx: int, default=None):
     try:

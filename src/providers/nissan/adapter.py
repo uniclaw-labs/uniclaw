@@ -1,6 +1,5 @@
 """Nissan Connect provider — wraps NissanClient into VehicleProvider."""
 
-
 from providers._utils import safe_float as _safe_float
 from providers._utils import safe_int as _safe_int
 from uniclaw.errors import AuthError, VehicleApiError
@@ -10,6 +9,7 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 from .client import NissanClient
 
 logger = get_logger(__name__)
+
 
 class NissanProvider(VehicleProvider):
     """VehicleProvider implementation for Nissan Connect / Carwings."""
@@ -137,9 +137,7 @@ class NissanProvider(VehicleProvider):
         except AuthError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Failed to get Nissan vehicle status: {e}"
-            ) from e
+            raise VehicleApiError(f"Failed to get Nissan vehicle status: {e}") from e
 
     async def refresh_vehicle_data(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -151,9 +149,7 @@ class NissanProvider(VehicleProvider):
         except AuthError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Failed to refresh Nissan vehicle data: {e}"
-            ) from e
+            raise VehicleApiError(f"Failed to refresh Nissan vehicle data: {e}") from e
 
     async def lock(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -197,9 +193,7 @@ class NissanProvider(VehicleProvider):
 
         try:
             await self._client.start_climate(vehicle_id, temp=temp)
-            logger.info(
-                "Nissan climate start sent for %s (temp=%d F)", vehicle_id, temp
-            )
+            logger.info("Nissan climate start sent for %s (temp=%d F)", vehicle_id, temp)
         except AuthError:
             raise
         except Exception as e:
@@ -233,13 +227,9 @@ class NissanProvider(VehicleProvider):
         if not self._authenticated:
             raise AuthError("Not authenticated with Nissan Connect")
 
-        logger.warning(
-            "Nissan Leaf does not support remote charge stop for %s", vehicle_id
-        )
+        logger.warning("Nissan Leaf does not support remote charge stop for %s", vehicle_id)
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         # Nissan Leaf does not support setting charge limits via Carwings API
         logger.warning(
             "Nissan Leaf does not support setting charge limits via API "
@@ -298,9 +288,7 @@ class NissanProvider(VehicleProvider):
         battery_data.get("CruisingRangeAcOn", "")
         cruising_range_ac_off = battery_data.get("CruisingRangeAcOff", "")
         ev_range_meters = _safe_float(cruising_range_ac_off)
-        ev_range_miles = (
-            round(ev_range_meters / 1609.34, 1) if ev_range_meters else None
-        )
+        ev_range_miles = round(ev_range_meters / 1609.34, 1) if ev_range_meters else None
 
         # Location (not available from battery endpoint)
         location = {"lat": None, "lon": None}
@@ -341,5 +329,5 @@ class NissanProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
-# ── Helpers ─────────────────────────────────────────────────────────
 
+# ── Helpers ─────────────────────────────────────────────────────────

@@ -47,6 +47,7 @@ def __getattr__(name: str):
     }
     if name in _lazy:
         import importlib
+
         module = importlib.import_module(_lazy[name], __package__)
         return getattr(module, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

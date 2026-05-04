@@ -58,9 +58,10 @@ class LaunchRequestHandler(AbstractRequestHandler):
         else:
             speech_text = f"Welcome to UniClaw. {speech.multi_vehicle_prompt(vehicles)}"
         return (
-            handler_input.response_builder
-            .speak(speech_text)
-            .ask("You can ask me to check your car's status, lock or unlock, start climate, or check the battery.")
+            handler_input.response_builder.speak(speech_text)
+            .ask(
+                "You can ask me to check your car's status, lock or unlock, start climate, or check the battery."
+            )
             .set_card(SimpleCard("UniClaw", speech_text))
             .response
         )
@@ -81,8 +82,7 @@ class GetStatusIntentHandler(AbstractRequestHandler):
             logger.exception("Failed to get vehicle status")
             speech_text = speech.error_response()
         return (
-            handler_input.response_builder
-            .speak(speech_text)
+            handler_input.response_builder.speak(speech_text)
             .set_card(SimpleCard("Vehicle Status", speech_text))
             .response
         )
@@ -102,7 +102,11 @@ class LockVehicleIntentHandler(AbstractRequestHandler):
         except Exception:
             logger.exception("Failed to lock vehicle")
             speech_text = speech.error_response()
-        return handler_input.response_builder.speak(speech_text).set_card(SimpleCard("Lock", speech_text)).response
+        return (
+            handler_input.response_builder.speak(speech_text)
+            .set_card(SimpleCard("Lock", speech_text))
+            .response
+        )
 
 
 class UnlockVehicleIntentHandler(AbstractRequestHandler):
@@ -119,7 +123,11 @@ class UnlockVehicleIntentHandler(AbstractRequestHandler):
         except Exception:
             logger.exception("Failed to unlock vehicle")
             speech_text = speech.error_response()
-        return handler_input.response_builder.speak(speech_text).set_card(SimpleCard("Unlock", speech_text)).response
+        return (
+            handler_input.response_builder.speak(speech_text)
+            .set_card(SimpleCard("Unlock", speech_text))
+            .response
+        )
 
 
 class StartClimateIntentHandler(AbstractRequestHandler):
@@ -147,7 +155,11 @@ class StartClimateIntentHandler(AbstractRequestHandler):
         except Exception:
             logger.exception("Failed to start climate")
             speech_text = speech.error_response()
-        return handler_input.response_builder.speak(speech_text).set_card(SimpleCard("Climate", speech_text)).response
+        return (
+            handler_input.response_builder.speak(speech_text)
+            .set_card(SimpleCard("Climate", speech_text))
+            .response
+        )
 
 
 class StopClimateIntentHandler(AbstractRequestHandler):
@@ -164,7 +176,11 @@ class StopClimateIntentHandler(AbstractRequestHandler):
         except Exception:
             logger.exception("Failed to stop climate")
             speech_text = speech.error_response()
-        return handler_input.response_builder.speak(speech_text).set_card(SimpleCard("Climate", speech_text)).response
+        return (
+            handler_input.response_builder.speak(speech_text)
+            .set_card(SimpleCard("Climate", speech_text))
+            .response
+        )
 
 
 class StartChargeIntentHandler(AbstractRequestHandler):
@@ -181,7 +197,11 @@ class StartChargeIntentHandler(AbstractRequestHandler):
         except Exception:
             logger.exception("Failed to start charge")
             speech_text = speech.error_response()
-        return handler_input.response_builder.speak(speech_text).set_card(SimpleCard("Charging", speech_text)).response
+        return (
+            handler_input.response_builder.speak(speech_text)
+            .set_card(SimpleCard("Charging", speech_text))
+            .response
+        )
 
 
 class StopChargeIntentHandler(AbstractRequestHandler):
@@ -198,7 +218,11 @@ class StopChargeIntentHandler(AbstractRequestHandler):
         except Exception:
             logger.exception("Failed to stop charge")
             speech_text = speech.error_response()
-        return handler_input.response_builder.speak(speech_text).set_card(SimpleCard("Charging", speech_text)).response
+        return (
+            handler_input.response_builder.speak(speech_text)
+            .set_card(SimpleCard("Charging", speech_text))
+            .response
+        )
 
 
 class GetLocationIntentHandler(AbstractRequestHandler):
@@ -215,7 +239,11 @@ class GetLocationIntentHandler(AbstractRequestHandler):
         except Exception:
             logger.exception("Failed to get location")
             speech_text = speech.error_response()
-        return handler_input.response_builder.speak(speech_text).set_card(SimpleCard("Location", speech_text)).response
+        return (
+            handler_input.response_builder.speak(speech_text)
+            .set_card(SimpleCard("Location", speech_text))
+            .response
+        )
 
 
 class SelectVehicleIntentHandler(AbstractRequestHandler):
@@ -245,7 +273,11 @@ class SelectVehicleIntentHandler(AbstractRequestHandler):
         else:
             speech_text = f"I couldn't find a vehicle matching '{query}'. {speech.multi_vehicle_prompt(vehicles)}"
 
-        return handler_input.response_builder.speak(speech_text).ask("What would you like to do?").response
+        return (
+            handler_input.response_builder.speak(speech_text)
+            .ask("What would you like to do?")
+            .response
+        )
 
 
 class HelpIntentHandler(AbstractRequestHandler):
@@ -263,7 +295,9 @@ class HelpIntentHandler(AbstractRequestHandler):
 
 class CancelStopIntentHandler(AbstractRequestHandler):
     def can_handle(self, handler_input: HandlerInput) -> bool:
-        return is_intent_name("AMAZON.CancelIntent")(handler_input) or is_intent_name("AMAZON.StopIntent")(handler_input)
+        return is_intent_name("AMAZON.CancelIntent")(handler_input) or is_intent_name(
+            "AMAZON.StopIntent"
+        )(handler_input)
 
     def handle(self, handler_input: HandlerInput) -> Response:
         return handler_input.response_builder.speak("Goodbye!").response

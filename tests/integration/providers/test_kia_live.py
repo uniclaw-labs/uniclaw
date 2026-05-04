@@ -23,6 +23,7 @@ pytestmark = pytest.mark.integration
 
 # ── Session-scoped provider (one auth per test run) ───────────────────
 
+
 @pytest.fixture(scope="session")
 def kia_provider():
     creds = require_env("KIA_USERNAME", "KIA_PASSWORD", "KIA_VEHICLE_ID")
@@ -44,6 +45,7 @@ async def authenticated_kia(kia_provider):
 
 
 # ── Read-only tests ───────────────────────────────────────────────────
+
 
 async def test_kia_authenticate(authenticated_kia):
     """Live: authenticate() returns True and provider.authenticated is True."""
@@ -78,6 +80,7 @@ async def test_kia_refresh_session(authenticated_kia):
 
 
 # ── Write tests (require ALLOW_WRITE=1) ───────────────────────────────
+
 
 class TestKiaWriteCommands:
     """Destructive tests: change vehicle state. Require ALLOW_WRITE=1."""

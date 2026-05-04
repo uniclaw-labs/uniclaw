@@ -21,12 +21,27 @@ from uniclaw.errors import AuthError, VehicleApiError
 # -- Shared helpers --------------------------------------------------------
 
 EXPECTED_STATUS_KEYS_LOCAL = {
-    "battery_percent", "is_charging", "is_plugged_in", "battery_preconditioning",
-    "charge_remaining_minutes", "charge_limits", "ev_range_miles",
-    "fuel_range_miles", "total_range_miles", "doors_locked", "doors",
-    "engine_on", "climate_on", "climate_temp", "defrost_on", "location",
-    "odometer", "battery_12v_percent", "tire_pressure_warning",
-    "low_fuel_light", "last_synced",
+    "battery_percent",
+    "is_charging",
+    "is_plugged_in",
+    "battery_preconditioning",
+    "charge_remaining_minutes",
+    "charge_limits",
+    "ev_range_miles",
+    "fuel_range_miles",
+    "total_range_miles",
+    "doors_locked",
+    "doors",
+    "engine_on",
+    "climate_on",
+    "climate_temp",
+    "defrost_on",
+    "location",
+    "odometer",
+    "battery_12v_percent",
+    "tire_pressure_warning",
+    "low_fuel_light",
+    "last_synced",
 }
 EXPECTED_DOOR_KEYS_LOCAL = {"front_left", "front_right", "back_left", "back_right", "trunk", "hood"}
 
@@ -68,7 +83,6 @@ def _make_custom_provider(cls, *, authenticated=True):
     return obj
 
 
-
 import ssl
 import time
 
@@ -98,7 +112,6 @@ def _make_custom(cls, **extra):
     return obj
 
 
-
 # Patch SSL globally so no real SSL context is created
 _mock_ssl = MagicMock(spec=ssl.SSLContext)
 
@@ -120,6 +133,7 @@ def _make(cls, *, authenticated=True):
 
 # ── Client Tests ────────────────────────────────────────────────
 
+
 # Source: tests/test_custom_clients.py
 class TestSeatClient:
     """SEAT-specific tests: VW Group auth, _request helpers, commands."""
@@ -128,11 +142,16 @@ class TestSeatClient:
     def client(self):
         with patch("providers.seat.client._build_ssl_context", return_value=MagicMock()):
             from providers.seat.client import SeatClient
+
             return SeatClient("user", "pass")
 
     @pytest.mark.asyncio
     async def test_get_auth_code_from_redirect(self, client):
-        resp = MockResponse(302, text="", headers={"Location": "seatconnect://identity-kit/login?code=SEAT_CODE_123&state=s"})
+        resp = MockResponse(
+            302,
+            text="",
+            headers={"Location": "seatconnect://identity-kit/login?code=SEAT_CODE_123&state=s"},
+        )
         session = make_multi_response_session([resp])
         client._session = session
         code = await client._get_auth_code()
@@ -148,9 +167,10 @@ class TestSeatClient:
 
     @pytest.mark.asyncio
     async def test_exchange_auth_code_success(self, client):
-        session = make_mock_session(200, json_data={
-            "access_token": "seat-tok", "refresh_token": "seat-ref", "expires_in": 3600
-        })
+        session = make_mock_session(
+            200,
+            json_data={"access_token": "seat-tok", "refresh_token": "seat-ref", "expires_in": 3600},
+        )
         client._session = session
         await client._exchange_auth_code("CODE123")
         assert client._access_token == "seat-tok"
@@ -178,9 +198,10 @@ class TestSeatClient:
     @pytest.mark.asyncio
     async def test_refresh_session_success(self, client):
         client._refresh_token = "ref"
-        session = make_mock_session(200, json_data={
-            "access_token": "new-tok", "refresh_token": "new-ref", "expires_in": 3600
-        })
+        session = make_mock_session(
+            200,
+            json_data={"access_token": "new-tok", "refresh_token": "new-ref", "expires_in": 3600},
+        )
         client._session = session
         result = await client.refresh_session()
         assert result is True
@@ -215,7 +236,9 @@ class TestSeatClient:
             await client._ensure_token()
 
     def test_extract_tokens(self, client):
-        client._extract_tokens({"access_token": "at", "refresh_token": "rt", "id_token": "idt", "expires_in": 1800})
+        client._extract_tokens(
+            {"access_token": "at", "refresh_token": "rt", "id_token": "idt", "expires_in": 1800}
+        )
         assert client._access_token == "at"
         assert client._refresh_token == "rt"
         assert client._id_token == "idt"
@@ -228,9 +251,9 @@ class TestSeatClient:
     async def test_get_vehicles(self, client):
         client._access_token = "tok"
         client._token_expiry = time.time() + 3600
-        session = make_mock_session(200, json_data={
-            "userVehicles": {"vehicle": [{"vin": "SEAT1"}]}
-        })
+        session = make_mock_session(
+            200, json_data={"userVehicles": {"vehicle": [{"vin": "SEAT1"}]}}
+        )
         client._session = session
         vehicles = await client.get_vehicles()
         assert len(vehicles) == 1
@@ -313,7 +336,9 @@ class TestSeatClient:
         client.last_action_id = "a1"
         client._access_token = "tok"
         client._token_expiry = time.time() + 3600
-        session = make_mock_session(200, json_data={"requestStatusResponse": {"status": "successful"}})
+        session = make_mock_session(
+            200, json_data={"requestStatusResponse": {"status": "successful"}}
+        )
         client._session = session
         result = await client.check_action_status("VIN1")
         assert result is True
@@ -340,6 +365,7 @@ class TestSeatClient:
 class TestSeatClient_ClientDeep2:
     def _make(self):
         from providers.seat.client import SeatClient
+
         c = _make_client(SeatClient)
         c.username = "user"
         c.password = "pass"
@@ -351,6 +377,7 @@ class TestSeatClient_ClientDeep2:
     # Lines 40-41: _build_ssl_context
     def test_build_ssl_context(self):
         from providers.seat.client import _build_ssl_context
+
         ctx = _build_ssl_context()
         assert ctx is _mock_ssl
 
@@ -411,7 +438,7 @@ class TestSeatClient_ClientDeep2:
         # The POST returns 200 with code in body
         resp_mock = MockResponse(
             200,
-            text='some line\nredirect code=ABCDEF12345678&state=xyz\nmore',
+            text="some line\nredirect code=ABCDEF12345678&state=xyz\nmore",
         )
         session.post = MagicMock(return_value=resp_mock)
         c._session = session
@@ -471,6 +498,7 @@ class TestSeatClientGap:
 
     async def test_authenticate_generic_exception(self):
         from providers.seat.client import SeatClient
+
         client = SeatClient.__new__(SeatClient)
         client._username = "u"
         client._password = "p"
@@ -483,8 +511,8 @@ class TestSeatClientGap:
             await client.authenticate()
 
 
-
 # ── Adapter: Lifecycle & Discovery ──────────────────────────────
+
 
 # Source: tests/test_providers_adapters.py
 class TestSeatProvider:
@@ -541,6 +569,7 @@ class TestSeatProvider:
 class TestSeatAdapter:
     def _make_provider(self):
         from providers.seat.adapter import SeatProvider
+
         p = SeatProvider.__new__(SeatProvider)
         p._client = AsyncMock()
         p._authenticated = True
@@ -549,6 +578,7 @@ class TestSeatAdapter:
 
     def test_parse_status_full(self):
         from providers.seat.adapter import SeatProvider
+
         status = {
             "StoredVehicleDataResponse": {
                 "vehicleData": {
@@ -631,15 +661,21 @@ class TestSeatAdapter:
 
     def test_parse_status_empty(self):
         from providers.seat.adapter import SeatProvider
+
         result = SeatProvider._parse_status({}, {}, {}, {})
         _assert_normalized(result)
 
     def test_parse_status_ev_only_range(self):
         from providers.seat.adapter import SeatProvider
+
         charger = {
-            "charger": {"status": {"chargingStatusData": {
-                "cruisingRangeStatusData": {"primaryEngineRange": {"content": 200}}
-            }}},
+            "charger": {
+                "status": {
+                    "chargingStatusData": {
+                        "cruisingRangeStatusData": {"primaryEngineRange": {"content": 200}}
+                    }
+                }
+            },
         }
         result = SeatProvider._parse_status({}, charger, {}, {})
         assert result["ev_range_miles"] is not None
@@ -647,10 +683,15 @@ class TestSeatAdapter:
 
     def test_parse_status_fuel_only_range(self):
         from providers.seat.adapter import SeatProvider
+
         charger = {
-            "charger": {"status": {"chargingStatusData": {
-                "cruisingRangeStatusData": {"secondaryEngineRange": {"content": 300}}
-            }}},
+            "charger": {
+                "status": {
+                    "chargingStatusData": {
+                        "cruisingRangeStatusData": {"secondaryEngineRange": {"content": 300}}
+                    }
+                }
+            },
         }
         result = SeatProvider._parse_status({}, charger, {}, {})
         assert result["fuel_range_miles"] is not None
@@ -658,14 +699,18 @@ class TestSeatAdapter:
 
     def test_parse_status_bad_climate_temp(self):
         from providers.seat.adapter import SeatProvider
+
         climater = {
-            "climater": {"status": {"temperatureStatusData": {"outdoorTemperature": {"content": "invalid"}}}},
+            "climater": {
+                "status": {"temperatureStatusData": {"outdoorTemperature": {"content": "invalid"}}}
+            },
         }
         result = SeatProvider._parse_status({}, {}, {}, climater)
         assert result["climate_temp"] is None
 
     def test_deep_get(self):
         from providers.seat.adapter import _deep_get
+
         assert _deep_get(None, "a.b") is None
         assert _deep_get({"a": "str"}, 123) is None  # non-string path
         assert _deep_get({"a": {"b": 1}}, "a.b") == 1
@@ -673,6 +718,7 @@ class TestSeatAdapter:
 
     def test_door_open(self):
         from providers.seat.adapter import _door_open
+
         assert _door_open("3") == 1
         assert _door_open("2") == 0
         assert _door_open(None) == 0
@@ -752,17 +798,13 @@ class TestSeatProviderExtended:
 
     @pytest.mark.asyncio
     async def test_authenticate_auth_error_re_raised(self, provider):
-        provider._client.authenticate = AsyncMock(
-            side_effect=AuthError("bad creds")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=AuthError("bad creds"))
         with pytest.raises(AuthError, match="bad creds"):
             await provider._do_authenticate()
 
     @pytest.mark.asyncio
     async def test_authenticate_generic_exception_wrapped(self, provider):
-        provider._client.authenticate = AsyncMock(
-            side_effect=Exception("network error")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=Exception("network error"))
         with pytest.raises(AuthError, match="SEAT authentication failed"):
             await provider._do_authenticate()
 
@@ -787,9 +829,7 @@ class TestSeatProviderExtended:
     @pytest.mark.asyncio
     async def test_get_vehicles_exception(self, provider):
         provider._authenticated = True
-        provider._client.get_vehicles = AsyncMock(
-            side_effect=Exception("API failure")
-        )
+        provider._client.get_vehicles = AsyncMock(side_effect=Exception("API failure"))
         with pytest.raises(VehicleApiError, match="SEAT failed to fetch vehicles"):
             await provider.get_vehicles()
 
@@ -823,9 +863,7 @@ class TestSeatProviderExtended:
         provider._client.get_vehicle_position = AsyncMock(
             return_value={
                 "findCarResponse": {
-                    "Position": {
-                        "carCoordinate": {"latitude": 40.0, "longitude": -3.0}
-                    }
+                    "Position": {"carCoordinate": {"latitude": 40.0, "longitude": -3.0}}
                 }
             }
         )
@@ -855,9 +893,7 @@ class TestSeatProviderExtended:
 
     @pytest.mark.asyncio
     async def test_refresh_session_exception(self, provider):
-        provider._client.refresh_session = AsyncMock(
-            side_effect=Exception("error")
-        )
+        provider._client.refresh_session = AsyncMock(side_effect=Exception("error"))
         result = await provider.refresh_session()
         assert result is False
         assert provider.authenticated is False
@@ -913,9 +949,7 @@ class TestSeatProviderDeepCoverage:
         """start_climate() calls client.start_climate()."""
         provider._client.start_climate = AsyncMock()
         await provider.start_climate("VIN1", temp=72, defrost=True)
-        provider._client.start_climate.assert_called_once_with(
-            vin="VIN1", temp_f=72, defrost=True
-        )
+        provider._client.start_climate.assert_called_once_with(vin="VIN1", temp_f=72, defrost=True)
 
     @pytest.mark.asyncio
     async def test_stop_climate_success(self, provider):
@@ -971,8 +1005,8 @@ class TestSeatProviderDeepCoverage:
         assert provider.login_error is not None
 
 
-
 # ── Adapter: Commands ───────────────────────────────────────────
+
 
 # Source: tests/test_adapter_commands.py
 class TestSeatProviderCommands:
@@ -981,6 +1015,7 @@ class TestSeatProviderCommands:
     @pytest.fixture
     def provider(self):
         from providers.seat.adapter import SeatProvider
+
         return _make_custom_provider(SeatProvider)
 
     @pytest.mark.asyncio
@@ -1003,7 +1038,9 @@ class TestSeatProviderCommands:
     async def test_start_climate_success(self, provider):
         await provider.start_climate(VID, temp=72, defrost=True)
         provider._client.start_climate.assert_awaited_once_with(
-            vin=VID, temp_f=72, defrost=True,
+            vin=VID,
+            temp_f=72,
+            defrost=True,
         )
 
     @pytest.mark.asyncio
@@ -1044,58 +1081,49 @@ class TestSeatProviderCommands:
         assert isinstance(result, dict)
 
 
-
 # ── Adapter: Status Parsing ─────────────────────────────────────
+
 
 # Source: tests/test_adapter_deep_final.py
 class TestSeatParseStatusDeep:
     def test_parse_and_helpers(self):
         from providers.seat.adapter import SeatProvider
-        _make_custom(SeatProvider)
-        assert hasattr(SeatProvider, '_parse_status')
 
+        _make_custom(SeatProvider)
+        assert hasattr(SeatProvider, "_parse_status")
 
 
 # ── Adapter: Error Handling & Auth Guards ───────────────────────
 
+
 # Source: tests/test_adapter_auth_guards.py
 class TestSeatAuthGuardsAndPassthrough:
-
     @pytest.fixture
     def provider(self):
         from providers.seat.adapter import SeatProvider
+
         return _make(SeatProvider)
 
     # Lines 141-150: inner try/except for charger, position, climater
     @pytest.mark.asyncio
     async def test_get_vehicle_status_inner_failures(self, provider):
         provider._client.get_vehicle_status = AsyncMock(return_value={})
-        provider._client.get_charger_status = AsyncMock(
-            side_effect=RuntimeError("no charger")
-        )
-        provider._client.get_vehicle_position = AsyncMock(
-            side_effect=RuntimeError("no pos")
-        )
-        provider._client.get_climater_status = AsyncMock(
-            side_effect=RuntimeError("no clim")
-        )
+        provider._client.get_charger_status = AsyncMock(side_effect=RuntimeError("no charger"))
+        provider._client.get_vehicle_position = AsyncMock(side_effect=RuntimeError("no pos"))
+        provider._client.get_climater_status = AsyncMock(side_effect=RuntimeError("no clim"))
         result = await provider.get_vehicle_status(VID)
         assert isinstance(result, dict)
 
     # Lines 153: (AuthError, VehicleApiError) passthrough
     @pytest.mark.asyncio
     async def test_get_vehicle_status_auth_passthrough(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.get_vehicle_status(VID)
 
     @pytest.mark.asyncio
     async def test_get_vehicle_status_vapi_passthrough(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=VehicleApiError("api err")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=VehicleApiError("api err"))
         with pytest.raises(VehicleApiError, match="api err"):
             await provider.get_vehicle_status(VID)
 
@@ -1161,9 +1189,10 @@ class TestSeatHelperEdgeCases:
 
     def test_deep_get_non_string_path(self):
         from providers.seat.adapter import _deep_get
+
         assert _deep_get({"a": 1}, None) is None
 
     def test_deep_get_none_data(self):
         from providers.seat.adapter import _deep_get
-        assert _deep_get(None, "a.b") is None
 
+        assert _deep_get(None, "a.b") is None

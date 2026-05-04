@@ -4,15 +4,22 @@ Source: providers/tesla/adapter.py
 """
 
 import asyncio
-import sys
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+# Pre-load tesla_fleet_api.exceptions so it is cached in sys.modules before any
+# test runs.  pytest-xdist distributes tests across multiple worker processes;
+# if a worker receives only tests that never reach a `with patch("tesla_fleet_api.*")`
+# fixture, sys.modules["tesla_fleet_api"] can be left as a MagicMock by the time
+# a method body tries to do a lazy import.  Having the real submodule cached here
+# guarantees `from tesla_fleet_api.exceptions import OAuthExpired` always resolves
+# even if the parent package entry in sys.modules has been patched.
+import tesla_fleet_api.exceptions  # noqa: F401
+
 from tests.providers.conftest import (
     EXPECTED_STATUS_KEYS,
     assert_normalized_status,
-    install_mock_module,
 )
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.provider import VehicleProvider
@@ -121,15 +128,16 @@ class TestTeslaAdapterLifecycle:
         assert p.login_error == "oops"
 
     def test_ensure_api_lazy(self):
-        install_mock_module("tesla_fleet_api")
         from providers.tesla.adapter import TeslaProvider
 
-        p = TeslaProvider.__new__(TeslaProvider)
-        p._access_token = "tok"
-        p._fleet_region = "na"
-        p._api = None
-        p._ensure_api()
-        assert p._api is not None
+        with patch("tesla_fleet_api.TeslaFleetApi") as MockTFA:
+            p = TeslaProvider.__new__(TeslaProvider)
+            p._access_token = "tok"
+            p._fleet_region = "na"
+            p._api = None
+            p._ensure_api()
+            assert p._api is not None
+            MockTFA.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_keepalive_loop(self):
@@ -254,7 +262,14 @@ class TestTeslaAdapterCommands:
         mock_fleet.charge_stop = AsyncMock()
         mock_fleet.set_charge_limit = AsyncMock()
         mock_fleet.vehicle_data = AsyncMock(
-            return_value={"response": {"charge_state": {}, "climate_state": {}, "vehicle_state": {}, "drive_state": {}}}
+            return_value={
+                "response": {
+                    "charge_state": {},
+                    "climate_state": {},
+                    "vehicle_state": {},
+                    "drive_state": {},
+                }
+            }
         )
         obj._api.vehicles = MagicMock()
         obj._api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
@@ -330,8 +345,12 @@ class TestTeslaAdapterCommands:
         obj._api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
 
         await obj.start_climate(
-            VID, temp=72, defrost=True, steering_wheel_heat=1,
-            driver_seat=3, passenger_seat=1,
+            VID,
+            temp=72,
+            defrost=True,
+            steering_wheel_heat=1,
+            driver_seat=3,
+            passenger_seat=1,
         )
         mock_fleet.set_preconditioning_max.assert_awaited_once()
         mock_fleet.remote_steering_wheel_heater_request.assert_awaited_once()
@@ -354,20 +373,31 @@ class TestTeslaAdapterCommands:
         mock_fleet.remote_steering_wheel_heater_request = AsyncMock()
         p._api.vehicles = MagicMock()
         p._api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
-        await p.start_climate(VID, temp=75, defrost=True, steering_wheel_heat=1,
-                              driver_seat=2, passenger_seat=1, left_rear_seat=3, right_rear_seat=1)
+        await p.start_climate(
+            VID,
+            temp=75,
+            defrost=True,
+            steering_wheel_heat=1,
+            driver_seat=2,
+            passenger_seat=1,
+            left_rear_seat=3,
+            right_rear_seat=1,
+        )
         mock_fleet.set_preconditioning_max.assert_awaited_once()
         assert mock_fleet.remote_seat_heater_request.await_count == 4
         mock_fleet.remote_steering_wheel_heater_request.assert_awaited_once()
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("method,attr,match", [
-        ("lock", "door_lock", "Tesla lock failed"),
-        ("unlock", "door_unlock", "Tesla unlock failed"),
-        ("stop_climate", "auto_conditioning_stop", "Tesla stop climate failed"),
-        ("start_charge", "charge_start", "Tesla start charge failed"),
-        ("stop_charge", "charge_stop", "Tesla stop charge failed"),
-    ])
+    @pytest.mark.parametrize(
+        "method,attr,match",
+        [
+            ("lock", "door_lock", "Tesla lock failed"),
+            ("unlock", "door_unlock", "Tesla unlock failed"),
+            ("stop_climate", "auto_conditioning_stop", "Tesla stop climate failed"),
+            ("start_charge", "charge_start", "Tesla start charge failed"),
+            ("stop_charge", "charge_stop", "Tesla stop charge failed"),
+        ],
+    )
     async def test_command_error(self, method, attr, match):
         from providers.tesla.adapter import TeslaProvider
 
@@ -442,7 +472,12 @@ class TestTeslaAdapterStatusParsing:
             },
             "vehicle_state": {
                 "locked": True,
-                "df": 0, "pf": 0, "dr": 0, "pr": 0, "ft": 0, "rt": 1,
+                "df": 0,
+                "pf": 0,
+                "dr": 0,
+                "pr": 0,
+                "ft": 0,
+                "rt": 1,
                 "odometer": 15000.5,
                 "tpms_soft_warning_fl": True,
                 "tpms_soft_warning_fr": False,
@@ -568,9 +603,7 @@ class TestTeslaAdapterErrorHandling:
         provider._login_error = None
         provider._api = MagicMock()
         mock_fleet = MagicMock()
-        mock_fleet.set_temps = AsyncMock(
-            side_effect=VehicleApiError("tesla climate err")
-        )
+        mock_fleet.set_temps = AsyncMock(side_effect=VehicleApiError("tesla climate err"))
         provider._api.vehicles = MagicMock()
         provider._api.vehicles.createFleet = MagicMock(return_value=mock_fleet)
         with pytest.raises(VehicleApiError, match="tesla climate err"):
@@ -593,7 +626,15 @@ class TestTeslaAdapterErrorHandling:
                     "response": {
                         "charge_state": {"battery_level": 80, "charging_state": "Complete"},
                         "climate_state": {"is_climate_on": False},
-                        "vehicle_state": {"locked": True, "df": 0, "pf": 0, "dr": 0, "pr": 0, "ft": 0, "rt": 0},
+                        "vehicle_state": {
+                            "locked": True,
+                            "df": 0,
+                            "pf": 0,
+                            "dr": 0,
+                            "pr": 0,
+                            "ft": 0,
+                            "rt": 0,
+                        },
                         "drive_state": {"latitude": 37.0, "longitude": -122.0},
                     }
                 }
@@ -606,16 +647,16 @@ class TestTeslaAdapterErrorHandling:
 
     @pytest.mark.asyncio
     async def test_ensure_api_creates_api(self):
-        mock_module = MagicMock()
-        with patch.dict(sys.modules, {"tesla_fleet_api": mock_module}):
-            from providers.tesla.adapter import TeslaProvider
+        from providers.tesla.adapter import TeslaProvider
 
+        with patch("tesla_fleet_api.TeslaFleetApi") as MockTFA:
             obj = TeslaProvider.__new__(TeslaProvider)
             obj._access_token = "tok"
             obj._fleet_region = "na"
             obj._api = None
             api = obj._ensure_api()
             assert api is not None
+            MockTFA.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_refresh_session(self):
@@ -692,7 +733,15 @@ class TestTeslaOAuthExpiredRefresh:
                 "response": {
                     "charge_state": {"battery_level": 75, "charging_state": "Charging"},
                     "climate_state": {"is_climate_on": True},
-                    "vehicle_state": {"locked": False, "df": 0, "pf": 0, "dr": 0, "pr": 0, "ft": 0, "rt": 0},
+                    "vehicle_state": {
+                        "locked": False,
+                        "df": 0,
+                        "pf": 0,
+                        "dr": 0,
+                        "pr": 0,
+                        "ft": 0,
+                        "rt": 0,
+                    },
                     "drive_state": {"latitude": 0.0, "longitude": 0.0},
                 }
             }

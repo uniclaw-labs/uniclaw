@@ -176,9 +176,7 @@ class HondaClient:
         if resp.status == 403:
             raise AuthError("Honda access denied (HTTP 403)")
         if resp.status >= 400:
-            raise VehicleApiError(
-                f"Honda API error (HTTP {resp.status}): {text[:500]}"
-            )
+            raise VehicleApiError(f"Honda API error (HTTP {resp.status}): {text[:500]}")
 
         if not text or text.strip() == "":
             return {}
@@ -231,9 +229,7 @@ class HondaClient:
                 if resp.status == 401 or resp.status == 400:
                     raise AuthError(f"Honda login failed (HTTP {resp.status}): {text[:300]}")
                 if resp.status >= 400:
-                    raise VehicleApiError(
-                        f"Honda auth error (HTTP {resp.status}): {text[:500]}"
-                    )
+                    raise VehicleApiError(f"Honda auth error (HTTP {resp.status}): {text[:500]}")
 
                 try:
                     data = json.loads(text)
@@ -250,9 +246,7 @@ class HondaClient:
         if not self._access_token:
             raise AuthError("No access token in Honda auth response")
 
-        logger.info(
-            "Honda login successful (token expires in %ds)", expires_in
-        )
+        logger.info("Honda login successful (token expires in %ds)", expires_in)
         return data
 
     async def _refresh_access_token(self) -> None:
@@ -426,9 +420,7 @@ class HondaClient:
         self.last_request_id = data.get("requestId") or data.get("commandToken")
         return data
 
-    async def set_charge_limits(
-        self, vin: str, ac_limit: int = 90, dc_limit: int = 90
-    ) -> dict:
+    async def set_charge_limits(self, vin: str, ac_limit: int = 90, dc_limit: int = 90) -> dict:
         """Set charge limit (target SOC)."""
         body = {
             "targetSoc": ac_limit,
@@ -451,13 +443,9 @@ class HondaClient:
 
         try:
             if self.region == "EU":
-                data = await self._get(
-                    f"/vehicles/{vin}/commands/{self.last_request_id}"
-                )
+                data = await self._get(f"/vehicles/{vin}/commands/{self.last_request_id}")
             else:
-                data = await self._get(
-                    f"/v2/vehicles/{vin}/commands/{self.last_request_id}/status"
-                )
+                data = await self._get(f"/v2/vehicles/{vin}/commands/{self.last_request_id}/status")
 
             status = data.get("status", "").upper()
             return status in ("COMPLETED", "SUCCESS", "FINISHED")

@@ -16,6 +16,7 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
 
+
 class VolkswagenProvider(VehicleProvider):
     """VehicleProvider implementation for Volkswagen via WeConnect."""
 
@@ -158,9 +159,7 @@ class VolkswagenProvider(VehicleProvider):
             await asyncio.to_thread(controls.lockVehicle)
             logger.info("Locked vehicle %s", vehicle_id)
         except AttributeError:
-            raise VehicleApiError(
-                f"Lock not supported for vehicle {vehicle_id}"
-            )
+            raise VehicleApiError(f"Lock not supported for vehicle {vehicle_id}")
         except Exception as exc:
             raise VehicleApiError(f"Failed to lock vehicle: {exc}") from exc
 
@@ -172,9 +171,7 @@ class VolkswagenProvider(VehicleProvider):
             await asyncio.to_thread(controls.unlockVehicle)
             logger.info("Unlocked vehicle %s", vehicle_id)
         except AttributeError:
-            raise VehicleApiError(
-                f"Unlock not supported for vehicle {vehicle_id}"
-            )
+            raise VehicleApiError(f"Unlock not supported for vehicle {vehicle_id}")
         except Exception as exc:
             raise VehicleApiError(f"Failed to unlock vehicle: {exc}") from exc
 
@@ -208,13 +205,9 @@ class VolkswagenProvider(VehicleProvider):
                 temp_celsius,
             )
         except AttributeError:
-            raise VehicleApiError(
-                f"Climate control not supported for vehicle {vehicle_id}"
-            )
+            raise VehicleApiError(f"Climate control not supported for vehicle {vehicle_id}")
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to start climate: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to start climate: {exc}") from exc
 
     async def stop_climate(self, vehicle_id: str) -> None:
         """Stop climate control on the vehicle."""
@@ -224,13 +217,9 @@ class VolkswagenProvider(VehicleProvider):
             await asyncio.to_thread(controls.stopClimatisation)
             logger.info("Stopped climate for %s", vehicle_id)
         except AttributeError:
-            raise VehicleApiError(
-                f"Climate control not supported for vehicle {vehicle_id}"
-            )
+            raise VehicleApiError(f"Climate control not supported for vehicle {vehicle_id}")
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to stop climate: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to stop climate: {exc}") from exc
 
     async def start_charge(self, vehicle_id: str) -> None:
         """Start charging the vehicle."""
@@ -240,13 +229,9 @@ class VolkswagenProvider(VehicleProvider):
             await asyncio.to_thread(controls.startCharging)
             logger.info("Started charging for %s", vehicle_id)
         except AttributeError:
-            raise VehicleApiError(
-                f"Charging not supported for vehicle {vehicle_id}"
-            )
+            raise VehicleApiError(f"Charging not supported for vehicle {vehicle_id}")
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to start charging: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to start charging: {exc}") from exc
 
     async def stop_charge(self, vehicle_id: str) -> None:
         """Stop charging the vehicle."""
@@ -256,17 +241,11 @@ class VolkswagenProvider(VehicleProvider):
             await asyncio.to_thread(controls.stopCharging)
             logger.info("Stopped charging for %s", vehicle_id)
         except AttributeError:
-            raise VehicleApiError(
-                f"Charging not supported for vehicle {vehicle_id}"
-            )
+            raise VehicleApiError(f"Charging not supported for vehicle {vehicle_id}")
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to stop charging: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to stop charging: {exc}") from exc
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         """Set charge limits. WeConnect may only support a single target SOC."""
         vehicle = self._get_vehicle(vehicle_id)
         try:
@@ -275,17 +254,11 @@ class VolkswagenProvider(VehicleProvider):
                 controls.setChargingSettings,
                 targetSOC_pct=ac,
             )
-            logger.info(
-                "Set charge limits for %s (ac=%d, dc=%d)", vehicle_id, ac, dc
-            )
+            logger.info("Set charge limits for %s (ac=%d, dc=%d)", vehicle_id, ac, dc)
         except AttributeError:
-            raise VehicleApiError(
-                f"Charge limit setting not supported for vehicle {vehicle_id}"
-            )
+            raise VehicleApiError(f"Charge limit setting not supported for vehicle {vehicle_id}")
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to set charge limits: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to set charge limits: {exc}") from exc
 
     async def check_action_status(self, vehicle_id: str) -> bool:
         """Check if the last action completed. Returns True if done."""
@@ -313,9 +286,7 @@ class VolkswagenProvider(VehicleProvider):
             raise AuthError("Not authenticated with Volkswagen")
         vehicle = self._wc.vehicles.get(vehicle_id)
         if vehicle is None:
-            raise VehicleApiError(
-                f"Vehicle '{vehicle_id}' not found in WeConnect"
-            )
+            raise VehicleApiError(f"Vehicle '{vehicle_id}' not found in WeConnect")
         return vehicle
 
     @staticmethod
@@ -450,7 +421,5 @@ class VolkswagenProvider(VehicleProvider):
             "battery_12v_percent": None,
             "tire_pressure_warning": None,
             "low_fuel_light": None,
-            "last_synced": datetime.now(UTC).strftime(
-                "%Y-%m-%dT%H:%M:%SZ"
-            ),
+            "last_synced": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }

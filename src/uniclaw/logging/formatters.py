@@ -10,9 +10,7 @@ class JSONFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         log_entry = {
-            "timestamp": datetime.fromtimestamp(
-                record.created, tz=UTC
-            ).isoformat(),
+            "timestamp": datetime.fromtimestamp(record.created, tz=UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
             "message": record.getMessage(),
@@ -30,20 +28,17 @@ class ConsoleFormatter(logging.Formatter):
     """Human-readable colored formatter for local development."""
 
     LEVEL_COLORS = {
-        "DEBUG": "\033[36m",      # cyan
-        "INFO": "\033[32m",       # green
-        "WARNING": "\033[33m",    # yellow
-        "ERROR": "\033[31m",      # red
-        "CRITICAL": "\033[1;31m", # bold red
+        "DEBUG": "\033[36m",  # cyan
+        "INFO": "\033[32m",  # green
+        "WARNING": "\033[33m",  # yellow
+        "ERROR": "\033[31m",  # red
+        "CRITICAL": "\033[1;31m",  # bold red
     }
     RESET = "\033[0m"
 
     def format(self, record: logging.LogRecord) -> str:
         color = self.LEVEL_COLORS.get(record.levelname, "")
-        ts = datetime.fromtimestamp(
-            record.created, tz=UTC
-        ).strftime("%H:%M:%S")
+        ts = datetime.fromtimestamp(record.created, tz=UTC).strftime("%H:%M:%S")
         return (
-            f"{ts} {color}{record.levelname:8s}{self.RESET} "
-            f"[{record.name}] {record.getMessage()}"
+            f"{ts} {color}{record.levelname:8s}{self.RESET} [{record.name}] {record.getMessage()}"
         )

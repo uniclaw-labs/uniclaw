@@ -1,6 +1,5 @@
 """OnStar provider -- wraps OnStarClient into VehicleProvider."""
 
-
 from providers._utils import safe_float as _safe_float
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
@@ -9,6 +8,7 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 from .client import OnStarClient
 
 logger = get_logger(__name__)
+
 
 class OnStarProvider(VehicleProvider):
     """VehicleProvider implementation for Chevrolet/GM (OnStar)."""
@@ -19,9 +19,7 @@ class OnStarProvider(VehicleProvider):
         password: str,
         pin: str = "",
     ):
-        self._client = OnStarClient(
-            username=username, password=password, pin=pin
-        )
+        self._client = OnStarClient(username=username, password=password, pin=pin)
         self._authenticated = False
         self._login_error: str | None = None
 
@@ -208,16 +206,16 @@ class OnStarProvider(VehicleProvider):
         except Exception as e:
             raise VehicleApiError(f"OnStar stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         # OnStar does not support granular charge limits via API;
         # use charge mode instead
         try:
             await self._client.set_charge_mode(vehicle_id, "IMMEDIATE")
             logger.info(
                 "OnStar charge mode set for %s (ac=%d, dc=%d not directly supported)",
-                vehicle_id, ac, dc,
+                vehicle_id,
+                ac,
+                dc,
             )
         except VehicleApiError:
             raise
@@ -264,7 +262,9 @@ class OnStarProvider(VehicleProvider):
         ev_battery = _diag_float(diag, "EV BATTERY LEVEL")
         ev_charge_state = _diag_str(diag, "EV CHARGE STATE")
         ev_plug_state = _diag_str(diag, "EV PLUG STATE")
-        is_charging = ev_charge_state in ("CHARGING", "CHARGE_IN_PROGRESS") if ev_charge_state else False
+        is_charging = (
+            ev_charge_state in ("CHARGING", "CHARGE_IN_PROGRESS") if ev_charge_state else False
+        )
         is_plugged_in = ev_plug_state in ("PLUGGED", "CONNECTED") if ev_plug_state else False
 
         # Range
@@ -296,7 +296,9 @@ class OnStarProvider(VehicleProvider):
         # Location
         location_data = vehicle_status.get("location", {})
         lat = _safe_float(location_data.get("latitude", location_data.get("lat")))
-        lon = _safe_float(location_data.get("longitude", location_data.get("lng", location_data.get("lon"))))
+        lon = _safe_float(
+            location_data.get("longitude", location_data.get("lng", location_data.get("lon")))
+        )
 
         # Tire pressure
         tire_fl = _diag_float(diag, "TIRE PRESSURE LF")
@@ -350,12 +352,15 @@ class OnStarProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _diag_float(diag: dict, key: str) -> float | None:
     """Get a float value from diagnostics dict."""
     item = diag.get(key, {})
     return _safe_float(item.get("value") if isinstance(item, dict) else item)
+
 
 def _diag_str(diag: dict, key: str) -> str | None:
     """Get a string value from diagnostics dict."""

@@ -28,6 +28,7 @@ class ChargeLimitsRequest(BaseModel):
 
 class ProviderRegistrationRequest(BaseModel):
     """Request to register and authenticate a provider with credentials."""
+
     provider_type: str = Field(..., pattern=r"^[a-z_]+$")
     credentials: dict = Field(...)  # Provider-specific credentials
 
@@ -72,8 +73,15 @@ class TeslaAuthRequest(BaseModel):
                 resolved = socket.getaddrinfo(hostname, None, socket.AF_UNSPEC, socket.SOCK_STREAM)
                 for _, _, _, _, sockaddr in resolved:
                     addr = ipaddress.ip_address(sockaddr[0])
-                    if addr.is_private or addr.is_loopback or addr.is_reserved or addr.is_link_local:
-                        raise ValueError("callback_url must not resolve to a private/internal address")
+                    if (
+                        addr.is_private
+                        or addr.is_loopback
+                        or addr.is_reserved
+                        or addr.is_link_local
+                    ):
+                        raise ValueError(
+                            "callback_url must not resolve to a private/internal address"
+                        )
             except socket.gaierror:
                 pass  # DNS failure — will fail at call time
         return v

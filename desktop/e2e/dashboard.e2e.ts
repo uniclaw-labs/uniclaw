@@ -7,21 +7,21 @@
 import { test, expect } from "./fixtures";
 
 test.describe("Dashboard", () => {
-  test.beforeEach(async ({ mockPage }) => {
+  test.beforeEach(async ({ setupCompletePage }) => {
     // Navigate directly to dashboard (requires setup_complete)
-    await mockPage.goto("/");
+    await setupCompletePage.goto("/");
   });
 
-  test("renders the main heading", async ({ mockPage }) => {
-    await expect(mockPage.getByRole("heading").first()).toBeVisible();
+  test("renders the main heading", async ({ setupCompletePage }) => {
+    await expect(setupCompletePage.getByRole("heading").first()).toBeVisible();
   });
 
-  test("sidebar navigation is visible", async ({ mockPage }) => {
-    await expect(mockPage.getByText("Dashboard")).toBeVisible();
+  test("sidebar navigation is visible", async ({ setupCompletePage }) => {
+    await expect(setupCompletePage.getByText("Dashboard")).toBeVisible();
   });
 
-  test("service status indicators appear", async ({ mockPage }) => {
+  test("service status indicators appear", async ({ setupCompletePage }) => {
     // The dashboard should show Docker service status
-    await expect(mockPage.locator("body")).toBeVisible();
+    await expect(setupCompletePage.locator("body")).toBeVisible();
   });
 });

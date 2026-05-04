@@ -87,7 +87,9 @@ def make_mock_session(
             data = await resp.json()
     """
     resp = MockResponse(status, json_data, text, headers)
-    session = MagicMock(spec_set=["get", "post", "put", "delete", "patch", "request", "close", "closed"])
+    session = MagicMock(
+        spec_set=["get", "post", "put", "delete", "patch", "request", "close", "closed"]
+    )
     for method_name in ("get", "post", "put", "delete", "patch", "request"):
         getattr(session, method_name).return_value = resp
     session.close = AsyncMock()
@@ -109,7 +111,9 @@ def make_multi_response_session(responses: list[MockResponse]) -> MagicMock:
         ])
     """
     proxy = _SessionMethodProxy(responses)
-    session = MagicMock(spec_set=["get", "post", "put", "delete", "patch", "request", "close", "closed"])
+    session = MagicMock(
+        spec_set=["get", "post", "put", "delete", "patch", "request", "close", "closed"]
+    )
     for method_name in ("get", "post", "put", "delete", "patch", "request"):
         getattr(session, method_name).side_effect = lambda *a, _p=proxy, **kw: _p(*a, **kw)
     session.close = AsyncMock()

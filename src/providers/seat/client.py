@@ -135,9 +135,7 @@ class SeatClient:
 
         if resp.status >= 400:
             logger.error("SEAT API error %d: %s", resp.status, text[:500])
-            raise VehicleApiError(
-                f"SEAT API error (HTTP {resp.status}): {text[:200]}"
-            )
+            raise VehicleApiError(f"SEAT API error (HTTP {resp.status}): {text[:200]}")
 
         if not text or not text.strip():
             return {}
@@ -233,8 +231,7 @@ class SeatClient:
                                     return code
 
         raise AuthError(
-            "Failed to obtain auth code from VW Group identity service. "
-            "Check credentials."
+            "Failed to obtain auth code from VW Group identity service. Check credentials."
         )
 
     async def _exchange_auth_code(self, auth_code: str) -> None:
@@ -412,9 +409,7 @@ class SeatClient:
         self.last_action_id = data.get("action", {}).get("actionId")
         return data
 
-    async def set_charge_limits(
-        self, vin: str, ac_limit: int = 90, dc_limit: int = 90
-    ) -> dict:
+    async def set_charge_limits(self, vin: str, ac_limit: int = 90, dc_limit: int = 90) -> dict:
         await self._ensure_token()
         url = f"{API_BASE}/bs/batterycharge/v1/{BRAND}/{COUNTRY}/vehicles/{vin}/charger/actions"
         body = {

@@ -102,17 +102,17 @@ class VolvoClient:
             data = json.loads(text)
         except (json.JSONDecodeError, ValueError):
             if resp.status >= 400:
-                raise VehicleApiError(
-                    f"Volvo API error (HTTP {resp.status}): {text[:500]}"
-                )
+                raise VehicleApiError(f"Volvo API error (HTTP {resp.status}): {text[:500]}")
             return {}
 
         if resp.status >= 400:
             error_data = data.get("error", data)
-            error_msg = error_data.get("message", str(error_data)) if isinstance(error_data, dict) else str(error_data)
-            raise VehicleApiError(
-                f"Volvo API error (HTTP {resp.status}): {error_msg}"
+            error_msg = (
+                error_data.get("message", str(error_data))
+                if isinstance(error_data, dict)
+                else str(error_data)
             )
+            raise VehicleApiError(f"Volvo API error (HTTP {resp.status}): {error_msg}")
 
         return data
 
@@ -143,9 +143,7 @@ class VolvoClient:
             ) as resp:
                 if resp.status != 200:
                     text = await resp.text()
-                    raise AuthError(
-                        f"Volvo OAuth login failed (HTTP {resp.status}): {text[:500]}"
-                    )
+                    raise AuthError(f"Volvo OAuth login failed (HTTP {resp.status}): {text[:500]}")
                 token_data = await resp.json()
         except aiohttp.ClientError as e:
             raise AuthError(f"Volvo OAuth connection error: {e}") from e
@@ -220,9 +218,7 @@ class VolvoClient:
         await self._ensure_auth()
         session = await self._ensure_session()
         logger.debug("GET %s", url)
-        async with session.get(
-            url, headers=self._auth_headers(), ssl=self._ssl
-        ) as resp:
+        async with session.get(url, headers=self._auth_headers(), ssl=self._ssl) as resp:
             return await self._handle_response(resp)
 
     async def _post(self, url: str, body: dict | None = None) -> dict:
@@ -257,39 +253,27 @@ class VolvoClient:
 
     async def get_diagnostics(self, vin: str) -> dict:
         """Get vehicle diagnostics."""
-        return await self._get(
-            f"{VOLVO_CONNECTED_API}/vehicles/{vin}/diagnostics"
-        )
+        return await self._get(f"{VOLVO_CONNECTED_API}/vehicles/{vin}/diagnostics")
 
     async def get_odometer(self, vin: str) -> dict:
         """Get odometer data."""
-        return await self._get(
-            f"{VOLVO_CONNECTED_API}/vehicles/{vin}/odometer"
-        )
+        return await self._get(f"{VOLVO_CONNECTED_API}/vehicles/{vin}/odometer")
 
     async def get_statistics(self, vin: str) -> dict:
         """Get trip statistics."""
-        return await self._get(
-            f"{VOLVO_CONNECTED_API}/vehicles/{vin}/statistics"
-        )
+        return await self._get(f"{VOLVO_CONNECTED_API}/vehicles/{vin}/statistics")
 
     async def get_tyres(self, vin: str) -> dict:
         """Get tyre status."""
-        return await self._get(
-            f"{VOLVO_CONNECTED_API}/vehicles/{vin}/tyres"
-        )
+        return await self._get(f"{VOLVO_CONNECTED_API}/vehicles/{vin}/tyres")
 
     async def get_warnings(self, vin: str) -> dict:
         """Get vehicle warnings."""
-        return await self._get(
-            f"{VOLVO_CONNECTED_API}/vehicles/{vin}/warnings"
-        )
+        return await self._get(f"{VOLVO_CONNECTED_API}/vehicles/{vin}/warnings")
 
     async def get_recharge_status(self, vin: str) -> dict:
         """Get recharge/battery status (energy API)."""
-        return await self._get(
-            f"{VOLVO_ENERGY_API}/vehicles/{vin}/recharge-status"
-        )
+        return await self._get(f"{VOLVO_ENERGY_API}/vehicles/{vin}/recharge-status")
 
     async def get_vehicle_status(self, vin: str) -> dict:
         """Get combined vehicle status from multiple endpoints."""

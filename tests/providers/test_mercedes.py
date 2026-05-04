@@ -21,12 +21,27 @@ from uniclaw.provider import VehicleInfo
 # -- Shared helpers --------------------------------------------------------
 
 EXPECTED_STATUS_KEYS_LOCAL = {
-    "battery_percent", "is_charging", "is_plugged_in", "battery_preconditioning",
-    "charge_remaining_minutes", "charge_limits", "ev_range_miles",
-    "fuel_range_miles", "total_range_miles", "doors_locked", "doors",
-    "engine_on", "climate_on", "climate_temp", "defrost_on", "location",
-    "odometer", "battery_12v_percent", "tire_pressure_warning",
-    "low_fuel_light", "last_synced",
+    "battery_percent",
+    "is_charging",
+    "is_plugged_in",
+    "battery_preconditioning",
+    "charge_remaining_minutes",
+    "charge_limits",
+    "ev_range_miles",
+    "fuel_range_miles",
+    "total_range_miles",
+    "doors_locked",
+    "doors",
+    "engine_on",
+    "climate_on",
+    "climate_temp",
+    "defrost_on",
+    "location",
+    "odometer",
+    "battery_12v_percent",
+    "tire_pressure_warning",
+    "low_fuel_light",
+    "last_synced",
 }
 EXPECTED_DOOR_KEYS_LOCAL = {"front_left", "front_right", "back_left", "back_right", "trunk", "hood"}
 
@@ -66,7 +81,6 @@ def _make_custom_provider(cls, *, authenticated=True):
     obj._login_error = None
     obj._client = AsyncMock()
     return obj
-
 
 
 import ssl
@@ -121,6 +135,7 @@ def _make(cls, *, authenticated=True):
 
 # ── Client Tests ────────────────────────────────────────────────
 
+
 # Source: tests/test_custom_clients.py
 class TestMercedesClient:
     """Mercedes-specific tests."""
@@ -129,9 +144,9 @@ class TestMercedesClient:
     def client(self):
         with patch("providers.mercedes.client._build_ssl_context", return_value=MagicMock()):
             from providers.mercedes.client import MercedesClient
+
             return MercedesClient(
-                client_id="cid", client_secret="csec",
-                access_token="at", refresh_token="rt"
+                client_id="cid", client_secret="csec", access_token="at", refresh_token="rt"
             )
 
     def test_initial_tokens(self, client):
@@ -140,9 +155,9 @@ class TestMercedesClient:
 
     @pytest.mark.asyncio
     async def test_refresh_auth_success(self, client):
-        session = make_mock_session(200, json_data={
-            "access_token": "new-at", "refresh_token": "new-rt", "expires_in": 3600
-        })
+        session = make_mock_session(
+            200, json_data={"access_token": "new-at", "refresh_token": "new-rt", "expires_in": 3600}
+        )
         client._session = session
         result = await client.refresh_auth()
         assert result is True
@@ -176,7 +191,10 @@ class TestMercedesClientExtended:
     def client(self):
         with patch("providers.mercedes.client._build_ssl_context", return_value=MagicMock()):
             from providers.mercedes.client import MercedesClient
-            return MercedesClient(client_id="cid", client_secret="csec", access_token="at", refresh_token="rt")
+
+            return MercedesClient(
+                client_id="cid", client_secret="csec", access_token="at", refresh_token="rt"
+            )
 
     def test_get_authorization_url(self, client):
         url = client.get_authorization_url(state="test-state")
@@ -189,9 +207,9 @@ class TestMercedesClientExtended:
 
     @pytest.mark.asyncio
     async def test_exchange_auth_code_success(self, client):
-        session = make_mock_session(200, json_data={
-            "access_token": "ex-tok", "refresh_token": "ex-ref", "expires_in": 3600
-        })
+        session = make_mock_session(
+            200, json_data={"access_token": "ex-tok", "refresh_token": "ex-ref", "expires_in": 3600}
+        )
         client._session = session
         result = await client.exchange_auth_code("AUTH_CODE")
         assert result is True
@@ -325,6 +343,7 @@ class TestMercedesClientExtended:
 class TestMercedesClient_ClientDeep2:
     def _make(self):
         from providers.mercedes.client import MercedesClient
+
         c = _make_client(MercedesClient)
         c.client_id = "cid"
         c.client_secret = "csecret"
@@ -335,6 +354,7 @@ class TestMercedesClient_ClientDeep2:
     # Lines 37-38: _build_ssl_context
     def test_build_ssl_context(self):
         from providers.mercedes.client import _build_ssl_context
+
         ctx = _build_ssl_context()
         assert ctx is _mock_ssl
 
@@ -455,6 +475,7 @@ class TestMercedesClientGap:
 
     async def test_get_pay_as_you_drive(self):
         from providers.mercedes.client import MercedesClient
+
         client = MercedesClient.__new__(MercedesClient)
         client._get = AsyncMock(return_value={"odo": 12345})
         result = await client.get_pay_as_you_drive("MBVIN1")
@@ -462,8 +483,8 @@ class TestMercedesClientGap:
         client._get.assert_called_once()
 
 
-
 # ── Adapter: Lifecycle & Discovery ──────────────────────────────
+
 
 # Source: tests/test_providers_adapters.py
 class TestMercedesProvider:
@@ -512,6 +533,7 @@ class TestMercedesProvider:
 class TestMercedesAdapter:
     def _make_provider(self):
         from providers.mercedes.adapter import MercedesProvider
+
         p = MercedesProvider.__new__(MercedesProvider)
         p._client = AsyncMock()
         p._authenticated = True
@@ -520,6 +542,7 @@ class TestMercedesAdapter:
 
     def test_parse_status_full(self):
         from providers.mercedes.adapter import MercedesProvider
+
         raw = {
             "ev": {
                 "resources": [
@@ -573,6 +596,7 @@ class TestMercedesAdapter:
 
     def test_parse_status_empty(self):
         from providers.mercedes.adapter import MercedesProvider
+
         result = MercedesProvider._parse_status({})
         _assert_normalized(result)
         assert result["battery_percent"] is None
@@ -581,6 +605,7 @@ class TestMercedesAdapter:
     def test_parse_status_dict_resources(self):
         """Test _extract_resources with dict-format resources."""
         from providers.mercedes.adapter import MercedesProvider
+
         raw = {
             "ev": {
                 "data": {
@@ -595,6 +620,7 @@ class TestMercedesAdapter:
 
     def test_parse_status_ev_only_range(self):
         from providers.mercedes.adapter import MercedesProvider
+
         raw = {
             "ev": {"resources": [{"name": "rangeelectric", "value": "200"}]},
         }
@@ -604,6 +630,7 @@ class TestMercedesAdapter:
 
     def test_parse_status_fuel_only_range(self):
         from providers.mercedes.adapter import MercedesProvider
+
         raw = {
             "fuel": {"resources": [{"name": "rangeliquid", "value": "300"}]},
         }
@@ -613,12 +640,14 @@ class TestMercedesAdapter:
 
     def test_extract_timestamp(self):
         from providers.mercedes.adapter import _extract_timestamp
+
         assert _extract_timestamp({}) is None
         assert _extract_timestamp({"timestamp": "2025-01"}) == "2025-01"
         assert _extract_timestamp({"resources": [{"timestamp": "2025-02"}]}) == "2025-02"
 
     def test_resource_float_invalid(self):
         from providers.mercedes.adapter import _resource_float
+
         assert _resource_float({"foo": "bar"}, "foo") is None
 
     @pytest.mark.asyncio
@@ -702,18 +731,14 @@ class TestMercedesProviderExtended:
 
     @pytest.mark.asyncio
     async def test_authenticate_auth_error(self, provider):
-        provider._client.refresh_auth = AsyncMock(
-            side_effect=AuthError("token expired")
-        )
+        provider._client.refresh_auth = AsyncMock(side_effect=AuthError("token expired"))
         result = await provider.authenticate()
         assert result is False
         assert provider.login_error == "token expired"
 
     @pytest.mark.asyncio
     async def test_authenticate_generic_exception(self, provider):
-        provider._client.refresh_auth = AsyncMock(
-            side_effect=Exception("network error")
-        )
+        provider._client.refresh_auth = AsyncMock(side_effect=Exception("network error"))
         result = await provider.authenticate()
         assert result is False
         assert provider.login_error is not None
@@ -723,7 +748,12 @@ class TestMercedesProviderExtended:
         provider._authenticated = True
         provider._client.get_vehicles = AsyncMock(
             return_value=[
-                {"vin": "WDB12345", "licensePlate": "ABC 123", "salesDesignation": "EQS 450+", "modelYear": "2024"}
+                {
+                    "vin": "WDB12345",
+                    "licensePlate": "ABC 123",
+                    "salesDesignation": "EQS 450+",
+                    "modelYear": "2024",
+                }
             ]
         )
         vehicles = await provider.get_vehicles()
@@ -734,9 +764,7 @@ class TestMercedesProviderExtended:
 
     @pytest.mark.asyncio
     async def test_get_vehicles_exception(self, provider):
-        provider._client.get_vehicles = AsyncMock(
-            side_effect=Exception("API failure")
-        )
+        provider._client.get_vehicles = AsyncMock(side_effect=Exception("API failure"))
         with pytest.raises(VehicleApiError, match="Mercedes failed to fetch vehicles"):
             await provider.get_vehicles()
 
@@ -776,9 +804,7 @@ class TestMercedesProviderExtended:
 
     @pytest.mark.asyncio
     async def test_get_vehicle_status_exception(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=Exception("API down")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=Exception("API down"))
         with pytest.raises(VehicleApiError, match="Mercedes failed to get status"):
             await provider.get_vehicle_status("WDB12345")
 
@@ -798,9 +824,7 @@ class TestMercedesProviderExtended:
 
     @pytest.mark.asyncio
     async def test_refresh_session_exception(self, provider):
-        provider._client.refresh_auth = AsyncMock(
-            side_effect=Exception("error")
-        )
+        provider._client.refresh_auth = AsyncMock(side_effect=Exception("error"))
         result = await provider.refresh_session()
         assert result is False
         assert provider.authenticated is False
@@ -819,8 +843,8 @@ class TestMercedesProviderExtended:
         assert provider.login_error is None
 
 
-
 # ── Adapter: Commands ───────────────────────────────────────────
+
 
 # Source: tests/test_adapter_commands.py
 class TestMercedesProviderCommands:
@@ -829,6 +853,7 @@ class TestMercedesProviderCommands:
     @pytest.fixture
     def provider(self):
         from providers.mercedes.adapter import MercedesProvider
+
         obj = MercedesProvider.__new__(MercedesProvider)
         obj._authenticated = True
         obj._login_error = None
@@ -870,9 +895,7 @@ class TestMercedesProviderCommands:
     @pytest.mark.asyncio
     async def test_set_charge_limits_success(self, provider):
         await provider.set_charge_limits(VID, ac=80, dc=90)
-        provider._client.set_charge_limit.assert_awaited_once_with(
-            VID, limit_percent=80
-        )
+        provider._client.set_charge_limit.assert_awaited_once_with(VID, limit_percent=80)
 
     @pytest.mark.asyncio
     async def test_lock_wraps_generic_error(self, provider):
@@ -883,7 +906,11 @@ class TestMercedesProviderCommands:
     @pytest.mark.asyncio
     async def test_get_vehicle_status_success(self, provider):
         provider._client.get_vehicle_status.return_value = {
-            "ev": {}, "fuel": {}, "lock": {}, "location": {}, "odometer": {},
+            "ev": {},
+            "fuel": {},
+            "lock": {},
+            "location": {},
+            "odometer": {},
         }
         result = await provider.get_vehicle_status(VID)
         assert isinstance(result, dict)
@@ -1038,8 +1065,8 @@ class TestMercedesAdapterCommands:
         _assert_normalized_status(status)
 
 
-
 # ── Adapter: Status Parsing ─────────────────────────────────────
+
 
 # Source: tests/test_adapter_deep_final.py
 class TestMercedesParseStatusDeep:
@@ -1050,6 +1077,7 @@ class TestMercedesParseStatusDeep:
             _resource_float,
             _resource_str,
         )
+
         raw = {
             "ev": {
                 "resources": [
@@ -1105,6 +1133,7 @@ class TestMercedesParseStatusDeep:
 
     def test_extract_resources_dict_format(self):
         from providers.mercedes.adapter import _extract_resources
+
         container = {
             "data": {"soc": {"value": "80"}, "range": 200},
             "extra": {"name": "extra_name", "value": "extra_val"},
@@ -1114,23 +1143,25 @@ class TestMercedesParseStatusDeep:
 
     def test_extract_timestamp_from_resource(self):
         from providers.mercedes.adapter import _extract_timestamp
+
         container = {"resources": [{"timestamp": "2025-01-01"}]}
         assert _extract_timestamp(container) == "2025-01-01"
 
     def test_extract_timestamp_empty(self):
         from providers.mercedes.adapter import _extract_timestamp
-        assert _extract_timestamp({}) is None
 
+        assert _extract_timestamp({}) is None
 
 
 # ── Adapter: Error Handling & Auth Guards ───────────────────────
 
+
 # Source: tests/test_adapter_auth_guards.py
 class TestMercedesAuthBranches:
-
     @pytest.fixture
     def provider(self):
         from providers.mercedes.adapter import MercedesProvider
+
         p = _make(MercedesProvider, authenticated=False)
         p._client._refresh_token = None
         p._client._access_token = None
@@ -1160,25 +1191,21 @@ class TestMercedesAuthBranches:
 
 # Source: tests/test_adapter_auth_guards.py
 class TestMercedesVehicleApiErrorPassthrough:
-
     @pytest.fixture
     def provider(self):
         from providers.mercedes.adapter import MercedesProvider
+
         return _make(MercedesProvider)
 
     @pytest.mark.asyncio
     async def test_get_vehicle_status_passthrough(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=VehicleApiError("status")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=VehicleApiError("status"))
         with pytest.raises(VehicleApiError, match="status"):
             await provider.get_vehicle_status(VID)
 
     @pytest.mark.asyncio
     async def test_refresh_vehicle_data_passthrough(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=VehicleApiError("refresh")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=VehicleApiError("refresh"))
         with pytest.raises(VehicleApiError, match="refresh"):
             await provider.refresh_vehicle_data(VID)
 
@@ -1190,50 +1217,38 @@ class TestMercedesVehicleApiErrorPassthrough:
 
     @pytest.mark.asyncio
     async def test_unlock_passthrough(self, provider):
-        provider._client.unlock = AsyncMock(
-            side_effect=VehicleApiError("unlock")
-        )
+        provider._client.unlock = AsyncMock(side_effect=VehicleApiError("unlock"))
         with pytest.raises(VehicleApiError, match="unlock"):
             await provider.unlock(VID)
 
     @pytest.mark.asyncio
     async def test_start_climate_passthrough(self, provider):
         provider._client.configure_precondition = AsyncMock()
-        provider._client.start_precondition = AsyncMock(
-            side_effect=VehicleApiError("climate")
-        )
+        provider._client.start_precondition = AsyncMock(side_effect=VehicleApiError("climate"))
         with pytest.raises(VehicleApiError, match="climate"):
             await provider.start_climate(VID)
 
     @pytest.mark.asyncio
     async def test_stop_climate_passthrough(self, provider):
-        provider._client.stop_precondition = AsyncMock(
-            side_effect=VehicleApiError("stop")
-        )
+        provider._client.stop_precondition = AsyncMock(side_effect=VehicleApiError("stop"))
         with pytest.raises(VehicleApiError, match="stop"):
             await provider.stop_climate(VID)
 
     @pytest.mark.asyncio
     async def test_start_charge_passthrough(self, provider):
-        provider._client.start_charge = AsyncMock(
-            side_effect=VehicleApiError("charge")
-        )
+        provider._client.start_charge = AsyncMock(side_effect=VehicleApiError("charge"))
         with pytest.raises(VehicleApiError, match="charge"):
             await provider.start_charge(VID)
 
     @pytest.mark.asyncio
     async def test_stop_charge_passthrough(self, provider):
-        provider._client.stop_charge = AsyncMock(
-            side_effect=VehicleApiError("stop charge")
-        )
+        provider._client.stop_charge = AsyncMock(side_effect=VehicleApiError("stop charge"))
         with pytest.raises(VehicleApiError, match="stop charge"):
             await provider.stop_charge(VID)
 
     @pytest.mark.asyncio
     async def test_set_charge_limits_passthrough(self, provider):
-        provider._client.set_charge_limit = AsyncMock(
-            side_effect=VehicleApiError("limit")
-        )
+        provider._client.set_charge_limit = AsyncMock(side_effect=VehicleApiError("limit"))
         with pytest.raises(VehicleApiError, match="limit"):
             await provider.set_charge_limits(VID, 80, 90)
 
@@ -1242,4 +1257,3 @@ class TestMercedesVehicleApiErrorPassthrough:
         with patch("asyncio.create_task") as mock_ct:
             await provider.start_keepalive()
             mock_ct.assert_called_once()
-

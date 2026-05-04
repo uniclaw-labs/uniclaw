@@ -1,6 +1,5 @@
 """Porsche Connect provider — wraps pyporscheconnectapi into VehicleProvider."""
 
-
 import contextlib
 
 from uniclaw.errors import AuthError, VehicleApiError
@@ -8,6 +7,7 @@ from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
+
 
 class PorscheProvider(VehicleProvider):
     """VehicleProvider implementation for Porsche Connect."""
@@ -239,9 +239,7 @@ class PorscheProvider(VehicleProvider):
             logger.error("Failed to stop charging for Porsche %s: %s", vehicle_id, e)
             raise VehicleApiError(f"Failed to stop charging: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         if not self._authenticated or self._client is None:
             raise AuthError("Not authenticated with Porsche Connect")
 
@@ -258,9 +256,7 @@ class PorscheProvider(VehicleProvider):
                 dc,
             )
         except Exception as e:
-            logger.error(
-                "Failed to set charge limits for Porsche %s: %s", vehicle_id, e
-            )
+            logger.error("Failed to set charge limits for Porsche %s: %s", vehicle_id, e)
             raise VehicleApiError(f"Failed to set charge limits: {e}") from e
 
     async def check_action_status(self, vehicle_id: str) -> bool:
@@ -295,9 +291,7 @@ class PorscheProvider(VehicleProvider):
         _deep_get(overview, "overallStatus", {})
 
         # Battery SOC
-        battery_percent = _deep_get(battery, "value") or _deep_get(
-            overview, "batteryLevel.percent"
-        )
+        battery_percent = _deep_get(battery, "value") or _deep_get(overview, "batteryLevel.percent")
 
         # Charging state
         is_charging = _deep_get(charging, "chargingState") == "CHARGING"
@@ -333,20 +327,14 @@ class PorscheProvider(VehicleProvider):
         doors_locked = _deep_get(overview, "overallLockStatus") == "LOCKED"
 
         # Odometer
-        odometer_km = _deep_get(mileage, "value") or _deep_get(
-            overview, "mileage"
-        )
-        odometer = (
-            round(odometer_km * 0.621371) if isinstance(odometer_km, (int, float)) else None
-        )
+        odometer_km = _deep_get(mileage, "value") or _deep_get(overview, "mileage")
+        odometer = round(odometer_km * 0.621371) if isinstance(odometer_km, (int, float)) else None
 
         return {
             "battery_percent": battery_percent,
             "is_charging": is_charging,
             "is_plugged_in": is_plugged_in,
-            "battery_preconditioning": _deep_get(
-                overview, "batteryPreconditioning"
-            ),
+            "battery_preconditioning": _deep_get(overview, "batteryPreconditioning"),
             "charge_remaining_minutes": charge_remaining,
             "charge_limits": {
                 "ac": _deep_get(charging, "chargingTargetSoc"),
@@ -374,14 +362,14 @@ class PorscheProvider(VehicleProvider):
             },
             "odometer": odometer,
             "battery_12v_percent": _deep_get(overview, "battery12v.percent"),
-            "tire_pressure_warning": _deep_get(
-                overview, "tirePressure.warning", False
-            ),
+            "tire_pressure_warning": _deep_get(overview, "tirePressure.warning", False),
             "low_fuel_light": _deep_get(overview, "fuelLevel.low", False),
             "last_synced": _deep_get(overview, "lastUpdated"),
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _deep_get(data, path, default=None):
     """Safely traverse nested dicts: _deep_get(d, 'a.b.c') == d['a']['b']['c'].

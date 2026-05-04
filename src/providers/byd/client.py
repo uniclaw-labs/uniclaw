@@ -136,9 +136,7 @@ class BydClient:
 
         if resp.status >= 400:
             logger.error("BYD API error %d: %s", resp.status, text[:500])
-            raise VehicleApiError(
-                f"BYD API error (HTTP {resp.status}): {text[:200]}"
-            )
+            raise VehicleApiError(f"BYD API error (HTTP {resp.status}): {text[:200]}")
 
         if not text or not text.strip():
             return {}

@@ -138,22 +138,28 @@ async def _handle_execute(request_id: str, payload: dict):
             for device_id in device_ids:
                 result = await traits.handle_execute(device_id, command, params)
                 if result.get("status") == "SUCCESS":
-                    command_results.append({
-                        "ids": [device_id],
-                        "status": "SUCCESS",
-                        "states": result.get("states", {}),
-                    })
+                    command_results.append(
+                        {
+                            "ids": [device_id],
+                            "status": "SUCCESS",
+                            "states": result.get("states", {}),
+                        }
+                    )
                 else:
                     error_code = result.get("errorCode", "transientError")
                     logger.warning(
                         "EXECUTE %s failed for %s: %s",
-                        command, _sanitize_id(device_id), error_code,
+                        command,
+                        _sanitize_id(device_id),
+                        error_code,
                     )
-                    command_results.append({
-                        "ids": [device_id],
-                        "status": "ERROR",
-                        "errorCode": error_code,
-                    })
+                    command_results.append(
+                        {
+                            "ids": [device_id],
+                            "status": "ERROR",
+                            "errorCode": error_code,
+                        }
+                    )
     return JSONResponse(content=responses.execute_response(request_id, command_results))
 
 
@@ -163,6 +169,7 @@ def _sanitize_id(value: str) -> str:
 
 
 if DEV_MODE:
+
     @app.post("/fulfillment/dev")
     async def fulfillment_dev(request: Request):
         """Development-only endpoint (skips token verification).

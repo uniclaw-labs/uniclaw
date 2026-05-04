@@ -18,6 +18,7 @@ from .client import RivianClient
 
 logger = get_logger(__name__)
 
+
 class RivianProvider(VehicleProvider):
     """VehicleProvider implementation for Rivian (R1T, R1S)."""
 
@@ -94,9 +95,7 @@ class RivianProvider(VehicleProvider):
             self._otp_event.clear()
             self._otp_attempts = 0
 
-            logger.info(
-                "Rivian OTP required — waiting for code (5 minute timeout)..."
-            )
+            logger.info("Rivian OTP required — waiting for code (5 minute timeout)...")
             try:
                 await asyncio.wait_for(self._otp_event.wait(), timeout=300)
             except TimeoutError:
@@ -193,9 +192,7 @@ class RivianProvider(VehicleProvider):
         except AuthError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Failed to get Rivian vehicle status: {e}"
-            ) from e
+            raise VehicleApiError(f"Failed to get Rivian vehicle status: {e}") from e
 
     async def refresh_vehicle_data(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -207,9 +204,7 @@ class RivianProvider(VehicleProvider):
         except AuthError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Failed to refresh Rivian vehicle data: {e}"
-            ) from e
+            raise VehicleApiError(f"Failed to refresh Rivian vehicle data: {e}") from e
 
     async def lock(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -253,9 +248,7 @@ class RivianProvider(VehicleProvider):
 
         try:
             await self._client.start_climate(vehicle_id, temp_fahrenheit=temp)
-            logger.info(
-                "Rivian climate start sent for %s (temp=%d F)", vehicle_id, temp
-            )
+            logger.info("Rivian climate start sent for %s (temp=%d F)", vehicle_id, temp)
         except AuthError:
             raise
         except Exception as e:
@@ -297,24 +290,18 @@ class RivianProvider(VehicleProvider):
         except Exception as e:
             raise VehicleApiError(f"Rivian stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         if not self._authenticated:
             raise AuthError("Not authenticated with Rivian")
 
         try:
             # Rivian uses a single charge limit (no AC/DC distinction)
             await self._client.set_charge_limit(vehicle_id, limit=ac)
-            logger.info(
-                "Rivian charge limit set for %s (ac=%d, dc=%d)", vehicle_id, ac, dc
-            )
+            logger.info("Rivian charge limit set for %s (ac=%d, dc=%d)", vehicle_id, ac, dc)
         except AuthError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Rivian set charge limits failed: {e}"
-            ) from e
+            raise VehicleApiError(f"Rivian set charge limits failed: {e}") from e
 
     async def check_action_status(self, vehicle_id: str) -> bool:
         # Rivian GraphQL commands are fire-and-forget; the mutation
@@ -351,7 +338,8 @@ class RivianProvider(VehicleProvider):
         charger_state = str(_val("chargerState", "")).upper()
         charger_status = str(_val("chargerStatus", "")).upper()
         is_charging = charger_state in ("CHARGING",) or charger_status in (
-            "CHARGING", "READY",
+            "CHARGING",
+            "READY",
         )
         is_plugged_in = charger_state not in ("DISCONNECTED", "UNPLUGGED", "")
 
@@ -362,9 +350,7 @@ class RivianProvider(VehicleProvider):
 
         # Range (distance to empty in miles for US Rivians)
         distance_to_empty = _safe_float(_val("distanceToEmpty"))
-        ev_range_miles = (
-            round(distance_to_empty, 1) if distance_to_empty is not None else None
-        )
+        ev_range_miles = round(distance_to_empty, 1) if distance_to_empty is not None else None
 
         # Doors (closed fields: True=closed, False=open; we want 1=open)
         doors = {
@@ -390,9 +376,7 @@ class RivianProvider(VehicleProvider):
             location["lon"] = gnss.get("longitude")
 
         # Odometer
-        odometer = _safe_float(_val("odometer")) or _safe_float(
-            _val("vehicleMileage")
-        )
+        odometer = _safe_float(_val("odometer")) or _safe_float(_val("vehicleMileage"))
         if odometer is not None:
             odometer = round(odometer)
 
@@ -441,9 +425,7 @@ class RivianProvider(VehicleProvider):
             last_synced = gnss_ts
 
         return {
-            "battery_percent": (
-                round(battery_percent) if battery_percent is not None else None
-            ),
+            "battery_percent": (round(battery_percent) if battery_percent is not None else None),
             "is_charging": is_charging,
             "is_plugged_in": is_plugged_in,
             "battery_preconditioning": False,
@@ -460,13 +442,11 @@ class RivianProvider(VehicleProvider):
             "defrost_on": defrost_on,
             "location": location,
             "odometer": odometer,
-            "battery_12v_percent": (
-                _safe_int(battery_12v) if battery_12v is not None else None
-            ),
+            "battery_12v_percent": (_safe_int(battery_12v) if battery_12v is not None else None),
             "tire_pressure_warning": tire_warning,
             "low_fuel_light": False,
             "last_synced": last_synced,
         }
 
-# ── Helpers ─────────────────────────────────────────────────────────
 
+# ── Helpers ─────────────────────────────────────────────────────────

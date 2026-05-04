@@ -443,7 +443,9 @@ def _handle_verify_write_result(messages: list[dict], pending: str, session: dic
     menu_text = _menu_text_for_session(session)
     command = _verify_command_for_pending(pending)
     if command is None:
-        return _make_text_response("Command sent. Please check status in a few seconds.\n\n" + menu_text)
+        return _make_text_response(
+            "Command sent. Please check status in a few seconds.\n\n" + menu_text
+        )
     first_check = pending in {"_verify_lock", "_verify_unlock"}
     retry_pending = "_verify_lock_retry" if command == router.LOCK else "_verify_unlock_retry"
 
@@ -513,16 +515,21 @@ def _handle_tool_result(messages: list[dict], command: str, session: dict) -> di
             )
         if error_code == 401:
             return _make_text_response(
-                "Vehicle API authentication failed (401). Please recheck API credentials.\n\n" + menu_text
+                "Vehicle API authentication failed (401). Please recheck API credentials.\n\n"
+                + menu_text
             )
 
         # Some tool responses are non-JSON but still successful (Status: 2xx).
         # Treat write commands as accepted to avoid false negatives.
         if _is_write_command(command) and status_code is not None and 200 <= status_code < 300:
             if command in (router.LOCK, router.UNLOCK):
-                session["pending_command"] = "_verify_lock" if command == router.LOCK else "_verify_unlock"
+                session["pending_command"] = (
+                    "_verify_lock" if command == router.LOCK else "_verify_unlock"
+                )
                 return _build_vehicle_tool_call(router.STATUS, session.get("vehicle_id", ""))
-            return _make_text_response(formatter.format_command_result(command, True) + "\n\n" + menu_text)
+            return _make_text_response(
+                formatter.format_command_result(command, True) + "\n\n" + menu_text
+            )
 
         return _make_text_response(
             formatter.format_command_result(command, False) + "\n\n" + menu_text
@@ -537,9 +544,12 @@ def _handle_tool_result(messages: list[dict], command: str, session: dict) -> di
             )
         if error_code == 401:
             return _make_text_response(
-                "Vehicle API authentication failed (401). Please recheck API credentials.\n\n" + menu_text
+                "Vehicle API authentication failed (401). Please recheck API credentials.\n\n"
+                + menu_text
             )
-        return _make_text_response(formatter.format_command_result(command, False) + "\n\n" + menu_text)
+        return _make_text_response(
+            formatter.format_command_result(command, False) + "\n\n" + menu_text
+        )
 
     selection_notice = session.pop("selection_notice", None)
 
@@ -578,7 +588,9 @@ def _handle_tool_result(messages: list[dict], command: str, session: dict) -> di
         router.REFRESH,
     ):
         if command in (router.LOCK, router.UNLOCK):
-            session["pending_command"] = "_verify_lock" if command == router.LOCK else "_verify_unlock"
+            session["pending_command"] = (
+                "_verify_lock" if command == router.LOCK else "_verify_unlock"
+            )
             return _build_vehicle_tool_call(router.STATUS, session.get("vehicle_id", ""))
         text = formatter.format_command_result(command, True)
     else:
@@ -653,9 +665,7 @@ def _handle_vehicle_selection(text: str, session: dict, vehicles: list[dict]) ->
             brand = _normalize(str(vehicle.get("brand") or ""))
             vehicle_id = _normalize(str(vehicle.get("id") or ""))
             candidates = [
-                c
-                for c in (name, model, provider, make, manufacturer, brand, vehicle_id)
-                if c
+                c for c in (name, model, provider, make, manufacturer, brand, vehicle_id) if c
             ]
             candidates.extend(_brand_aliases(vehicle))
             if any(q == c or q in c for c in candidates):
@@ -666,12 +676,32 @@ def _handle_vehicle_selection(text: str, session: dict, vehicles: list[dict]) ->
     return _make_text_response(formatter.format_vehicle_menu(vehicles))
 
 
-_GREETINGS: frozenset[str] = frozenset({
-    "hi", "hello", "hey", "howdy", "yo", "sup", "hiya", "hallo", "heya",
-    "greetings", "good morning", "good afternoon", "good evening",
-    "good night", "how are you", "how's it going", "hows it going",
-    "what's up", "whats up", "hi there", "hello there", "hey there",
-})
+_GREETINGS: frozenset[str] = frozenset(
+    {
+        "hi",
+        "hello",
+        "hey",
+        "howdy",
+        "yo",
+        "sup",
+        "hiya",
+        "hallo",
+        "heya",
+        "greetings",
+        "good morning",
+        "good afternoon",
+        "good evening",
+        "good night",
+        "how are you",
+        "how's it going",
+        "hows it going",
+        "what's up",
+        "whats up",
+        "hi there",
+        "hello there",
+        "hey there",
+    }
+)
 
 
 def _is_greeting(text: str) -> bool:
@@ -722,7 +752,9 @@ def _try_vehicle_switch(text: str, session: dict) -> dict | None:
         manufacturer = _normalize(str(vehicle.get("manufacturer") or ""))
         brand = _normalize(str(vehicle.get("brand") or ""))
         vehicle_id = _normalize(str(vehicle.get("id") or ""))
-        candidates = [c for c in (name, model, provider, make, manufacturer, brand, vehicle_id) if c]
+        candidates = [
+            c for c in (name, model, provider, make, manufacturer, brand, vehicle_id) if c
+        ]
         # Brand hints
         text_blob = _normalize(" ".join(candidates))
         for _, hints in _BRAND_HINTS.items():
@@ -836,7 +868,9 @@ def _handle_switch_vehicle(session: dict) -> dict:
         )
 
     session["awaiting_vehicle_selection"] = True
-    return _make_text_response("Let's pick a different vehicle.\n\n" + formatter.format_vehicle_menu(vehicles))
+    return _make_text_response(
+        "Let's pick a different vehicle.\n\n" + formatter.format_vehicle_menu(vehicles)
+    )
 
 
 def _handle_main_menu(session: dict) -> dict:
@@ -1131,7 +1165,12 @@ async def _handle_gemma_hybrid(body: dict) -> Response | dict:
     if tool_results and pending and has_fresh_tool_result:
         if pending == "_discover":
             return _handle_discovery_result(messages, session)
-        if pending in {"_verify_lock", "_verify_unlock", "_verify_lock_retry", "_verify_unlock_retry"}:
+        if pending in {
+            "_verify_lock",
+            "_verify_unlock",
+            "_verify_lock_retry",
+            "_verify_unlock_retry",
+        }:
             previous_pending = pending
             result = _handle_verify_write_result(messages, pending, session)
             if session.get("pending_command") == previous_pending:
@@ -1198,7 +1237,12 @@ def _handle_command_mode(body: dict) -> dict:
     if tool_results and pending and has_fresh_tool_result:
         if pending == "_discover":
             return _handle_discovery_result(messages, session)
-        if pending in {"_verify_lock", "_verify_unlock", "_verify_lock_retry", "_verify_unlock_retry"}:
+        if pending in {
+            "_verify_lock",
+            "_verify_unlock",
+            "_verify_lock_retry",
+            "_verify_unlock_retry",
+        }:
             previous_pending = pending
             result = _handle_verify_write_result(messages, pending, session)
             if session.get("pending_command") == previous_pending:

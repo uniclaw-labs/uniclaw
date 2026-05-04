@@ -1,6 +1,5 @@
 """Mercedes provider -- wraps MercedesClient into VehicleProvider."""
 
-
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
@@ -8,6 +7,7 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 from .client import MercedesClient
 
 logger = get_logger(__name__)
+
 
 class MercedesProvider(VehicleProvider):
     """VehicleProvider implementation for Mercedes-Benz (Mercedes me connect).
@@ -73,8 +73,7 @@ class MercedesProvider(VehicleProvider):
                 return True
 
             self._login_error = (
-                "Mercedes requires OAuth2 authorization. "
-                "Provide access_token and refresh_token."
+                "Mercedes requires OAuth2 authorization. Provide access_token and refresh_token."
             )
             return False
         except AuthError as e:
@@ -255,9 +254,7 @@ class MercedesProvider(VehicleProvider):
         except Exception as e:
             raise VehicleApiError(f"Mercedes stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         try:
             # Mercedes uses a single charge limit (max SoC)
             await self._client.set_charge_limit(vehicle_id, limit_percent=ac)
@@ -300,7 +297,9 @@ class MercedesProvider(VehicleProvider):
         battery_percent = _resource_float(ev_resources, "soc", "stateOfCharge")
         is_charging = _resource_str(ev_resources, "chargingactive") == "true"
         is_plugged_in = _resource_str(ev_resources, "chargingStatus") not in (
-            None, "UNPLUGGED", "false"
+            None,
+            "UNPLUGGED",
+            "false",
         )
 
         # Range (Mercedes reports in km, convert to miles)
@@ -317,9 +316,7 @@ class MercedesProvider(VehicleProvider):
             total_range = fuel_range
 
         # Charge time
-        charge_minutes = _resource_float(
-            ev_resources, "chargingTimeRemaining", "endofchargetime"
-        )
+        charge_minutes = _resource_float(ev_resources, "chargingTimeRemaining", "endofchargetime")
 
         # Charge limits
         max_soc = _resource_float(ev_resources, "maxSoc", "maxStateOfCharge")
@@ -387,7 +384,9 @@ class MercedesProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _extract_resources(container: dict) -> dict:
     """Extract resource values from a Mercedes container response.
@@ -415,6 +414,7 @@ def _extract_resources(container: dict) -> dict:
             resources[name] = val.get("value", val.get("status"))
     return resources
 
+
 def _resource_float(resources: dict, *keys: str) -> float | None:
     """Try multiple keys to find a float value."""
     for key in keys:
@@ -426,6 +426,7 @@ def _resource_float(resources: dict, *keys: str) -> float | None:
                 continue
     return None
 
+
 def _resource_str(resources: dict, *keys: str) -> str | None:
     """Try multiple keys to find a string value."""
     for key in keys:
@@ -434,12 +435,14 @@ def _resource_str(resources: dict, *keys: str) -> str | None:
             return str(val)
     return None
 
+
 def _door_val(resources: dict, *keys: str) -> int:
     """Get door open/close status: 0=closed, 1=open."""
     val = _resource_str(resources, *keys)
     if val is None:
         return 0
     return 1 if val.upper() in ("OPEN", "TRUE", "1") else 0
+
 
 def _extract_timestamp(container: dict) -> str | None:
     """Extract timestamp from a container."""

@@ -1,6 +1,5 @@
 """NIO Connect provider — wraps NioClient into VehicleProvider."""
 
-
 import contextlib
 
 from providers._utils import safe_int as _safe_int
@@ -11,6 +10,7 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 from .client import NioClient
 
 logger = get_logger(__name__)
+
 
 class NioProvider(VehicleProvider):
     """VehicleProvider implementation for NIO (EV-only, China-focused)."""
@@ -24,8 +24,11 @@ class NioProvider(VehicleProvider):
         client_secret: str = "nio_app_secret_2023",
     ):
         self._client = NioClient(
-            username=username, password=password, region=region,
-            client_id=client_id, client_secret=client_secret,
+            username=username,
+            password=password,
+            region=region,
+            client_id=client_id,
+            client_secret=client_secret,
         )
         self._authenticated = False
         self._login_error: str | None = None
@@ -153,9 +156,7 @@ class NioProvider(VehicleProvider):
         except (AuthError, VehicleApiError):
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"NIO failed to get vehicle status: {e}"
-            ) from e
+            raise VehicleApiError(f"NIO failed to get vehicle status: {e}") from e
 
     async def refresh_vehicle_data(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -164,9 +165,7 @@ class NioProvider(VehicleProvider):
             await self._client.refresh_vehicle_data(vehicle_id)
             logger.info("NIO refresh requested for %s", vehicle_id)
         except Exception as e:
-            raise VehicleApiError(
-                f"NIO failed to refresh vehicle data: {e}"
-            ) from e
+            raise VehicleApiError(f"NIO failed to refresh vehicle data: {e}") from e
 
     async def lock(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -238,23 +237,19 @@ class NioProvider(VehicleProvider):
         except Exception as e:
             raise VehicleApiError(f"NIO stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         if not self._authenticated:
             raise AuthError("Not authenticated with NIO")
         try:
-            await self._client.set_charge_limits(
-                vehicle_id=vehicle_id, ac_limit=ac, dc_limit=dc
-            )
+            await self._client.set_charge_limits(vehicle_id=vehicle_id, ac_limit=ac, dc_limit=dc)
             logger.info(
                 "NIO charge limits set for %s: ac=%d, dc=%d",
-                vehicle_id, ac, dc,
+                vehicle_id,
+                ac,
+                dc,
             )
         except Exception as e:
-            raise VehicleApiError(
-                f"NIO set charge limits failed: {e}"
-            ) from e
+            raise VehicleApiError(f"NIO set charge limits failed: {e}") from e
 
     async def check_action_status(self, vehicle_id: str) -> bool:
         try:
@@ -272,9 +267,7 @@ class NioProvider(VehicleProvider):
     # ── Status Parsing ─────────────────────────────────────────────
 
     @staticmethod
-    def _parse_status(
-        status: dict, battery: dict, location: dict
-    ) -> dict:
+    def _parse_status(status: dict, battery: dict, location: dict) -> dict:
         """Parse NIO API responses into normalized status dict.
 
         NIO is EV-only and has unique battery-swap capabilities.
@@ -294,18 +287,14 @@ class NioProvider(VehicleProvider):
         if not isinstance(charge_data, dict):
             charge_data = {}
 
-        charge_state = str(
-            charge_data.get("status", charge_data.get("chargingState", ""))
-        ).lower()
+        charge_state = str(charge_data.get("status", charge_data.get("chargingState", ""))).lower()
         is_charging = charge_state in ("charging", "active", "fast_charging", "slow_charging")
         plug_state = str(
             charge_data.get("plugState", charge_data.get("connectorStatus", ""))
         ).lower()
         is_plugged = plug_state in ("connected", "plugged", "locked")
 
-        charge_minutes = charge_data.get(
-            "remainingTime", charge_data.get("estimatedTime")
-        )
+        charge_minutes = charge_data.get("remainingTime", charge_data.get("estimatedTime"))
 
         # Range (NIO reports km natively — convert to miles)
         ev_range_km = (
@@ -314,9 +303,7 @@ class NioProvider(VehicleProvider):
             else status.get("range", status.get("cruisingRange"))
         )
         ev_range_miles = (
-            round(float(ev_range_km) * 0.621371, 1)
-            if ev_range_km is not None
-            else None
+            round(float(ev_range_km) * 0.621371, 1) if ev_range_km is not None else None
         )
 
         # Charge limits
@@ -325,9 +312,8 @@ class NioProvider(VehicleProvider):
 
         # Battery swap info (NIO-specific)
         battery_swap = battery.get("swapInfo", {}) if isinstance(battery, dict) else {}
-        battery_preconditioning = (
-            battery_swap.get("preconditioning", False)
-            or status.get("batteryPreconditioning", False)
+        battery_preconditioning = battery_swap.get("preconditioning", False) or status.get(
+            "batteryPreconditioning", False
         )
 
         # Location
@@ -344,12 +330,30 @@ class NioProvider(VehicleProvider):
             doors_locked = doors_data.get("locked", doors_locked)
 
         door_map = {
-            "front_left": _bool_to_int(doors_data.get("frontLeft") if isinstance(doors_data, dict) else None),
-            "front_right": _bool_to_int(doors_data.get("frontRight") if isinstance(doors_data, dict) else None),
-            "back_left": _bool_to_int(doors_data.get("rearLeft", doors_data.get("backLeft")) if isinstance(doors_data, dict) else None),
-            "back_right": _bool_to_int(doors_data.get("rearRight", doors_data.get("backRight")) if isinstance(doors_data, dict) else None),
-            "trunk": _bool_to_int(doors_data.get("trunk") if isinstance(doors_data, dict) else None),
-            "hood": _bool_to_int(doors_data.get("hood", doors_data.get("frunk")) if isinstance(doors_data, dict) else None),
+            "front_left": _bool_to_int(
+                doors_data.get("frontLeft") if isinstance(doors_data, dict) else None
+            ),
+            "front_right": _bool_to_int(
+                doors_data.get("frontRight") if isinstance(doors_data, dict) else None
+            ),
+            "back_left": _bool_to_int(
+                doors_data.get("rearLeft", doors_data.get("backLeft"))
+                if isinstance(doors_data, dict)
+                else None
+            ),
+            "back_right": _bool_to_int(
+                doors_data.get("rearRight", doors_data.get("backRight"))
+                if isinstance(doors_data, dict)
+                else None
+            ),
+            "trunk": _bool_to_int(
+                doors_data.get("trunk") if isinstance(doors_data, dict) else None
+            ),
+            "hood": _bool_to_int(
+                doors_data.get("hood", doors_data.get("frunk"))
+                if isinstance(doors_data, dict)
+                else None
+            ),
         }
 
         # Climate
@@ -396,7 +400,9 @@ class NioProvider(VehicleProvider):
             "last_synced": status.get("lastUpdated", status.get("timestamp")),
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _bool_to_int(value) -> int:
     """Convert a boolean or truthy value to 0/1 (open/closed)."""
@@ -407,4 +413,3 @@ def _bool_to_int(value) -> int:
     if isinstance(value, str):
         return 1 if value.lower() in ("open", "true", "1") else 0
     return int(bool(value))
-

@@ -96,24 +96,28 @@ async def _require_scope(request: Request, scope: str) -> VehicleRegistry:
 def _read_dep(scope: str = "vehicles:read"):
     async def dep(request: Request) -> VehicleRegistry:
         return await _require_scope(request, scope)
+
     return dep
 
 
 def _write_dep(scope: str = "vehicles:write"):
     async def dep(request: Request) -> VehicleRegistry:
         return await _require_scope(request, scope)
+
     return dep
 
 
 def _providers_read_dep():
     async def dep(request: Request) -> VehicleRegistry:
         return await _require_scope(request, "providers:read")
+
     return dep
 
 
 def _providers_write_dep():
     async def dep(request: Request) -> VehicleRegistry:
         return await _require_scope(request, "providers:write")
+
     return dep
 
 
@@ -125,6 +129,7 @@ def _providers_otp_dep():
     and the endpoint is rate-limited to 5/minute.  Legacy token holders who
     can already read vehicle state are trusted to complete their own auth.
     """
+
     async def dep(request: Request) -> VehicleRegistry:
         token = _extract_bearer(request)
         settings = request.app.state.settings
@@ -133,11 +138,13 @@ def _providers_otp_dep():
         if legacy_token and hmac.compare_digest(token, legacy_token):
             return registry
         return await _require_scope(request, "providers:write")
+
     return dep
 
 
 async def get_provider(
-    vehicle_id: str, reg: VehicleRegistry,
+    vehicle_id: str,
+    reg: VehicleRegistry,
 ) -> VehicleProvider:
     """Resolve provider for a vehicle and ensure it's authenticated.
 

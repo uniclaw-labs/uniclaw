@@ -311,6 +311,7 @@ class Settings(BaseSettings):
             host = urlsplit(url).hostname or ""
             if host not in ("localhost", "127.0.0.1", "::1"):
                 import warnings
+
                 warnings.warn(
                     f"UNICLAW_PUBLIC_URL is set to a non-HTTPS URL '{url}'. "
                     "Use HTTPS in production to protect OAuth2 redirect URIs.",
@@ -493,9 +494,7 @@ class Settings(BaseSettings):
         )
 
     def get_jlr_username(self) -> str:
-        return self._get_or_decrypt(
-            self.jlr_username, self.jlr_username_encrypted, "JLR_USERNAME"
-        )
+        return self._get_or_decrypt(self.jlr_username, self.jlr_username_encrypted, "JLR_USERNAME")
 
     def get_jlr_password(self) -> str:
         return self._get_or_decrypt(self.jlr_password, self.jlr_password_encrypted, "JLR_PASSWORD")
@@ -675,30 +674,35 @@ class Settings(BaseSettings):
         )
 
     def get_byd_username(self) -> str:
-        return self._get_or_decrypt(
-            self.byd_username, self.byd_username_encrypted, "BYD_USERNAME"
-        )
+        return self._get_or_decrypt(self.byd_username, self.byd_username_encrypted, "BYD_USERNAME")
 
     def get_byd_password(self) -> str:
         return self._get_or_decrypt(self.byd_password, self.byd_password_encrypted, "BYD_PASSWORD")
 
     def get_byd_app_secret(self) -> str:
-        return self._get_or_decrypt(
-            self.byd_app_secret, self.byd_app_secret_encrypted, "BYD_APP_SECRET", required=False
-        ) or "byd_eu_secret_2023"
+        return (
+            self._get_or_decrypt(
+                self.byd_app_secret, self.byd_app_secret_encrypted, "BYD_APP_SECRET", required=False
+            )
+            or "byd_eu_secret_2023"
+        )
 
     def get_nio_username(self) -> str:
-        return self._get_or_decrypt(
-            self.nio_username, self.nio_username_encrypted, "NIO_USERNAME"
-        )
+        return self._get_or_decrypt(self.nio_username, self.nio_username_encrypted, "NIO_USERNAME")
 
     def get_nio_password(self) -> str:
         return self._get_or_decrypt(self.nio_password, self.nio_password_encrypted, "NIO_PASSWORD")
 
     def get_nio_client_secret(self) -> str:
-        return self._get_or_decrypt(
-            self.nio_client_secret, self.nio_client_secret_encrypted, "NIO_CLIENT_SECRET", required=False
-        ) or "nio_app_secret_2023"
+        return (
+            self._get_or_decrypt(
+                self.nio_client_secret,
+                self.nio_client_secret_encrypted,
+                "NIO_CLIENT_SECRET",
+                required=False,
+            )
+            or "nio_app_secret_2023"
+        )
 
     def get_xpeng_username(self) -> str:
         return self._get_or_decrypt(
@@ -711,9 +715,15 @@ class Settings(BaseSettings):
         )
 
     def get_xpeng_client_secret(self) -> str:
-        return self._get_or_decrypt(
-            self.xpeng_client_secret, self.xpeng_client_secret_encrypted, "XPENG_CLIENT_SECRET", required=False
-        ) or "xpeng_app_secret"
+        return (
+            self._get_or_decrypt(
+                self.xpeng_client_secret,
+                self.xpeng_client_secret_encrypted,
+                "XPENG_CLIENT_SECRET",
+                required=False,
+            )
+            or "xpeng_app_secret"
+        )
 
     # ── OAuth2 getters ────────────────────────────────────────────
 

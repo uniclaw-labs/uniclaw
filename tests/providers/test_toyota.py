@@ -20,12 +20,27 @@ from uniclaw.errors import AuthError, VehicleApiError
 # -- Shared helpers --------------------------------------------------------
 
 EXPECTED_STATUS_KEYS_LOCAL = {
-    "battery_percent", "is_charging", "is_plugged_in", "battery_preconditioning",
-    "charge_remaining_minutes", "charge_limits", "ev_range_miles",
-    "fuel_range_miles", "total_range_miles", "doors_locked", "doors",
-    "engine_on", "climate_on", "climate_temp", "defrost_on", "location",
-    "odometer", "battery_12v_percent", "tire_pressure_warning",
-    "low_fuel_light", "last_synced",
+    "battery_percent",
+    "is_charging",
+    "is_plugged_in",
+    "battery_preconditioning",
+    "charge_remaining_minutes",
+    "charge_limits",
+    "ev_range_miles",
+    "fuel_range_miles",
+    "total_range_miles",
+    "doors_locked",
+    "doors",
+    "engine_on",
+    "climate_on",
+    "climate_temp",
+    "defrost_on",
+    "location",
+    "odometer",
+    "battery_12v_percent",
+    "tire_pressure_warning",
+    "low_fuel_light",
+    "last_synced",
 }
 EXPECTED_DOOR_KEYS_LOCAL = {"front_left", "front_right", "back_left", "back_right", "trunk", "hood"}
 
@@ -65,7 +80,6 @@ def _make_custom_provider(cls, *, authenticated=True):
     obj._login_error = None
     obj._client = AsyncMock()
     return obj
-
 
 
 import ssl
@@ -120,6 +134,7 @@ def _make(cls, *, authenticated=True):
 
 # ── Client Tests ────────────────────────────────────────────────
 
+
 # Source: tests/test_custom_clients.py
 class TestToyotaClient:
     """Toyota-specific tests: region config, auth, refresh, commands."""
@@ -128,6 +143,7 @@ class TestToyotaClient:
     def client(self):
         with patch("providers.toyota.client._build_ssl_context", return_value=MagicMock()):
             from providers.toyota.client import ToyotaClient
+
             return ToyotaClient("user", "pass", region="NA")
 
     def test_region_config_na(self, client):
@@ -137,21 +153,28 @@ class TestToyotaClient:
     def test_region_config_eu(self):
         with patch("providers.toyota.client._build_ssl_context", return_value=MagicMock()):
             from providers.toyota.client import ToyotaClient
+
             c = ToyotaClient("u", "p", region="EU")
             assert "toyota-europe" in c._auth_url
 
     def test_region_config_fallback(self):
         with patch("providers.toyota.client._build_ssl_context", return_value=MagicMock()):
             from providers.toyota.client import ToyotaClient
+
             c = ToyotaClient("u", "p", region="XX")
             assert c._client_id == "toyota-oneapp-prod"  # falls back to NA
 
     @pytest.mark.asyncio
     async def test_authenticate_success(self, client):
-        session = make_mock_session(200, json_data={
-            "access_token": "toy-tok", "refresh_token": "toy-ref",
-            "user_id": "uid-1", "expires_in": 3600
-        })
+        session = make_mock_session(
+            200,
+            json_data={
+                "access_token": "toy-tok",
+                "refresh_token": "toy-ref",
+                "user_id": "uid-1",
+                "expires_in": 3600,
+            },
+        )
         client._session = session
         result = await client.authenticate()
         assert result is True
@@ -175,9 +198,7 @@ class TestToyotaClient:
     @pytest.mark.asyncio
     async def test_refresh_auth_success(self, client):
         client._refresh_token = "ref"
-        session = make_mock_session(200, json_data={
-            "access_token": "new-tok", "expires_in": 3600
-        })
+        session = make_mock_session(200, json_data={"access_token": "new-tok", "expires_in": 3600})
         client._session = session
         result = await client.refresh_auth()
         assert result is True
@@ -295,6 +316,7 @@ class TestToyotaClient_ClientDeep1:
 
     def _make(self):
         from providers.toyota.client import ToyotaClient
+
         c = _make_client(ToyotaClient)
         c.username = "user"
         c.password = "pass"
@@ -311,6 +333,7 @@ class TestToyotaClient_ClientDeep1:
     # -- Lines 46-47: _build_ssl_context
     def test_build_ssl_context(self):
         from providers.toyota.client import _build_ssl_context
+
         ctx = _build_ssl_context()
         assert ctx is _mock_ssl
 
@@ -513,7 +536,12 @@ class TestToyotaClient_ClientDeep1:
     async def test_authenticate_success(self):
         c = self._make()
         c._access_token = None
-        token_data = {"access_token": "at", "refresh_token": "rt", "user_id": "u1", "expires_in": 3600}
+        token_data = {
+            "access_token": "at",
+            "refresh_token": "rt",
+            "user_id": "u1",
+            "expires_in": 3600,
+        }
         session = make_mock_session(200, json_data=token_data)
         c._session = session
         c._ensure_session = AsyncMock(return_value=session)
@@ -574,8 +602,8 @@ class TestToyotaClient_ClientDeep1:
         assert result is False
 
 
-
 # ── Adapter: Lifecycle & Discovery ──────────────────────────────
+
 
 # Source: tests/test_providers_adapters.py
 class TestToyotaProvider:
@@ -611,7 +639,12 @@ class TestToyotaProvider:
     async def test_get_vehicles(self, provider):
         provider._client.get_vehicles = AsyncMock(
             return_value=[
-                {"vin": "VIN123", "nickName": "My Toyota", "modelName": "RAV4 Prime", "modelYear": "2024"}
+                {
+                    "vin": "VIN123",
+                    "nickName": "My Toyota",
+                    "modelName": "RAV4 Prime",
+                    "modelYear": "2024",
+                }
             ]
         )
         vehicles = await provider.get_vehicles()
@@ -665,6 +698,7 @@ class TestToyotaProvider:
 class TestToyotaAdapter:
     def _make_provider(self):
         from providers.toyota.adapter import ToyotaProvider
+
         p = ToyotaProvider.__new__(ToyotaProvider)
         p._client = AsyncMock()
         p._authenticated = True
@@ -673,6 +707,7 @@ class TestToyotaAdapter:
 
     def test_parse_status_full(self):
         from providers.toyota.adapter import ToyotaProvider
+
         raw = {
             "status": {
                 "vehicleStatus": {
@@ -727,11 +762,13 @@ class TestToyotaAdapter:
 
     def test_parse_status_empty(self):
         from providers.toyota.adapter import ToyotaProvider
+
         result = ToyotaProvider._parse_status({})
         _assert_normalized(result)
 
     def test_parse_status_climate_string(self):
         from providers.toyota.adapter import ToyotaProvider
+
         raw = {
             "status": {
                 "vehicleStatus": {
@@ -747,6 +784,7 @@ class TestToyotaAdapter:
 
     def test_parse_status_ev_only_range(self):
         from providers.toyota.adapter import ToyotaProvider
+
         raw = {
             "status": {
                 "vehicleStatus": {
@@ -760,6 +798,7 @@ class TestToyotaAdapter:
 
     def test_parse_status_fuel_only_range(self):
         from providers.toyota.adapter import ToyotaProvider
+
         raw = {
             "status": {
                 "vehicleStatus": {
@@ -773,11 +812,13 @@ class TestToyotaAdapter:
 
     def test_safe_float_dict(self):
         from providers.toyota.adapter import _safe_float
+
         assert _safe_float({"value": "10"}) == 10.0
         assert _safe_float({"value": None}) is None
 
     def test_safe_int_dict(self):
         from providers.toyota.adapter import _safe_int
+
         assert _safe_int({"value": "10"}) == 10
         assert _safe_int({"value": None}) is None
         assert _safe_int("bad") is None
@@ -848,18 +889,14 @@ class TestToyotaProviderExtended:
 
     @pytest.mark.asyncio
     async def test_authenticate_auth_error(self, provider):
-        provider._client.authenticate = AsyncMock(
-            side_effect=AuthError("bad creds")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=AuthError("bad creds"))
         result = await provider.authenticate()
         assert result is False
         assert provider.login_error == "bad creds"
 
     @pytest.mark.asyncio
     async def test_authenticate_generic_exception(self, provider):
-        provider._client.authenticate = AsyncMock(
-            side_effect=Exception("network error")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=Exception("network error"))
         result = await provider.authenticate()
         assert result is False
         assert provider.login_error is not None
@@ -881,9 +918,7 @@ class TestToyotaProviderExtended:
 
     @pytest.mark.asyncio
     async def test_refresh_session_failure(self, provider):
-        provider._client.refresh_auth = AsyncMock(
-            side_effect=Exception("error")
-        )
+        provider._client.refresh_auth = AsyncMock(side_effect=Exception("error"))
         result = await provider.refresh_session()
         assert result is False
         assert provider.authenticated is False
@@ -903,8 +938,8 @@ class TestToyotaProviderExtended:
         assert provider.login_error is None
 
 
-
 # ── Adapter: Commands ───────────────────────────────────────────
+
 
 # Source: tests/test_adapter_commands.py
 class TestToyotaProviderCommands:
@@ -913,6 +948,7 @@ class TestToyotaProviderCommands:
     @pytest.fixture
     def provider(self):
         from providers.toyota.adapter import ToyotaProvider
+
         return _make_custom_provider(ToyotaProvider)
 
     @pytest.mark.asyncio
@@ -929,8 +965,11 @@ class TestToyotaProviderCommands:
     async def test_start_climate_success(self, provider):
         await provider.start_climate(VID, temp=70, defrost=False, steering_wheel_heat=1)
         provider._client.start_climate.assert_awaited_once_with(
-            vin=VID, temp_f=70, defrost=False,
-            heated_steering=True, duration_minutes=10,
+            vin=VID,
+            temp_f=70,
+            defrost=False,
+            heated_steering=True,
+            duration_minutes=10,
         )
 
     @pytest.mark.asyncio
@@ -951,9 +990,7 @@ class TestToyotaProviderCommands:
     @pytest.mark.asyncio
     async def test_set_charge_limits_success(self, provider):
         await provider.set_charge_limits(VID, ac=80, dc=90)
-        provider._client.set_charge_schedule.assert_awaited_once_with(
-            VID, ac_limit=80, dc_limit=90
-        )
+        provider._client.set_charge_schedule.assert_awaited_once_with(VID, ac_limit=80, dc_limit=90)
 
     @pytest.mark.asyncio
     async def test_lock_wraps_generic_error(self, provider):
@@ -1055,7 +1092,9 @@ class TestToyotaAdapterCommands:
     async def test_set_charge_limits_success(self, adapter):
         adapter._client.set_charge_schedule = AsyncMock()
         await adapter.set_charge_limits("VIN1", ac=80, dc=90)
-        adapter._client.set_charge_schedule.assert_called_once_with("VIN1", ac_limit=80, dc_limit=90)
+        adapter._client.set_charge_schedule.assert_called_once_with(
+            "VIN1", ac_limit=80, dc_limit=90
+        )
 
     async def test_set_charge_limits_error_wraps(self, adapter):
         adapter._client.set_charge_schedule = AsyncMock(side_effect=RuntimeError("err"))
@@ -1107,13 +1146,14 @@ class TestToyotaAdapterCommands:
         _assert_normalized_status(status)
 
 
-
 # ── Adapter: Status Parsing ─────────────────────────────────────
+
 
 # Source: tests/test_adapter_deep_final.py
 class TestToyotaParseStatusDeep:
     def test_full(self):
         from providers.toyota.adapter import ToyotaProvider, _door_val, _safe_float, _safe_int
+
         raw = {
             "status": {
                 "vehicleStatus": {
@@ -1161,50 +1201,54 @@ class TestToyotaParseStatusDeep:
 
     def test_climate_as_string(self):
         from providers.toyota.adapter import ToyotaProvider
-        raw = {"status": {"vehicleStatus": {"climateStatus": "ACTIVE"}}, "location": {}, "health": {}}
+
+        raw = {
+            "status": {"vehicleStatus": {"climateStatus": "ACTIVE"}},
+            "location": {},
+            "health": {},
+        }
         result = ToyotaProvider._parse_status(raw)
         assert result["climate_on"] is True
 
     def test_fuel_range_as_dict(self):
         from providers.toyota.adapter import ToyotaProvider
-        raw = {"status": {"vehicleStatus": {"fuel": {"cruisingRange": {"value": 300}}}}, "location": {}, "health": {}}
+
+        raw = {
+            "status": {"vehicleStatus": {"fuel": {"cruisingRange": {"value": 300}}}},
+            "location": {},
+            "health": {},
+        }
         result = ToyotaProvider._parse_status(raw)
         assert result["fuel_range_miles"] is not None
 
 
-
 # ── Adapter: Error Handling & Auth Guards ───────────────────────
+
 
 # Source: tests/test_adapter_auth_guards.py
 class TestToyotaVehicleApiErrorPassthrough:
-
     @pytest.fixture
     def provider(self):
         from providers.toyota.adapter import ToyotaProvider
+
         return _make(ToyotaProvider)
 
     @pytest.mark.asyncio
     async def test_get_vehicles_exception(self, provider):
         """Lines 108-109."""
-        provider._client.get_vehicles = AsyncMock(
-            side_effect=RuntimeError("net")
-        )
+        provider._client.get_vehicles = AsyncMock(side_effect=RuntimeError("net"))
         with pytest.raises(VehicleApiError, match="Toyota failed to fetch"):
             await provider.get_vehicles()
 
     @pytest.mark.asyncio
     async def test_get_vehicle_status_passthrough(self, provider):
-        provider._client.get_full_status = AsyncMock(
-            side_effect=VehicleApiError("status")
-        )
+        provider._client.get_full_status = AsyncMock(side_effect=VehicleApiError("status"))
         with pytest.raises(VehicleApiError, match="status"):
             await provider.get_vehicle_status(VID)
 
     @pytest.mark.asyncio
     async def test_refresh_vehicle_data_passthrough(self, provider):
-        provider._client.request_refresh = AsyncMock(
-            side_effect=VehicleApiError("refresh")
-        )
+        provider._client.request_refresh = AsyncMock(side_effect=VehicleApiError("refresh"))
         with pytest.raises(VehicleApiError, match="refresh"):
             await provider.refresh_vehicle_data(VID)
 
@@ -1216,49 +1260,37 @@ class TestToyotaVehicleApiErrorPassthrough:
 
     @pytest.mark.asyncio
     async def test_unlock_passthrough(self, provider):
-        provider._client.unlock = AsyncMock(
-            side_effect=VehicleApiError("unlock")
-        )
+        provider._client.unlock = AsyncMock(side_effect=VehicleApiError("unlock"))
         with pytest.raises(VehicleApiError):
             await provider.unlock(VID)
 
     @pytest.mark.asyncio
     async def test_start_climate_passthrough(self, provider):
-        provider._client.start_climate = AsyncMock(
-            side_effect=VehicleApiError("climate")
-        )
+        provider._client.start_climate = AsyncMock(side_effect=VehicleApiError("climate"))
         with pytest.raises(VehicleApiError):
             await provider.start_climate(VID)
 
     @pytest.mark.asyncio
     async def test_stop_climate_passthrough(self, provider):
-        provider._client.stop_climate = AsyncMock(
-            side_effect=VehicleApiError("stop")
-        )
+        provider._client.stop_climate = AsyncMock(side_effect=VehicleApiError("stop"))
         with pytest.raises(VehicleApiError):
             await provider.stop_climate(VID)
 
     @pytest.mark.asyncio
     async def test_start_charge_passthrough(self, provider):
-        provider._client.start_charge = AsyncMock(
-            side_effect=VehicleApiError("charge")
-        )
+        provider._client.start_charge = AsyncMock(side_effect=VehicleApiError("charge"))
         with pytest.raises(VehicleApiError):
             await provider.start_charge(VID)
 
     @pytest.mark.asyncio
     async def test_stop_charge_passthrough(self, provider):
-        provider._client.stop_charge = AsyncMock(
-            side_effect=VehicleApiError("stop charge")
-        )
+        provider._client.stop_charge = AsyncMock(side_effect=VehicleApiError("stop charge"))
         with pytest.raises(VehicleApiError):
             await provider.stop_charge(VID)
 
     @pytest.mark.asyncio
     async def test_set_charge_limits_passthrough(self, provider):
-        provider._client.set_charge_schedule = AsyncMock(
-            side_effect=VehicleApiError("limit")
-        )
+        provider._client.set_charge_schedule = AsyncMock(side_effect=VehicleApiError("limit"))
         with pytest.raises(VehicleApiError):
             await provider.set_charge_limits(VID, 80, 90)
 
@@ -1275,6 +1307,7 @@ class TestToyotaAdapterGaps:
 
     def _make_provider(self):
         from providers.toyota.adapter import ToyotaProvider
+
         provider = ToyotaProvider.__new__(ToyotaProvider)
         provider._authenticated = True
         provider._login_error = None
@@ -1291,18 +1324,14 @@ class TestToyotaAdapterGaps:
     async def test_get_vehicle_status_passthrough(self):
         """Line 135 — VehicleApiError passthrough in get_vehicle_status."""
         provider = self._make_provider()
-        provider._client.get_full_status = AsyncMock(
-            side_effect=VehicleApiError("status err")
-        )
+        provider._client.get_full_status = AsyncMock(side_effect=VehicleApiError("status err"))
         with pytest.raises(VehicleApiError, match="status err"):
             await provider.get_vehicle_status("VIN1")
 
     async def test_refresh_vehicle_data_passthrough(self):
         """Line 143 — VehicleApiError passthrough in refresh_vehicle_data."""
         provider = self._make_provider()
-        provider._client.request_refresh = AsyncMock(
-            side_effect=VehicleApiError("refresh err")
-        )
+        provider._client.request_refresh = AsyncMock(side_effect=VehicleApiError("refresh err"))
         with pytest.raises(VehicleApiError, match="refresh err"):
             await provider.refresh_vehicle_data("VIN1")
 
@@ -1316,9 +1345,7 @@ class TestToyotaAdapterGaps:
     async def test_start_climate_passthrough(self):
         """Line 185 — VehicleApiError passthrough in start_climate."""
         provider = self._make_provider()
-        provider._client.start_climate = AsyncMock(
-            side_effect=VehicleApiError("climate err")
-        )
+        provider._client.start_climate = AsyncMock(side_effect=VehicleApiError("climate err"))
         with pytest.raises(VehicleApiError, match="climate err"):
             await provider.start_climate("VIN1")
 
@@ -1353,14 +1380,17 @@ class TestToyotaAdapterGaps:
     async def test_start_keepalive(self):
         """Line 234 — start_keepalive creates asyncio task."""
         provider = self._make_provider()
+
         async def _fake_loop():
             pass
+
         provider._keepalive_loop = _fake_loop
         await provider.start_keepalive()
 
     async def test_parse_status_fuel_range_dict(self):
         """Line 292 — fuel_range_km is a dict with 'value' key."""
         from providers.toyota.adapter import ToyotaProvider
+
         raw = {
             "status": {
                 "vehicleStatus": {
@@ -1379,4 +1409,3 @@ class TestToyotaAdapterGaps:
         }
         status = ToyotaProvider._parse_status(raw)
         assert status["fuel_range_miles"] is not None
-

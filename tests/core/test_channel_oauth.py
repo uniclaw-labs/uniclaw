@@ -23,6 +23,7 @@ pytestmark = pytest.mark.asyncio
 
 # ── Fixtures ───────────────────────────────────────────────────────────
 
+
 @pytest.fixture(autouse=True)
 def _set_channel_oauth_env(tmp_path):
     """Set channel OAuth2 env vars and temp token storage for tests."""
@@ -38,9 +39,16 @@ def _set_channel_oauth_env(tmp_path):
     yield
 
     # Clean up env vars we set
-    for key in ("SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "DISCORD_CLIENT_ID",
-                "META_APP_ID", "META_APP_SECRET", "LARK_APP_ID", "LARK_APP_SECRET",
-                "UNICLAW_PUBLIC_URL"):
+    for key in (
+        "SLACK_CLIENT_ID",
+        "SLACK_CLIENT_SECRET",
+        "DISCORD_CLIENT_ID",
+        "META_APP_ID",
+        "META_APP_SECRET",
+        "LARK_APP_ID",
+        "LARK_APP_SECRET",
+        "UNICLAW_PUBLIC_URL",
+    ):
         os.environ.pop(key, None)
 
 
@@ -59,6 +67,7 @@ async def channel_client(mock_registry, tmp_path):
 
     # Rebuild settings from env and initialize channel OAuth registry
     from uniclaw.config import Settings
+
     test_settings = Settings()
     main_mod._channel_oauth_registry = build_channel_oauth_registry(test_settings)
 
@@ -108,7 +117,9 @@ class TestChannelOAuthAuthorize:
         assert "redirect_uri" in data
 
     async def test_discord_authorize_returns_invite_url(self, channel_client):
-        resp = await channel_client.get("/channels/discord/auth/oauth/authorize", headers=AUTH_HEADER)
+        resp = await channel_client.get(
+            "/channels/discord/auth/oauth/authorize", headers=AUTH_HEADER
+        )
         assert resp.status_code == 200
         data = resp.json()
         assert data["channel_id"] == "discord"
@@ -119,7 +130,9 @@ class TestChannelOAuthAuthorize:
         assert "state" not in data
 
     async def test_whatsapp_business_authorize_returns_url(self, channel_client):
-        resp = await channel_client.get("/channels/whatsapp_business/auth/oauth/authorize", headers=AUTH_HEADER)
+        resp = await channel_client.get(
+            "/channels/whatsapp_business/auth/oauth/authorize", headers=AUTH_HEADER
+        )
         assert resp.status_code == 200
         data = resp.json()
         assert data["channel_id"] == "whatsapp_business"
@@ -134,7 +147,9 @@ class TestChannelOAuthAuthorize:
         assert "note" in data or "next_step" in data
 
     async def test_unconfigured_channel_returns_404(self, channel_client):
-        resp = await channel_client.get("/channels/nonexistent/auth/oauth/authorize", headers=AUTH_HEADER)
+        resp = await channel_client.get(
+            "/channels/nonexistent/auth/oauth/authorize", headers=AUTH_HEADER
+        )
         assert resp.status_code == 404
 
     async def test_authorize_requires_auth(self, channel_client):
@@ -158,6 +173,7 @@ class TestChannelOAuthCallback:
 
     async def test_callback_expired_state_returns_400(self, channel_client):
         import uniclaw.main as main_mod
+
         # Insert an expired state
         main_mod.app.state.channel_oauth_states["expired-state"] = ("slack", time.time() - 1)
         resp = await channel_client.get(
@@ -168,6 +184,7 @@ class TestChannelOAuthCallback:
 
     async def test_callback_state_mismatch_returns_400(self, channel_client):
         import uniclaw.main as main_mod
+
         # State belongs to slack, but callback is for discord
         main_mod.app.state.channel_oauth_states["cross-state"] = ("slack", time.time() + 600)
         resp = await channel_client.get(
@@ -202,10 +219,12 @@ class TestChannelOAuthCallback:
         # Mock Slack token exchange response
         mock_resp = AsyncMock()
         mock_resp.raise_for_status = MagicMock()
-        mock_resp.json = AsyncMock(return_value={
-            "ok": True,
-            "access_token": "xoxb-test-bot-token-12345",
-        })
+        mock_resp.json = AsyncMock(
+            return_value={
+                "ok": True,
+                "access_token": "xoxb-test-bot-token-12345",
+            }
+        )
         mock_resp.__aenter__ = AsyncMock(return_value=mock_resp)
         mock_resp.__aexit__ = AsyncMock(return_value=False)
 
@@ -235,14 +254,19 @@ class TestChannelOAuthCallback:
         import uniclaw.main as main_mod
 
         # Set up valid state
-        main_mod.app.state.channel_oauth_states["valid-meta-state"] = ("whatsapp_business", time.time() + 600)
+        main_mod.app.state.channel_oauth_states["valid-meta-state"] = (
+            "whatsapp_business",
+            time.time() + 600,
+        )
 
         # Mock Meta token exchange response
         mock_resp = AsyncMock()
         mock_resp.raise_for_status = MagicMock()
-        mock_resp.json = AsyncMock(return_value={
-            "access_token": "EAAtest-meta-token-67890",
-        })
+        mock_resp.json = AsyncMock(
+            return_value={
+                "access_token": "EAAtest-meta-token-67890",
+            }
+        )
         mock_resp.__aenter__ = AsyncMock(return_value=mock_resp)
         mock_resp.__aexit__ = AsyncMock(return_value=False)
 
@@ -270,12 +294,14 @@ class TestChannelOAuthCallback:
         # Mock Lark tenant token response
         mock_resp = AsyncMock()
         mock_resp.raise_for_status = MagicMock()
-        mock_resp.json = AsyncMock(return_value={
-            "code": 0,
-            "msg": "ok",
-            "tenant_access_token": "t-test-lark-token",
-            "expire": 7200,
-        })
+        mock_resp.json = AsyncMock(
+            return_value={
+                "code": 0,
+                "msg": "ok",
+                "tenant_access_token": "t-test-lark-token",
+                "expire": 7200,
+            }
+        )
         mock_resp.__aenter__ = AsyncMock(return_value=mock_resp)
         mock_resp.__aexit__ = AsyncMock(return_value=False)
 
@@ -317,8 +343,7 @@ class TestChannelAuthStatus:
         # Write a token directly
         main_mod.app.state.channel_tokens_path.parent.mkdir(parents=True, exist_ok=True)
         main_mod.app.state.channel_tokens_path.write_text(
-            "export SLACK_BOT_TOKEN=xoxb-stored-token\n"
-            "export ENABLE_SLACK=true\n"
+            "export SLACK_BOT_TOKEN=xoxb-stored-token\nexport ENABLE_SLACK=true\n"
         )
 
         resp = await channel_client.get("/channels/slack/auth/status", headers=AUTH_HEADER)
@@ -359,6 +384,7 @@ class TestChannelOAuthModule:
 
     def test_slack_authorization_url(self):
         from uniclaw.channel_oauth import SlackOAuth
+
         slack = SlackOAuth(channel_id="slack", name="Slack", client_id="cid", client_secret="csec")
         url = slack.get_authorization_url("http://localhost/callback", "mystate")
         assert "slack.com/oauth/v2/authorize" in url
@@ -368,6 +394,7 @@ class TestChannelOAuthModule:
 
     def test_discord_does_not_support_code_exchange(self):
         from uniclaw.channel_oauth import DiscordOAuth
+
         discord = DiscordOAuth(channel_id="discord", name="Discord", client_id="cid")
         assert discord.supports_code_exchange() is False
         url = discord.get_authorization_url("http://localhost/callback", "state")
@@ -375,6 +402,7 @@ class TestChannelOAuthModule:
 
     def test_lark_raises_on_authorization_url(self):
         from uniclaw.channel_oauth import LarkOAuth
+
         lark = LarkOAuth(channel_id="lark", name="Lark", app_id="aid", app_secret="asec")
         with pytest.raises(NotImplementedError):
             lark.get_authorization_url("http://localhost/callback", "state")

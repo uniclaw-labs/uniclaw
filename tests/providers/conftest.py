@@ -36,11 +36,17 @@ EXPECTED_STATUS_KEYS = {
 }
 
 EXPECTED_DOOR_KEYS = {
-    "front_left", "front_right", "back_left", "back_right", "trunk", "hood",
+    "front_left",
+    "front_right",
+    "back_left",
+    "back_right",
+    "trunk",
+    "hood",
 }
 
 
 # ── Assertion helpers ───────────────────────────────────────────────
+
 
 def assert_normalized_status(status: dict) -> None:
     """Verify all expected keys are present in a normalized status dict."""
@@ -62,6 +68,7 @@ def assert_normalized_status(status: dict) -> None:
 
 # ── sys.modules mocking utilities ───────────────────────────────────
 
+
 def install_mock_module(name: str) -> None:
     """Insert a MagicMock into sys.modules for *name* and all parent packages.
 
@@ -75,15 +82,13 @@ def install_mock_module(name: str) -> None:
 
 def cleanup_modules(*prefixes: str) -> None:
     """Remove all sys.modules entries that start with any of *prefixes*."""
-    to_remove = [
-        k for k in sys.modules
-        if any(k == p or k.startswith(p + ".") for p in prefixes)
-    ]
+    to_remove = [k for k in sys.modules if any(k == p or k.startswith(p + ".") for p in prefixes)]
     for k in to_remove:
         sys.modules.pop(k, None)
 
 
 # ── Adapter factory helpers ─────────────────────────────────────────
+
 
 def make_custom_adapter(cls, **extra):
     """Create a custom-client adapter instance bypassing __init__.
@@ -101,6 +106,7 @@ def make_custom_adapter(cls, **extra):
 
 
 # ── Fixtures ────────────────────────────────────────────────────────
+
 
 @pytest.fixture
 def mock_ssl():

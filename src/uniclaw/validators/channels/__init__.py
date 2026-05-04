@@ -6,7 +6,6 @@ is automatically loaded and included in readiness checks.
 
 import importlib
 import inspect
-import os
 from pathlib import Path
 
 from uniclaw.validators.base import ReadinessCheck
@@ -14,7 +13,7 @@ from uniclaw.validators.base import ReadinessCheck
 
 def _load_channel_validators() -> list[type[ReadinessCheck]]:
     """Auto-discover all ReadinessCheck subclasses in this directory.
-    
+
     Loads all .py files in channels/ directory and extracts ReadinessCheck subclasses.
     """
     validators: list[type[ReadinessCheck]] = []

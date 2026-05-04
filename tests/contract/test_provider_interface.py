@@ -53,9 +53,7 @@ def test_otp_pending_is_bool(provider_instance):
 def test_login_error_is_str_or_none(provider_instance):
     """login_error must return str or None."""
     val = provider_instance.login_error
-    assert val is None or isinstance(val, str), (
-        f"login_error must be str | None, got {type(val)}"
-    )
+    assert val is None or isinstance(val, str), f"login_error must be str | None, got {type(val)}"
 
 
 # ── Required async methods exist and are coroutines ───────────────────
@@ -82,12 +80,11 @@ def test_required_async_method_exists(provider_instance, method_name):
     )
     method = getattr(provider_instance, method_name)
     assert callable(method), f"{method_name} must be callable"
-    assert inspect.iscoroutinefunction(method), (
-        f"{method_name} must be a coroutine (async def)"
-    )
+    assert inspect.iscoroutinefunction(method), f"{method_name} must be a coroutine (async def)"
 
 
 # ── get_auth_status returns required keys ─────────────────────────────
+
 
 def test_get_auth_status_returns_required_keys(provider_instance):
     """get_auth_status() must return a dict with the four required keys.
@@ -115,6 +112,7 @@ def test_get_auth_status_returns_required_keys(provider_instance):
 
 # ── No concrete class has un-overridden ABC stubs ─────────────────────
 
+
 def test_no_notimplemented_stub(provider_instance):
     """Provider must not leave abstract method stubs as NotImplemented."""
     # Python's ABC enforcement already prevents instantiation for missing methods,
@@ -129,8 +127,13 @@ def test_no_notimplemented_stub(provider_instance):
         stripped = src.strip()
         if "raise NotImplementedError" in stripped:
             lines = [l.strip() for l in stripped.splitlines()]
-            body = [l for l in lines if l and not l.startswith("async def") and not l.startswith("def") and not l.startswith("#")]
+            body = [
+                l
+                for l in lines
+                if l
+                and not l.startswith("async def")
+                and not l.startswith("def")
+                and not l.startswith("#")
+            ]
             if body and all("raise NotImplementedError" in l or not l for l in body):
-                pytest.fail(
-                    f"{type(provider_instance).__name__}.{name} is a NotImplemented stub"
-                )
+                pytest.fail(f"{type(provider_instance).__name__}.{name} is a NotImplemented stub")

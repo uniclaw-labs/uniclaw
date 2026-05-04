@@ -27,7 +27,9 @@ _CLIENT_SECRET = os.environ.get("OAUTH_ZEROCLAW_CLIENT_SECRET", "zeroclaw-test-s
 _ALEXA_CLIENT_ID = os.environ.get("OAUTH_ALEXA_CLIENT_ID", "alexa-test")
 _ALEXA_CLIENT_SECRET = os.environ.get("OAUTH_ALEXA_CLIENT_SECRET", "alexa-test-secret")
 _COMMAND_ROUTER_CLIENT_ID = os.environ.get("OAUTH_COMMAND_ROUTER_CLIENT_ID", "command-router-test")
-_COMMAND_ROUTER_CLIENT_SECRET = os.environ.get("OAUTH_COMMAND_ROUTER_CLIENT_SECRET", "command-router-test-secret")
+_COMMAND_ROUTER_CLIENT_SECRET = os.environ.get(
+    "OAUTH_COMMAND_ROUTER_CLIENT_SECRET", "command-router-test-secret"
+)
 _DESKTOP_CLIENT_ID = os.environ.get("OAUTH_DESKTOP_CLIENT_ID", "desktop-test")
 _DESKTOP_CLIENT_SECRET = os.environ.get("OAUTH_DESKTOP_CLIENT_SECRET", "desktop-test-secret")
 
@@ -66,8 +68,11 @@ class TestOAuthTokenEndpoint:
         token = resp.json()["access_token"]
         # Decode using the settings object (same secret the server used)
         from uniclaw.main import settings as app_settings
+
         actual_secret = app_settings.get_oauth_jwt_secret()
-        payload = jwt.decode(token, actual_secret, algorithms=["HS256"], audience="uniclaw-api", issuer="uniclaw")
+        payload = jwt.decode(
+            token, actual_secret, algorithms=["HS256"], audience="uniclaw-api", issuer="uniclaw"
+        )
         assert payload["sub"] == _CLIENT_ID
         assert "scopes" in payload
         assert payload["exp"] > time.time()
@@ -195,9 +200,7 @@ class TestJwtTokenAccess:
         token = await self._get_token(app_client)
         # Corrupt the signature
         tampered = token[:-5] + "XXXXX"
-        resp = await app_client.get(
-            "/vehicles", headers={"Authorization": f"Bearer {tampered}"}
-        )
+        resp = await app_client.get("/vehicles", headers={"Authorization": f"Bearer {tampered}"})
         assert resp.status_code == 401
 
     async def test_read_only_token_rejected_on_write_endpoint(self, app_client):
@@ -219,16 +222,12 @@ class TestJwtTokenAccess:
 
     async def test_providers_read_scope_allows_list(self, app_client):
         token = await self._get_token(app_client, scope="providers:read")
-        resp = await app_client.get(
-            "/providers", headers={"Authorization": f"Bearer {token}"}
-        )
+        resp = await app_client.get("/providers", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 200
 
     async def test_vehicles_read_scope_denied_on_provider_endpoints(self, app_client):
         token = await self._get_token(app_client, scope="vehicles:read")
-        resp = await app_client.get(
-            "/providers", headers={"Authorization": f"Bearer {token}"}
-        )
+        resp = await app_client.get("/providers", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 403
 
 
@@ -468,9 +467,7 @@ class TestDesktopOAuthClient:
             },
         )
         token = resp.json()["access_token"]
-        resp = await app_client.get(
-            "/vehicles", headers={"Authorization": f"Bearer {token}"}
-        )
+        resp = await app_client.get("/vehicles", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 200
 
     async def test_desktop_token_accesses_providers(self, app_client):
@@ -483,9 +480,7 @@ class TestDesktopOAuthClient:
             },
         )
         token = resp.json()["access_token"]
-        resp = await app_client.get(
-            "/providers", headers={"Authorization": f"Bearer {token}"}
-        )
+        resp = await app_client.get("/providers", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 200
 
     async def test_desktop_token_allows_write_operations(self, app_client):
@@ -567,9 +562,7 @@ class TestCommandRouterOAuthClient:
             },
         )
         token = resp.json()["access_token"]
-        resp = await app_client.get(
-            "/vehicles", headers={"Authorization": f"Bearer {token}"}
-        )
+        resp = await app_client.get("/vehicles", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 200
 
     async def test_command_router_token_denied_on_providers(self, app_client):
@@ -583,9 +576,7 @@ class TestCommandRouterOAuthClient:
             },
         )
         token = resp.json()["access_token"]
-        resp = await app_client.get(
-            "/providers", headers={"Authorization": f"Bearer {token}"}
-        )
+        resp = await app_client.get("/providers", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 403
 
     async def test_command_router_wrong_secret_returns_401(self, app_client):

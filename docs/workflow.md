@@ -291,11 +291,11 @@ provider but is always invoked through the same interface.
 
 ```mermaid
 flowchart TD
-    A([POST /providers/{id}/auth/login]) --> B[registry.get_provider\nid]
+    A(["POST /providers/{id}/auth/login"]) --> B["registry.get_provider(id)"]
 
     B --> C{provider.otp_pending?}
-    C -- yes --> C2[Return 200 otp_pending=true\nwait for OTP submission]
-    C2 --> OTP[POST /providers/{id}/auth/otp\n{code: '123456'}]
+    C -- yes --> C2["Return 200 otp_pending=true\nwait for OTP submission"]
+    C2 --> OTP["POST /providers/{id}/auth/otp\n{code: '123456'}"]
     OTP --> D
 
     C -- no --> D[await provider.authenticate]

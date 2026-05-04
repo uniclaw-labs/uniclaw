@@ -45,12 +45,12 @@ class TestEntrypointText:
 
     def test_wildcard_guard_covers_ipv6(self, text):
         """The guard must also reject the IPv6 wildcard '::'."""
-        assert '"::"' in text or '"::\"' in text or "\"::\""  in text or "'::'" in text
+        assert '"::"' in text or '"::"' in text or '"::"' in text or "'::'" in text
 
     def test_no_decrypted_variable_names_logged(self, text):
         """Decrypted variable names must NOT appear in log output (secret enumeration)."""
         assert "Decrypted {original_name}" not in text
-        assert "f\"VehicleService: Decrypted {" not in text
+        assert 'f"VehicleService: Decrypted {' not in text
 
     def test_decrypted_count_only_logged(self, text):
         """Only the count of decrypted secrets should be logged, not their names."""
@@ -127,16 +127,15 @@ class TestTeslaPIILogs:
     def test_username_not_in_info_logs(self, text):
         """Tesla username (email) must not appear in INFO-level log messages."""
         import re
+
         # Look for logger.info calls that reference self.username
-        info_with_username = re.findall(
-            r'logger\.info\([^)]*self\.username[^)]*\)', text
-        )
+        info_with_username = re.findall(r"logger\.info\([^)]*self\.username[^)]*\)", text)
         assert info_with_username == [], (
             f"Tesla username (PII) is logged at INFO level: {info_with_username}"
         )
 
     def test_init_log_has_no_username(self, text):
-        assert "TeslaPy client initialized\"" in text or "TeslaPy client initialized)" in text
+        assert 'TeslaPy client initialized"' in text or "TeslaPy client initialized)" in text
 
     def test_token_log_has_no_username(self, text):
-        assert "Using cached Tesla token\"" in text or "Using cached Tesla token)" in text
+        assert 'Using cached Tesla token"' in text or "Using cached Tesla token)" in text

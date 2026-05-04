@@ -47,9 +47,7 @@ async def test_provider_auth_status_bad_token(app_client):
 
 
 async def test_provider_not_found(app_client):
-    resp = await app_client.get(
-        "/providers/tesla/auth/status", headers=AUTH_HEADER
-    )
+    resp = await app_client.get("/providers/tesla/auth/status", headers=AUTH_HEADER)
     assert resp.status_code == 404
 
 

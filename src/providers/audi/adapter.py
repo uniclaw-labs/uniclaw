@@ -10,6 +10,7 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
 
+
 class AudiProvider(VehicleProvider):
     """VehicleProvider implementation for Audi Connect via audiconnectpy."""
 
@@ -35,8 +36,7 @@ class AudiProvider(VehicleProvider):
                 from audiconnectpy import AudiConnect
             except ImportError:
                 raise VehicleApiError(
-                    "audiconnectpy package is not installed — "
-                    "Audi provider is unavailable"
+                    "audiconnectpy package is not installed — Audi provider is unavailable"
                 )
 
             self._api = AudiConnect(
@@ -123,9 +123,7 @@ class AudiProvider(VehicleProvider):
             if not api.vehicles:
                 await api.async_update()
         except Exception as e:
-            raise VehicleApiError(
-                f"Audi failed to fetch vehicles: {e}"
-            ) from e
+            raise VehicleApiError(f"Audi failed to fetch vehicles: {e}") from e
 
         vehicles = []
         for vin, vehicle in api.vehicles.items():
@@ -160,9 +158,7 @@ class AudiProvider(VehicleProvider):
         except VehicleApiError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Audi failed to get vehicle status: {e}"
-            ) from e
+            raise VehicleApiError(f"Audi failed to get vehicle status: {e}") from e
 
     async def refresh_vehicle_data(self, vehicle_id: str) -> None:
         try:
@@ -170,9 +166,7 @@ class AudiProvider(VehicleProvider):
             await api.async_update()
             logger.info("Audi vehicle data refreshed for %s", vehicle_id)
         except Exception as e:
-            raise VehicleApiError(
-                f"Audi failed to refresh vehicle data: {e}"
-            ) from e
+            raise VehicleApiError(f"Audi failed to refresh vehicle data: {e}") from e
 
     async def lock(self, vehicle_id: str) -> None:
         try:
@@ -224,13 +218,9 @@ class AudiProvider(VehicleProvider):
             if hasattr(vehicle, "async_climater_on"):
                 await vehicle.async_climater_on(temperature=temp_celsius)
             elif hasattr(vehicle, "climater_on"):
-                await asyncio.to_thread(
-                    partial(vehicle.climater_on, temperature=temp_celsius)
-                )
+                await asyncio.to_thread(partial(vehicle.climater_on, temperature=temp_celsius))
             else:
-                raise VehicleApiError(
-                    "Audi climate start not supported for this vehicle"
-                )
+                raise VehicleApiError("Audi climate start not supported for this vehicle")
             logger.info(
                 "Audi climate start command sent for %s (%.1f°C)",
                 vehicle_id,
@@ -249,9 +239,7 @@ class AudiProvider(VehicleProvider):
             elif hasattr(vehicle, "climater_off"):
                 await asyncio.to_thread(vehicle.climater_off)
             else:
-                raise VehicleApiError(
-                    "Audi climate stop not supported for this vehicle"
-                )
+                raise VehicleApiError("Audi climate stop not supported for this vehicle")
             logger.info("Audi climate stop command sent for %s", vehicle_id)
         except VehicleApiError:
             raise
@@ -266,9 +254,7 @@ class AudiProvider(VehicleProvider):
             elif hasattr(vehicle, "charger_on"):
                 await asyncio.to_thread(vehicle.charger_on)
             else:
-                raise VehicleApiError(
-                    "Audi charge start not supported for this vehicle"
-                )
+                raise VehicleApiError("Audi charge start not supported for this vehicle")
             logger.info("Audi charge start command sent for %s", vehicle_id)
         except VehicleApiError:
             raise
@@ -283,26 +269,20 @@ class AudiProvider(VehicleProvider):
             elif hasattr(vehicle, "charger_off"):
                 await asyncio.to_thread(vehicle.charger_off)
             else:
-                raise VehicleApiError(
-                    "Audi charge stop not supported for this vehicle"
-                )
+                raise VehicleApiError("Audi charge stop not supported for this vehicle")
             logger.info("Audi charge stop command sent for %s", vehicle_id)
         except VehicleApiError:
             raise
         except Exception as e:
             raise VehicleApiError(f"Audi stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         try:
             vehicle = self._find_vehicle(vehicle_id)
             if hasattr(vehicle, "async_set_charge_limit"):
                 await vehicle.async_set_charge_limit(limit=ac)
             elif hasattr(vehicle, "set_charge_limit"):
-                await asyncio.to_thread(
-                    partial(vehicle.set_charge_limit, limit=ac)
-                )
+                await asyncio.to_thread(partial(vehicle.set_charge_limit, limit=ac))
             else:
                 logger.warning(
                     "Audi set_charge_limits not supported — skipping for %s",
@@ -311,14 +291,14 @@ class AudiProvider(VehicleProvider):
                 return
             logger.info(
                 "Audi charge limits set for %s: ac=%d, dc=%d",
-                vehicle_id, ac, dc,
+                vehicle_id,
+                ac,
+                dc,
             )
         except VehicleApiError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Audi set charge limits failed: {e}"
-            ) from e
+            raise VehicleApiError(f"Audi set charge limits failed: {e}") from e
 
     async def check_action_status(self, vehicle_id: str) -> bool:
         # audiconnectpy commands are fire-and-forget
@@ -341,19 +321,19 @@ class AudiProvider(VehicleProvider):
         is_charging = False
         if charging_state is not None:
             is_charging = str(charging_state).lower() in (
-                "charging", "conserving",
+                "charging",
+                "conserving",
             )
 
         plug_state = _safe_attr(vehicle, "plug_state", None)
         is_plugged_in = False
         if plug_state is not None:
             is_plugged_in = str(plug_state).lower() in (
-                "connected", "plugged",
+                "connected",
+                "plugged",
             )
 
-        charge_remaining_minutes = _safe_attr(
-            vehicle, "remaining_charging_time", None
-        )
+        charge_remaining_minutes = _safe_attr(vehicle, "remaining_charging_time", None)
         if charge_remaining_minutes is not None:
             try:
                 charge_remaining_minutes = int(charge_remaining_minutes)
@@ -387,7 +367,8 @@ class AudiProvider(VehicleProvider):
         doors_locked = False
         if doors_locked_val is not None:
             doors_locked = str(doors_locked_val).lower() in (
-                "locked", "closed_locked",
+                "locked",
+                "closed_locked",
             )
 
         # Try individual door states from audiconnectpy
@@ -480,7 +461,9 @@ class AudiProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _safe_attr(obj, attr: str, default=None):
     """Safely get an attribute from an object."""
@@ -489,6 +472,7 @@ def _safe_attr(obj, attr: str, default=None):
         return value if value is not None else default
     except Exception:
         return default
+
 
 def _safe_door(vehicle, attr: str) -> int:
     """Get door open state as 0 (closed) or 1 (open)."""

@@ -53,4 +53,6 @@ def no_vehicles_response() -> str:
 
 def multi_vehicle_prompt(vehicles: list[dict]) -> str:
     names = [v.get("name", v.get("model", "Unknown")) for v in vehicles]
-    return f"You have {len(vehicles)} vehicles: {', '.join(names)}. Which one would you like to use?"
+    return (
+        f"You have {len(vehicles)} vehicles: {', '.join(names)}. Which one would you like to use?"
+    )

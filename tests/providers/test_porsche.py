@@ -29,6 +29,7 @@ class TestPorscheAdapterLifecycle:
     @pytest.fixture
     def provider(self):
         from providers.porsche.adapter import PorscheProvider
+
         p = PorscheProvider(username="user", password="pass")
         yield p
 
@@ -46,10 +47,13 @@ class TestPorscheAdapterLifecycle:
         mock_client.getVehicles = AsyncMock(return_value=[{"vin": "VIN123"}])
         mock_client_mod.Client.return_value = mock_client
         mock_conn_mod.Connection.return_value = MagicMock()
-        with patch.dict("sys.modules", {
-            "pyporscheconnectapi.connection": mock_conn_mod,
-            "pyporscheconnectapi.client": mock_client_mod,
-        }):
+        with patch.dict(
+            "sys.modules",
+            {
+                "pyporscheconnectapi.connection": mock_conn_mod,
+                "pyporscheconnectapi.client": mock_client_mod,
+            },
+        ):
             result = await provider.authenticate()
             assert result is True
             assert provider.authenticated is True
@@ -66,6 +70,7 @@ class TestPorscheAdapterLifecycle:
 
     def test_properties(self):
         from providers.porsche.adapter import PorscheProvider
+
         p = PorscheProvider.__new__(PorscheProvider)
         p._username = "u"
         p._password = "p"
@@ -80,6 +85,7 @@ class TestPorscheAdapterLifecycle:
 
     def test_submit_otp(self):
         from providers.porsche.adapter import PorscheProvider
+
         p = PorscheProvider.__new__(PorscheProvider)
         p._username = "u"
         p._password = "p"
@@ -93,6 +99,7 @@ class TestPorscheAdapterLifecycle:
     @pytest.mark.asyncio
     async def test_authenticate_general_error(self):
         from providers.porsche.adapter import PorscheProvider
+
         p = PorscheProvider.__new__(PorscheProvider)
         p._username = "u"
         p._password = "p"
@@ -106,16 +113,23 @@ class TestPorscheAdapterLifecycle:
         mock_client_instance = AsyncMock()
         mock_client_instance.getVehicles = AsyncMock(side_effect=RuntimeError("auth fail"))
         mock_client_cls.return_value = mock_client_instance
-        with patch.dict(sys.modules, {
-            "pyporscheconnectapi": MagicMock(),
-            "pyporscheconnectapi.connection": MagicMock(Connection=mock_conn_cls),
-            "pyporscheconnectapi.client": MagicMock(Client=mock_client_cls),
-        }), pytest.raises(AuthError, match="Porsche authentication failed"):
+        with (
+            patch.dict(
+                sys.modules,
+                {
+                    "pyporscheconnectapi": MagicMock(),
+                    "pyporscheconnectapi.connection": MagicMock(Connection=mock_conn_cls),
+                    "pyporscheconnectapi.client": MagicMock(Client=mock_client_cls),
+                },
+            ),
+            pytest.raises(AuthError, match="Porsche authentication failed"),
+        ):
             await p._do_authenticate()
 
     @pytest.mark.asyncio
     async def test_refresh_session_close_error(self):
         from providers.porsche.adapter import PorscheProvider
+
         p = PorscheProvider.__new__(PorscheProvider)
         p._username = "u"
         p._password = "p"
@@ -132,6 +146,7 @@ class TestPorscheAdapterLifecycle:
     @pytest.mark.asyncio
     async def test_refresh_session_failure(self):
         from providers.porsche.adapter import PorscheProvider
+
         p = PorscheProvider.__new__(PorscheProvider)
         p._username = "u"
         p._password = "p"
@@ -156,6 +171,7 @@ class TestPorscheAdapterLifecycle:
     @pytest.mark.asyncio
     async def test_close_connection_error(self):
         from providers.porsche.adapter import PorscheProvider
+
         p = PorscheProvider.__new__(PorscheProvider)
         p._username = "u"
         p._password = "p"
@@ -171,6 +187,7 @@ class TestPorscheAdapterLifecycle:
     @pytest.mark.asyncio
     async def test_keepalive_loop(self):
         from providers.porsche.adapter import PorscheProvider
+
         p = PorscheProvider.__new__(PorscheProvider)
         p._username = "u"
         p._password = "p"
@@ -180,11 +197,16 @@ class TestPorscheAdapterLifecycle:
         p._login_error = None
         p._vehicles = []
         calls = 0
+
         async def fake():
-            nonlocal calls; calls += 1
-            if calls == 1: return True
-            if calls == 2: return False
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return True
+            if calls == 2:
+                return False
             raise RuntimeError("x")
+
         p.refresh_session = fake
         with patch("asyncio.sleep", new_callable=AsyncMock) as ms:
             ms.side_effect = [None, None, None, asyncio.CancelledError()]
@@ -196,6 +218,7 @@ class TestPorscheAdapterLifecycle:
         install_mock_module("pyporscheconnectapi.connection")
         install_mock_module("pyporscheconnectapi.client")
         from providers.porsche.adapter import PorscheProvider
+
         provider = PorscheProvider.__new__(PorscheProvider)
         provider._username = "u"
         provider._password = "p"
@@ -204,8 +227,10 @@ class TestPorscheAdapterLifecycle:
         provider._connection = MagicMock()
         provider._client = MagicMock()
         provider._vehicles = []
+
         async def _fake_loop():
             pass
+
         provider._keepalive_loop = _fake_loop
         await provider.start_keepalive()
         cleanup_modules("pyporscheconnectapi", "providers.porsche")
@@ -213,6 +238,7 @@ class TestPorscheAdapterLifecycle:
     @pytest.mark.asyncio
     async def test_check_action_status(self):
         from providers.porsche.adapter import PorscheProvider
+
         provider = PorscheProvider.__new__(PorscheProvider)
         provider._username = "u"
         provider._password = "p"
@@ -234,6 +260,7 @@ class TestPorscheAdapterVehicleDiscovery:
     @pytest.fixture
     def provider(self):
         from providers.porsche.adapter import PorscheProvider
+
         p = PorscheProvider(username="user", password="pass")
         yield p
 
@@ -241,9 +268,7 @@ class TestPorscheAdapterVehicleDiscovery:
     async def test_get_vehicles(self, provider):
         provider._authenticated = True
         provider._client = MagicMock()
-        provider._vehicles = [
-            {"vin": "VIN123", "modelDescription": "Taycan", "modelYear": "2024"}
-        ]
+        provider._vehicles = [{"vin": "VIN123", "modelDescription": "Taycan", "modelYear": "2024"}]
         vehicles = await provider.get_vehicles()
         assert len(vehicles) == 1
         assert vehicles[0].provider_type == "porsche"
@@ -251,6 +276,7 @@ class TestPorscheAdapterVehicleDiscovery:
     @pytest.mark.asyncio
     async def test_get_vehicles_not_authenticated(self):
         from providers.porsche.adapter import PorscheProvider
+
         p = PorscheProvider.__new__(PorscheProvider)
         p._username = "u"
         p._password = "p"
@@ -272,6 +298,7 @@ class TestPorscheAdapterCommands:
     @pytest.fixture
     def provider(self):
         from providers.porsche.adapter import PorscheProvider
+
         p = PorscheProvider(username="user", password="pass")
         p._authenticated = True
         mock_client = MagicMock()
@@ -312,6 +339,7 @@ class TestPorscheAdapterCommands:
     @pytest.mark.asyncio
     async def test_lock_not_authenticated(self):
         from providers.porsche.adapter import PorscheProvider
+
         p = PorscheProvider.__new__(PorscheProvider)
         p._username = "u"
         p._password = "p"
@@ -324,17 +352,21 @@ class TestPorscheAdapterCommands:
             await p.lock(VID)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("method,client_method,match", [
-        ("get_vehicle_status", "getStoredOverview", "Failed to get vehicle status"),
-        ("refresh_vehicle_data", "getCurrentOverview", "Failed to refresh vehicle data"),
-        ("lock", "lock", "Failed to lock vehicle"),
-        ("unlock", "unlock", "Failed to unlock vehicle"),
-        ("stop_climate", "climateOff", "Failed to stop climate"),
-        ("start_charge", "directChargingOn", "Failed to start charging"),
-        ("stop_charge", "directChargingOff", "Failed to stop charging"),
-    ])
+    @pytest.mark.parametrize(
+        "method,client_method,match",
+        [
+            ("get_vehicle_status", "getStoredOverview", "Failed to get vehicle status"),
+            ("refresh_vehicle_data", "getCurrentOverview", "Failed to refresh vehicle data"),
+            ("lock", "lock", "Failed to lock vehicle"),
+            ("unlock", "unlock", "Failed to unlock vehicle"),
+            ("stop_climate", "climateOff", "Failed to stop climate"),
+            ("start_charge", "directChargingOn", "Failed to start charging"),
+            ("stop_charge", "directChargingOff", "Failed to stop charging"),
+        ],
+    )
     async def test_command_error_wrapping(self, method, client_method, match):
         from providers.porsche.adapter import PorscheProvider
+
         p = PorscheProvider.__new__(PorscheProvider)
         p._username = "u"
         p._password = "p"
@@ -350,6 +382,7 @@ class TestPorscheAdapterCommands:
     @pytest.mark.asyncio
     async def test_start_climate_error(self):
         from providers.porsche.adapter import PorscheProvider
+
         p = PorscheProvider.__new__(PorscheProvider)
         p._username = "u"
         p._password = "p"
@@ -365,6 +398,7 @@ class TestPorscheAdapterCommands:
     @pytest.mark.asyncio
     async def test_set_charge_limits_error(self):
         from providers.porsche.adapter import PorscheProvider
+
         p = PorscheProvider.__new__(PorscheProvider)
         p._username = "u"
         p._password = "p"
@@ -399,9 +433,12 @@ class TestPorscheAdapterStatusParsing:
             "mileage": {"value": 25000},
             "parkingPosition": {"latitude": 48.1, "longitude": 11.5},
             "doors": {
-                "frontLeft": 0, "frontRight": 0,
-                "backLeft": 0, "backRight": 0,
-                "trunk": 1, "hood": 0,
+                "frontLeft": 0,
+                "frontRight": 0,
+                "backLeft": 0,
+                "backRight": 0,
+                "trunk": 1,
+                "hood": 0,
             },
             "climatiserOn": True,
             "climatiserTargetTemperature": 22,
@@ -504,6 +541,7 @@ class TestPorscheAdapterStatusParsing:
         install_mock_module("pyporscheconnectapi.connection")
         install_mock_module("pyporscheconnectapi.client")
         from providers.porsche.adapter import PorscheProvider
+
         provider = PorscheProvider.__new__(PorscheProvider)
         provider._username = "u"
         provider._password = "p"
@@ -543,9 +581,15 @@ class TestPorscheAdapterGapFill:
         p._login_error = None
         p._vehicles = []
 
-        with patch.dict(sys.modules, {
-            "pyporscheconnectapi.connection": None,
-        }), pytest.raises(VehicleApiError, match="not installed"):
+        with (
+            patch.dict(
+                sys.modules,
+                {
+                    "pyporscheconnectapi.connection": None,
+                },
+            ),
+            pytest.raises(VehicleApiError, match="not installed"),
+        ):
             await p.authenticate()
 
     @pytest.mark.asyncio

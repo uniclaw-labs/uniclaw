@@ -37,7 +37,10 @@ def _write_channel_tokens(channel_tokens_path, tokens: dict[str, str]) -> None:
     updated_keys = set(tokens.keys())
     kept = [ln for ln in existing if not any(ln.startswith(f"export {k}=") for k in updated_keys)]
     # Single-quote values and escape embedded single quotes to prevent shell injection
-    new_lines = [f"export {k}='{v.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}'" for k, v in tokens.items()]
+    new_lines = [
+        f"export {k}='{v.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}'"
+        for k, v in tokens.items()
+    ]
     content = "\n".join(kept + new_lines) + "\n"
     # Atomic write: write to temp file in same directory, then rename
     fd, tmp = tempfile.mkstemp(dir=str(channel_tokens_path.parent), prefix=".channel_tokens_")
@@ -94,7 +97,7 @@ async def channel_oauth_authorize(
         raise HTTPException(
             status_code=404,
             detail=f"Channel '{channel_id}' is not configured or does not support OAuth2. "
-                   "Set the required credentials (e.g. SLACK_CLIENT_ID) in your .env.",
+            "Set the required credentials (e.g. SLACK_CLIENT_ID) in your .env.",
         )
 
     settings = request.app.state.settings
@@ -192,13 +195,19 @@ async def channel_oauth_callback_post(
 
     Body: {"code": "<auth_code>", "state": "<state>"} (or empty for Lark)
     """
-    body = await request.json() if request.headers.get("content-type", "").startswith("application/json") else {}
+    body = (
+        await request.json()
+        if request.headers.get("content-type", "").startswith("application/json")
+        else {}
+    )
     code = body.get("code", "").strip()
     state = body.get("state", "").strip()
     return await _process_channel_callback(request, channel_id, code, state)
 
 
-async def _process_channel_callback(request: Request, channel_id: str, code: str, state: str) -> dict:
+async def _process_channel_callback(
+    request: Request, channel_id: str, code: str, state: str
+) -> dict:
     """Shared logic for GET and POST channel OAuth2 callbacks."""
     if not _VALID_CHANNEL_ID.match(channel_id):
         raise HTTPException(status_code=400, detail="Invalid channel ID format")
@@ -219,7 +228,9 @@ async def _process_channel_callback(request: Request, channel_id: str, code: str
         if stored[0] != channel_id:
             raise HTTPException(status_code=400, detail="State token does not match channel")
     elif channel.supports_code_exchange() and channel_id != "lark":
-        raise HTTPException(status_code=400, detail="Missing state token (CSRF protection required)")
+        raise HTTPException(
+            status_code=400, detail="Missing state token (CSRF protection required)"
+        )
 
     settings = request.app.state.settings
     redirect_uri = _get_channel_redirect_uri(settings, channel_id)
@@ -231,7 +242,9 @@ async def _process_channel_callback(request: Request, channel_id: str, code: str
         ) from None
     except Exception as e:
         logger.error("Channel OAuth2 exchange failed for '%s': %s", channel_id, e)
-        raise HTTPException(status_code=502, detail="Channel OAuth2 exchange failed — see server logs") from e
+        raise HTTPException(
+            status_code=502, detail="Channel OAuth2 exchange failed — see server logs"
+        ) from e
 
     channel_tokens_path = request.app.state.channel_tokens_path
     _write_channel_tokens(channel_tokens_path, tokens)
@@ -265,7 +278,7 @@ async def channel_auth_status(
         raise HTTPException(
             status_code=404,
             detail=f"Channel '{channel_id}' is not configured. "
-                   "Set the required credentials in your .env.",
+            "Set the required credentials in your .env.",
         )
 
     channel_tokens_path = request.app.state.channel_tokens_path

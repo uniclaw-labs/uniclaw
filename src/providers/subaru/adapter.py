@@ -1,11 +1,11 @@
 """Subaru STARLINK provider — wraps subarulink into VehicleProvider."""
 
-
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
+
 
 class SubaruProvider(VehicleProvider):
     """VehicleProvider implementation for Subaru STARLINK."""
@@ -147,16 +147,12 @@ class SubaruProvider(VehicleProvider):
         try:
             data = await self._controller.get_data(vehicle_id)
             if data is None:
-                raise VehicleApiError(
-                    f"No data returned for Subaru vehicle {vehicle_id}"
-                )
+                raise VehicleApiError(f"No data returned for Subaru vehicle {vehicle_id}")
             return self._parse_status(data)
         except (AuthError, VehicleApiError):
             raise
         except Exception as e:
-            logger.error(
-                "Failed to get Subaru vehicle status for %s: %s", vehicle_id, e
-            )
+            logger.error("Failed to get Subaru vehicle status for %s: %s", vehicle_id, e)
             raise VehicleApiError(f"Failed to get vehicle status: {e}") from e
 
     async def refresh_vehicle_data(self, vehicle_id: str) -> None:
@@ -167,9 +163,7 @@ class SubaruProvider(VehicleProvider):
             await self._controller.update(vehicle_id)
             logger.info("Refreshed vehicle data for Subaru %s", vehicle_id)
         except Exception as e:
-            logger.error(
-                "Failed to refresh Subaru vehicle data for %s: %s", vehicle_id, e
-            )
+            logger.error("Failed to refresh Subaru vehicle data for %s: %s", vehicle_id, e)
             raise VehicleApiError(f"Failed to refresh vehicle data: {e}") from e
 
     async def lock(self, vehicle_id: str) -> None:
@@ -230,9 +224,7 @@ class SubaruProvider(VehicleProvider):
                 climate_params["heated_seat_right"] = "hi" if passenger_seat >= 3 else "lo"
 
             await self._controller.remote_start(vehicle_id, climate_params)
-            logger.info(
-                "Started climate for Subaru %s (temp=%d F)", vehicle_id, temp
-            )
+            logger.info("Started climate for Subaru %s (temp=%d F)", vehicle_id, temp)
         except (AuthError, VehicleApiError):
             raise
         except Exception as e:
@@ -271,9 +263,7 @@ class SubaruProvider(VehicleProvider):
             vehicle_id,
         )
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         if not self._authenticated or self._controller is None:
             raise AuthError("Not authenticated with Subaru STARLINK")
 
@@ -350,17 +340,14 @@ class SubaruProvider(VehicleProvider):
         if all(v is not None for v in [tire_fl, tire_fr, tire_rl, tire_rr]):
             # Warning if any tire is significantly low (< 28 PSI)
             tire_warning = any(
-                p < 28 for p in [tire_fl, tire_fr, tire_rl, tire_rr]
-                if isinstance(p, (int, float))
+                p < 28 for p in [tire_fl, tire_fr, tire_rl, tire_rr] if isinstance(p, (int, float))
             )
 
         return {
             "battery_percent": battery_percent,
             "is_charging": is_charging,
             "is_plugged_in": is_plugged_in,
-            "battery_preconditioning": ev_status.get(
-                "ev_battery_preconditioning", False
-            ),
+            "battery_preconditioning": ev_status.get("ev_battery_preconditioning", False),
             "charge_remaining_minutes": charge_remaining,
             "charge_limits": {
                 "ac": ev_status.get("ev_charge_limit_ac"),
@@ -390,7 +377,9 @@ class SubaruProvider(VehicleProvider):
             "last_synced": data.get("last_updated"),
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _bool_to_int(value) -> int:
     """Convert a boolean-like value to 0/1 for door status."""

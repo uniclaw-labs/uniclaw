@@ -695,7 +695,9 @@ class TestVolkswagenAdapterFullCommands:
         mock_wc_mod = MagicMock()
         mock_wc_instance = MagicMock()
         mock_wc_mod.WeConnect = MagicMock(return_value=mock_wc_instance)
-        with patch.dict(sys.modules, {"weconnect": MagicMock(), "weconnect.weconnect": mock_wc_mod}):
+        with patch.dict(
+            sys.modules, {"weconnect": MagicMock(), "weconnect.weconnect": mock_wc_mod}
+        ):
             result = await obj.authenticate()
             assert result is True
 

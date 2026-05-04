@@ -46,18 +46,34 @@ def _load_module(env: dict | None = None):
 # ---------------------------------------------------------------------------
 
 ONE_EV_VEHICLE = {
-    "vehicles": [{"id": "kia-001", "name": "My EV9", "model": "EV9", "year": "2024", "provider": "kia"}]
+    "vehicles": [
+        {"id": "kia-001", "name": "My EV9", "model": "EV9", "year": "2024", "provider": "kia"}
+    ]
 }
 
 TWO_VEHICLES = {
     "vehicles": [
         {"id": "kia-001", "name": "My EV9", "model": "EV9", "year": "2024", "provider": "kia"},
-        {"id": "tesla_pw_001", "name": "My Home", "model": "Powerwall", "year": "", "provider": "tesla_personal"},
+        {
+            "id": "tesla_pw_001",
+            "name": "My Home",
+            "model": "Powerwall",
+            "year": "",
+            "provider": "tesla_personal",
+        },
     ]
 }
 
 ONE_POWERWALL = {
-    "vehicles": [{"id": "tesla_pw_001", "name": "My Home", "model": "Powerwall", "year": "", "provider": "tesla_personal"}]
+    "vehicles": [
+        {
+            "id": "tesla_pw_001",
+            "name": "My Home",
+            "model": "Powerwall",
+            "year": "",
+            "provider": "tesla_personal",
+        }
+    ]
 }
 
 KIA_STATUS = {
@@ -78,17 +94,32 @@ POWERWALL_STATUS = {
     "battery_percent": 62,
     "power": {"home_load_kw": 1.2, "solar_kw": 3.4, "battery_kw": -0.8, "grid_kw": -0.6},
     "impact": {"self_powered_percent_estimate": 94, "storm_mode_active": False},
-    "energy": {"periods": {
-        "today": {"generated_kwh": 8.2, "grid_imported_kwh": 0.3, "battery_discharged_kwh": 1.1},
-        "week":  {"generated_kwh": 48.0, "grid_imported_kwh": 2.1, "battery_discharged_kwh": 7.5},
-        "month": {"generated_kwh": 190.0, "grid_imported_kwh": 8.4, "battery_discharged_kwh": 30.0},
-    }},
+    "energy": {
+        "periods": {
+            "today": {
+                "generated_kwh": 8.2,
+                "grid_imported_kwh": 0.3,
+                "battery_discharged_kwh": 1.1,
+            },
+            "week": {
+                "generated_kwh": 48.0,
+                "grid_imported_kwh": 2.1,
+                "battery_discharged_kwh": 7.5,
+            },
+            "month": {
+                "generated_kwh": 190.0,
+                "grid_imported_kwh": 8.4,
+                "battery_discharged_kwh": 30.0,
+            },
+        }
+    },
     "raw_energy": {"site_name": "My Home"},
 }
 
 
 def _fake_api_factory(vehicles_payload, status_payload):
     """Return a _api_request_json replacement that serves canned data."""
+
     def _fake_api(path, method="GET", body=None):
         if path == "/vehicles":
             return vehicles_payload
@@ -111,11 +142,16 @@ def _fake_api_factory(vehicles_payload, status_payload):
         if path.endswith("/charge/limits"):
             return {"message": "Charge limits updated"}
         return {}
+
     return _fake_api
 
 
-def _handle(user_text: str, vehicles_payload=ONE_EV_VEHICLE, status_payload=KIA_STATUS,
-            active_selection=None):
+def _handle(
+    user_text: str,
+    vehicles_payload=ONE_EV_VEHICLE,
+    status_payload=KIA_STATUS,
+    active_selection=None,
+):
     """Call _handle_message with mocked API and persistent state cleared."""
     mod = _load_module()
 
@@ -129,11 +165,17 @@ def _handle(user_text: str, vehicles_payload=ONE_EV_VEHICLE, status_payload=KIA_
     # earlier turn.  The Powerwall submenu gate checks this flag.
     mod._HAS_ACTIVE_SELECTION = bool(active_selection)
 
-    with patch.object(mod, "_api_request_json", side_effect=_fake_api_factory(vehicles_payload, status_payload)), \
-         patch.object(mod, "_load_active_selection", return_value=active_selection), \
-         patch.object(mod, "_save_active_selection"), \
-         patch.object(mod, "_save_cached_vehicle_id"), \
-         patch.object(mod, "_load_cached_vehicle_id", return_value=None):
+    with (
+        patch.object(
+            mod,
+            "_api_request_json",
+            side_effect=_fake_api_factory(vehicles_payload, status_payload),
+        ),
+        patch.object(mod, "_load_active_selection", return_value=active_selection),
+        patch.object(mod, "_save_active_selection"),
+        patch.object(mod, "_save_cached_vehicle_id"),
+        patch.object(mod, "_load_cached_vehicle_id", return_value=None),
+    ):
         return mod._handle_message(user_text)
 
 
@@ -154,8 +196,7 @@ class Session:
         locked  = sess.send("lock")
     """
 
-    def __init__(self, tmp_path: Path, vehicles_payload: dict,
-                 status_payload: dict | None = None):
+    def __init__(self, tmp_path: Path, vehicles_payload: dict, status_payload: dict | None = None):
         self.mod = _load_module()
         self.vehicles_payload = vehicles_payload
         self.status_payload = status_payload or KIA_STATUS
@@ -166,8 +207,8 @@ class Session:
         run_dir.mkdir(parents=True, exist_ok=True)
         self.mod.RUN_DIR = run_dir
         self.mod.ACTIVE_SELECTION_FILE = run_dir / "telegram-fallback.active-selection.json"
-        self.mod.STATE_FILE            = run_dir / "telegram-fallback.offset"
-        self.mod.VEHICLE_ID_CACHE      = run_dir / "telegram-fallback.vehicle-id"
+        self.mod.STATE_FILE = run_dir / "telegram-fallback.offset"
+        self.mod.VEHICLE_ID_CACHE = run_dir / "telegram-fallback.vehicle-id"
 
         # Clear in-memory selection flag
         self.mod._HAS_ACTIVE_SELECTION = False
@@ -176,7 +217,8 @@ class Session:
 
         # Start persistent API patch
         self._patcher = patch.object(
-            self.mod, "_api_request_json",
+            self.mod,
+            "_api_request_json",
             side_effect=_fake_api_factory(vehicles_payload, status_payload or KIA_STATUS),
         )
         self._patcher.start()
@@ -198,6 +240,7 @@ class Session:
 # ===========================================================================
 # 1. Single-vehicle setup — EV (Kia)
 # ===========================================================================
+
 
 class TestSingleVehicleEV:
     """One vehicle EV setup. No active selection needed — auto-selected."""
@@ -293,6 +336,7 @@ class TestSingleVehicleEV:
 # 2. Multi-vehicle setup — EV + Powerwall
 # ===========================================================================
 
+
 class TestMultiVehicleChooser:
     """Two vehicles registered. User must select before commands work."""
 
@@ -336,6 +380,7 @@ class TestMultiVehicleChooser:
 # 3. Single Powerwall
 # ===========================================================================
 
+
 class TestSinglePowerwall:
     def test_status_includes_battery(self):
         reply = _handle("status", vehicles_payload=ONE_POWERWALL, status_payload=POWERWALL_STATUS)
@@ -351,44 +396,69 @@ class TestSinglePowerwall:
 
     def test_powerwall_submenu_option_1(self):
         pw_row = ONE_POWERWALL["vehicles"][0]
-        reply = _handle("1", vehicles_payload=ONE_POWERWALL, status_payload=POWERWALL_STATUS,
-                       active_selection=pw_row)
+        reply = _handle(
+            "1",
+            vehicles_payload=ONE_POWERWALL,
+            status_payload=POWERWALL_STATUS,
+            active_selection=pw_row,
+        )
         assert "62" in reply or "battery" in reply.lower()
 
     def test_powerwall_submenu_today(self):
         pw_row = ONE_POWERWALL["vehicles"][0]
-        reply = _handle("today", vehicles_payload=ONE_POWERWALL, status_payload=POWERWALL_STATUS,
-                        active_selection=pw_row)
+        reply = _handle(
+            "today",
+            vehicles_payload=ONE_POWERWALL,
+            status_payload=POWERWALL_STATUS,
+            active_selection=pw_row,
+        )
         assert "8.2" in reply or "today" in reply.lower() or "generated" in reply.lower()
 
     def test_powerwall_submenu_week(self):
         pw_row = ONE_POWERWALL["vehicles"][0]
-        reply = _handle("week", vehicles_payload=ONE_POWERWALL, status_payload=POWERWALL_STATUS,
-                        active_selection=pw_row)
+        reply = _handle(
+            "week",
+            vehicles_payload=ONE_POWERWALL,
+            status_payload=POWERWALL_STATUS,
+            active_selection=pw_row,
+        )
         assert "48" in reply or "week" in reply.lower()
 
     def test_powerwall_submenu_month(self):
         pw_row = ONE_POWERWALL["vehicles"][0]
-        reply = _handle("month", vehicles_payload=ONE_POWERWALL, status_payload=POWERWALL_STATUS,
-                        active_selection=pw_row)
+        reply = _handle(
+            "month",
+            vehicles_payload=ONE_POWERWALL,
+            status_payload=POWERWALL_STATUS,
+            active_selection=pw_row,
+        )
         assert "190" in reply or "month" in reply.lower()
 
     def test_powerwall_submenu_impact(self):
         pw_row = ONE_POWERWALL["vehicles"][0]
-        reply = _handle("impact", vehicles_payload=ONE_POWERWALL, status_payload=POWERWALL_STATUS,
-                        active_selection=pw_row)
+        reply = _handle(
+            "impact",
+            vehicles_payload=ONE_POWERWALL,
+            status_payload=POWERWALL_STATUS,
+            active_selection=pw_row,
+        )
         assert "94" in reply or "self" in reply.lower() or "impact" in reply.lower()
 
     def test_powerwall_refresh(self):
         pw_row = ONE_POWERWALL["vehicles"][0]
-        reply = _handle("6", vehicles_payload=ONE_POWERWALL, status_payload=POWERWALL_STATUS,
-                        active_selection=pw_row)
+        reply = _handle(
+            "6",
+            vehicles_payload=ONE_POWERWALL,
+            status_payload=POWERWALL_STATUS,
+            active_selection=pw_row,
+        )
         assert reply
 
 
 # ===========================================================================
 # 4. Formatting helpers
 # ===========================================================================
+
 
 class TestFormatters:
     def _mod(self):
@@ -455,6 +525,7 @@ class TestFormatters:
 # 5. Vehicle matching
 # ===========================================================================
 
+
 class TestVehicleMatching:
     def _mod(self):
         return _load_module()
@@ -507,17 +578,21 @@ class TestVehicleMatching:
 # 6. API error handling
 # ===========================================================================
 
+
 class TestAPIErrorHandling:
     def test_api_down_returns_friendly_message(self):
         from urllib.error import URLError
+
         mod = _load_module()
         mod._HAS_ACTIVE_SELECTION = False
         mod._OAUTH_TOKEN = ""
         mod._OAUTH_TOKEN_EXPIRES_AT = 0
 
-        with patch.object(mod, "_api_request_json", side_effect=URLError("connection refused")), \
-             patch.object(mod, "_load_active_selection", return_value=None), \
-             patch.object(mod, "_load_cached_vehicle_id", return_value=None):
+        with (
+            patch.object(mod, "_api_request_json", side_effect=URLError("connection refused")),
+            patch.object(mod, "_load_active_selection", return_value=None),
+            patch.object(mod, "_load_cached_vehicle_id", return_value=None),
+        ):
             reply = mod._handle_message("status")
         assert "trouble" in reply.lower() or "try again" in reply.lower()
 
@@ -527,9 +602,11 @@ class TestAPIErrorHandling:
         mod._OAUTH_TOKEN = ""
         mod._OAUTH_TOKEN_EXPIRES_AT = 0
 
-        with patch.object(mod, "_api_request_json", side_effect=PermissionError("token rejected")), \
-             patch.object(mod, "_load_active_selection", return_value=None), \
-             patch.object(mod, "_load_cached_vehicle_id", return_value=None):
+        with (
+            patch.object(mod, "_api_request_json", side_effect=PermissionError("token rejected")),
+            patch.object(mod, "_load_active_selection", return_value=None),
+            patch.object(mod, "_load_cached_vehicle_id", return_value=None),
+        ):
             reply = mod._handle_message("lock")
         assert "trouble" in reply.lower() or "try again" in reply.lower()
 
@@ -542,28 +619,32 @@ class TestAPIErrorHandling:
 # 7. Action dispatch mapping
 # ===========================================================================
 
+
 class TestActionDispatch:
     def _mod(self):
         return _load_module()
 
-    @pytest.mark.parametrize("text,expected_suffix", [
-        ("lock",            "/lock"),
-        ("lock car",        "/lock"),
-        ("secure",          "/lock"),
-        ("unlock",          "/unlock"),
-        ("unlock car",      "/unlock"),
-        ("refresh",         "/refresh"),
-        ("sync",            "/refresh"),
-        ("update",          "/refresh"),
-        ("start charging",  "/charge/start"),
-        ("charge start",    "/charge/start"),
-        ("stop charging",   "/charge/stop"),
-        ("charge stop",     "/charge/stop"),
-        ("start climate",   "/climate/start"),
-        ("climate on",      "/climate/start"),
-        ("stop climate",    "/climate/stop"),
-        ("climate off",     "/climate/stop"),
-    ])
+    @pytest.mark.parametrize(
+        "text,expected_suffix",
+        [
+            ("lock", "/lock"),
+            ("lock car", "/lock"),
+            ("secure", "/lock"),
+            ("unlock", "/unlock"),
+            ("unlock car", "/unlock"),
+            ("refresh", "/refresh"),
+            ("sync", "/refresh"),
+            ("update", "/refresh"),
+            ("start charging", "/charge/start"),
+            ("charge start", "/charge/start"),
+            ("stop charging", "/charge/stop"),
+            ("charge stop", "/charge/stop"),
+            ("start climate", "/climate/start"),
+            ("climate on", "/climate/start"),
+            ("stop climate", "/climate/stop"),
+            ("climate off", "/climate/stop"),
+        ],
+    )
     def test_action_mapping(self, text, expected_suffix):
         mod = self._mod()
         result = mod._action_from_message(text)
@@ -581,6 +662,7 @@ class TestActionDispatch:
 # 8. is_status_command
 # ===========================================================================
 
+
 class TestIsStatusCommand:
     def _mod(self):
         return _load_module()
@@ -597,6 +679,7 @@ class TestIsStatusCommand:
 # ===========================================================================
 # 9. KIA status formatting
 # ===========================================================================
+
 
 class TestKiaStatusFormat:
     def test_battery_and_range_in_output(self):
@@ -636,8 +719,11 @@ class TestKiaStatusFormat:
         assert "80" in reply and "90" in reply
 
     def test_all_doors_open(self):
-        status = {**KIA_STATUS, "doors_locked": False,
-                  "doors": {"front_left": True, "front_right": True}}
+        status = {
+            **KIA_STATUS,
+            "doors_locked": False,
+            "doors": {"front_left": True, "front_right": True},
+        }
         reply = _handle("status", vehicles_payload=ONE_EV_VEHICLE, status_payload=status)
         assert "Unlocked" in reply or "unlocked" in reply
 
@@ -650,6 +736,7 @@ class TestKiaStatusFormat:
 # ===========================================================================
 # 10. help_text content
 # ===========================================================================
+
 
 class TestHelpText:
     def _mod(self):
@@ -672,6 +759,7 @@ class TestHelpText:
 # 11. Stateful multi-turn flows — real selection state threads between calls
 # ===========================================================================
 
+
 class TestStatefulFlows:
     """
     End-to-end conversation flows where each send() call preserves the
@@ -690,16 +778,18 @@ class TestStatefulFlows:
     def test_flow_status_then_select_kia_by_number(self, tmp_path):
         with Session(tmp_path, TWO_VEHICLES, KIA_STATUS) as s:
             chooser = s.send("status")
-            assert chooser.startswith("Hi, this is UniClaw, connecting Auto Assistant to ZeroClaw.")
-            assert "1" in chooser and "2" in chooser   # numbered list in menu
+            assert chooser.startswith(
+                "Hi, this is UniClaw, connecting Auto Assistant to ZeroClaw."
+            )
+            assert "1" in chooser and "2" in chooser  # numbered list in menu
 
-            detail = s.send("1")                        # select Kia (index 1)
+            detail = s.send("1")  # select Kia (index 1)
             assert "78" in detail or "EV9" in detail or "Kia" in detail
 
     def test_flow_select_kia_then_lock(self, tmp_path):
         with Session(tmp_path, TWO_VEHICLES, KIA_STATUS) as s:
-            s.send("status")         # get chooser
-            s.send("1")              # select Kia
+            s.send("status")  # get chooser
+            s.send("1")  # select Kia
             reply = s.send("lock")
             assert "locked" in reply.lower()
 
@@ -760,7 +850,7 @@ class TestStatefulFlows:
     def test_flow_select_powerwall_by_number(self, tmp_path):
         with Session(tmp_path, TWO_VEHICLES, POWERWALL_STATUS) as s:
             s.send("status")
-            detail = s.send("2")    # Powerwall is vehicle 2
+            detail = s.send("2")  # Powerwall is vehicle 2
             assert "62" in detail or "Powerwall" in detail or "battery" in detail.lower()
 
     def test_flow_select_powerwall_by_name(self, tmp_path):
@@ -812,8 +902,8 @@ class TestStatefulFlows:
     def test_flow_select_kia_then_zero_shows_chooser(self, tmp_path):
         with Session(tmp_path, TWO_VEHICLES, KIA_STATUS) as s:
             s.send("status")
-            s.send("1")             # select Kia
-            reply = s.send("0")    # go back
+            s.send("1")  # select Kia
+            reply = s.send("0")  # go back
             # Multi-vehicle: should see chooser again
             assert "1" in reply and "2" in reply
             assert reply.strip().lower() != "main menu"
@@ -836,7 +926,10 @@ class TestStatefulFlows:
             s.send("1")
             reply = s.send("do a barrel roll")
             assert "barrel" not in reply.lower()
-            assert any(w in reply.lower() for w in ("command", "status", "lock", "unlock", "menu", "1", "2"))
+            assert any(
+                w in reply.lower()
+                for w in ("command", "status", "lock", "unlock", "menu", "1", "2")
+            )
 
     def test_flow_greeting_after_selection(self, tmp_path):
         with Session(tmp_path, TWO_VEHICLES, KIA_STATUS) as s:

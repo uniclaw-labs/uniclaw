@@ -22,8 +22,10 @@ pytestmark = pytest.mark.asyncio
 # that intents.py can subclass when it does
 #     from ask_sdk_core.dispatch_components import AbstractRequestHandler
 
+
 class _AbstractRequestHandler:
     """Minimal stand-in for ask_sdk_core AbstractRequestHandler."""
+
     def can_handle(self, handler_input):
         return False
 
@@ -36,18 +38,23 @@ class _AbstractRequestHandler:
 mock_ask_sdk_core = MagicMock()
 mock_ask_sdk_core.dispatch_components.AbstractRequestHandler = _AbstractRequestHandler
 
+
 # is_request_type and is_intent_name return callables that check the handler_input.
 # We replicate their real behavior so can_handle() works in tests.
 def _is_request_type(request_type):
     def predicate(handler_input):
         return handler_input.request_envelope.request.type == request_type
+
     return predicate
+
 
 def _is_intent_name(intent_name):
     def predicate(handler_input):
         req = handler_input.request_envelope.request
         return getattr(req, "type", None) == "IntentRequest" and req.intent.name == intent_name
+
     return predicate
+
 
 mock_ask_sdk_core.utils.is_request_type = _is_request_type
 mock_ask_sdk_core.utils.is_intent_name = _is_intent_name
@@ -62,15 +69,18 @@ mock_ask_sdk_model.ui.SimpleCard = MagicMock()
 for _k in [_k for _k in sys.modules if _k.startswith("extensions.alexa")]:
     del sys.modules[_k]
 
-with patch.dict("sys.modules", {
-    "ask_sdk_core": mock_ask_sdk_core,
-    "ask_sdk_core.dispatch_components": mock_ask_sdk_core.dispatch_components,
-    "ask_sdk_core.handler_input": mock_ask_sdk_core.handler_input,
-    "ask_sdk_core.utils": mock_ask_sdk_core.utils,
-    "ask_sdk_model": mock_ask_sdk_model,
-    "ask_sdk_model.ui": mock_ask_sdk_model.ui,
-    "ask_sdk_core.skill_builder": mock_ask_sdk_core.skill_builder,
-}):
+with patch.dict(
+    "sys.modules",
+    {
+        "ask_sdk_core": mock_ask_sdk_core,
+        "ask_sdk_core.dispatch_components": mock_ask_sdk_core.dispatch_components,
+        "ask_sdk_core.handler_input": mock_ask_sdk_core.handler_input,
+        "ask_sdk_core.utils": mock_ask_sdk_core.utils,
+        "ask_sdk_model": mock_ask_sdk_model,
+        "ask_sdk_model.ui": mock_ask_sdk_model.ui,
+        "ask_sdk_core.skill_builder": mock_ask_sdk_core.skill_builder,
+    },
+):
     from extensions.alexa.src import intents
 
 
@@ -78,17 +88,16 @@ with patch.dict("sys.modules", {
 # Helpers
 # =========================================================================
 
+
 def _cleanup_modules(*prefixes):
     """Remove all modules whose name starts with any of *prefixes*."""
-    to_remove = [
-        k for k in sys.modules
-        if any(k == p or k.startswith(p + ".") for p in prefixes)
-    ]
+    to_remove = [k for k in sys.modules if any(k == p or k.startswith(p + ".") for p in prefixes)]
     for k in to_remove:
         del sys.modules[k]
 
 
 # ── Sample data helpers (from test_alexa.py) ─────────────────────
+
 
 def _sample_status():
     return {
@@ -118,6 +127,7 @@ def _sample_multi_vehicles():
 
 # ── Sample data (from test_alexa_intents.py) ─────────────────────
 
+
 def _single_vehicle():
     return [{"id": "v1", "name": "Test EV9", "model": "EV9", "provider": "kia", "year": "2024"}]
 
@@ -143,6 +153,7 @@ def _intents_sample_status():
 
 
 # ── Mock HandlerInput helper (from test_alexa_intents.py) ────────
+
 
 def _make_handler_input(
     request_type="IntentRequest",
@@ -183,6 +194,7 @@ def _make_handler_input(
 
 
 # ── Mock api_client fixture (from test_alexa_intents.py) ─────────
+
 
 @pytest.fixture(autouse=True)
 def mock_api():
@@ -496,10 +508,12 @@ class TestAlexaEndpoints:
         Uses a real base class for AbstractRequestHandler so intents.py
         can subclass it (MagicMock instances cannot be used as base classes).
         """
+
         # AbstractRequestHandler must be a real class -- intents.py subclasses it
         class _FxAbstractRequestHandler:
             def can_handle(self, handler_input):
                 return False
+
             async def handle(self, handler_input):
                 return None
 
@@ -509,8 +523,10 @@ class TestAlexaEndpoints:
         class _SkillBuilder:
             def __init__(self):
                 pass
+
             def add_request_handler(self, handler):
                 pass
+
             def create(self):
                 return mock_skill
 
@@ -534,17 +550,20 @@ class TestAlexaEndpoints:
             del sys.modules[k]
 
         try:
-            with patch.dict("sys.modules", {
-                "ask_sdk_core": MagicMock(),
-                "ask_sdk_core.skill_builder": mock_sb_mod,
-                "ask_sdk_core.dispatch_components": mock_dispatch,
-                "ask_sdk_core.handler_input": MagicMock(),
-                "ask_sdk_core.utils": MagicMock(),
-                "ask_sdk_model": MagicMock(),
-                "ask_sdk_model.ui": MagicMock(),
-                "ask_sdk_webservice_support": MagicMock(),
-                "ask_sdk_webservice_support.webservice_handler": mock_ws_mod,
-            }):
+            with patch.dict(
+                "sys.modules",
+                {
+                    "ask_sdk_core": MagicMock(),
+                    "ask_sdk_core.skill_builder": mock_sb_mod,
+                    "ask_sdk_core.dispatch_components": mock_dispatch,
+                    "ask_sdk_core.handler_input": MagicMock(),
+                    "ask_sdk_core.utils": MagicMock(),
+                    "ask_sdk_model": MagicMock(),
+                    "ask_sdk_model.ui": MagicMock(),
+                    "ask_sdk_webservice_support": MagicMock(),
+                    "ask_sdk_webservice_support.webservice_handler": mock_ws_mod,
+                },
+            ):
                 import extensions.alexa.src.main as alexa_main
 
                 app = alexa_main.app
@@ -717,7 +736,10 @@ class TestAlexaEndpoints:
         mock_response = {
             "version": "1.0",
             "response": {
-                "outputSpeech": {"type": "PlainText", "text": "Climate started on your car at 72 degrees."},
+                "outputSpeech": {
+                    "type": "PlainText",
+                    "text": "Climate started on your car at 72 degrees.",
+                },
             },
         }
         alexa_main.skill.invoke = MagicMock(return_value=mock_response)
@@ -753,7 +775,10 @@ class TestAlexaEndpoints:
         mock_response = {
             "version": "1.0",
             "response": {
-                "outputSpeech": {"type": "PlainText", "text": "Climate has been turned off on your car."},
+                "outputSpeech": {
+                    "type": "PlainText",
+                    "text": "Climate has been turned off on your car.",
+                },
             },
         }
         alexa_main.skill.invoke = MagicMock(return_value=mock_response)
@@ -785,7 +810,10 @@ class TestAlexaEndpoints:
         mock_response = {
             "version": "1.0",
             "response": {
-                "outputSpeech": {"type": "PlainText", "text": "Charging has been started on your car."},
+                "outputSpeech": {
+                    "type": "PlainText",
+                    "text": "Charging has been started on your car.",
+                },
             },
         }
         alexa_main.skill.invoke = MagicMock(return_value=mock_response)
@@ -817,7 +845,10 @@ class TestAlexaEndpoints:
         mock_response = {
             "version": "1.0",
             "response": {
-                "outputSpeech": {"type": "PlainText", "text": "Charging has been stopped on your car."},
+                "outputSpeech": {
+                    "type": "PlainText",
+                    "text": "Charging has been stopped on your car.",
+                },
             },
         }
         alexa_main.skill.invoke = MagicMock(return_value=mock_response)
@@ -1058,7 +1089,6 @@ class TestGetActiveVehicle:
 
 
 class TestLaunchRequestHandler:
-
     def setup_method(self):
         self.handler = intents.LaunchRequestHandler()
 
@@ -1106,7 +1136,6 @@ class TestLaunchRequestHandler:
 
 
 class TestGetStatusIntentHandler:
-
     def setup_method(self):
         self.handler = intents.GetStatusIntentHandler()
 
@@ -1147,7 +1176,6 @@ class TestGetStatusIntentHandler:
 
 
 class TestLockVehicleIntentHandler:
-
     def setup_method(self):
         self.handler = intents.LockVehicleIntentHandler()
 
@@ -1188,7 +1216,6 @@ class TestLockVehicleIntentHandler:
 
 
 class TestUnlockVehicleIntentHandler:
-
     def setup_method(self):
         self.handler = intents.UnlockVehicleIntentHandler()
 
@@ -1229,7 +1256,6 @@ class TestUnlockVehicleIntentHandler:
 
 
 class TestStartClimateIntentHandler:
-
     def setup_method(self):
         self.handler = intents.StartClimateIntentHandler()
 
@@ -1345,7 +1371,6 @@ class TestStartClimateIntentHandler:
 
 
 class TestStopClimateIntentHandler:
-
     def setup_method(self):
         self.handler = intents.StopClimateIntentHandler()
 
@@ -1386,7 +1411,6 @@ class TestStopClimateIntentHandler:
 
 
 class TestStartChargeIntentHandler:
-
     def setup_method(self):
         self.handler = intents.StartChargeIntentHandler()
 
@@ -1427,7 +1451,6 @@ class TestStartChargeIntentHandler:
 
 
 class TestStopChargeIntentHandler:
-
     def setup_method(self):
         self.handler = intents.StopChargeIntentHandler()
 
@@ -1468,7 +1491,6 @@ class TestStopChargeIntentHandler:
 
 
 class TestGetLocationIntentHandler:
-
     def setup_method(self):
         self.handler = intents.GetLocationIntentHandler()
 
@@ -1510,7 +1532,6 @@ class TestGetLocationIntentHandler:
 
 
 class TestSelectVehicleIntentHandler:
-
     def setup_method(self):
         self.handler = intents.SelectVehicleIntentHandler()
 
@@ -1610,7 +1631,6 @@ class TestSelectVehicleIntentHandler:
 
 
 class TestHelpIntentHandler:
-
     def setup_method(self):
         self.handler = intents.HelpIntentHandler()
 
@@ -1641,7 +1661,6 @@ class TestHelpIntentHandler:
 
 
 class TestCancelStopIntentHandler:
-
     def setup_method(self):
         self.handler = intents.CancelStopIntentHandler()
 
@@ -1670,7 +1689,6 @@ class TestCancelStopIntentHandler:
 
 
 class TestSessionEndedRequestHandler:
-
     def setup_method(self):
         self.handler = intents.SessionEndedRequestHandler()
 
@@ -1705,10 +1723,12 @@ class TestAlexaLifespanShutdown:
 
     async def test_lifespan_closes_api_client(self):
         """The lifespan context manager should close the api_client on exit."""
+
         # Build a mock environment for the Alexa extension
         class _LifespanAbstractRequestHandler:
             def can_handle(self, handler_input):
                 return False
+
             async def handle(self, handler_input):
                 return None
 
@@ -1717,8 +1737,10 @@ class TestAlexaLifespanShutdown:
         class _SkillBuilder:
             def __init__(self):
                 pass
+
             def add_request_handler(self, handler):
                 pass
+
             def create(self):
                 return mock_skill
 
@@ -1739,17 +1761,20 @@ class TestAlexaLifespanShutdown:
             del sys.modules[k]
 
         try:
-            with patch.dict("sys.modules", {
-                "ask_sdk_core": MagicMock(),
-                "ask_sdk_core.skill_builder": mock_sb_mod,
-                "ask_sdk_core.dispatch_components": mock_dispatch,
-                "ask_sdk_core.handler_input": MagicMock(),
-                "ask_sdk_core.utils": MagicMock(),
-                "ask_sdk_model": MagicMock(),
-                "ask_sdk_model.ui": MagicMock(),
-                "ask_sdk_webservice_support": MagicMock(),
-                "ask_sdk_webservice_support.webservice_handler": mock_ws_mod,
-            }):
+            with patch.dict(
+                "sys.modules",
+                {
+                    "ask_sdk_core": MagicMock(),
+                    "ask_sdk_core.skill_builder": mock_sb_mod,
+                    "ask_sdk_core.dispatch_components": mock_dispatch,
+                    "ask_sdk_core.handler_input": MagicMock(),
+                    "ask_sdk_core.utils": MagicMock(),
+                    "ask_sdk_model": MagicMock(),
+                    "ask_sdk_model.ui": MagicMock(),
+                    "ask_sdk_webservice_support": MagicMock(),
+                    "ask_sdk_webservice_support.webservice_handler": mock_ws_mod,
+                },
+            ):
                 import extensions.alexa.src.main as alexa_main
 
                 # Mock the api_client's close method
@@ -1776,9 +1801,11 @@ class TestAlexaProductionEndpoint:
     @pytest.fixture
     async def alexa_prod_client(self):
         """Create an Alexa client with DEV_MODE=true but test the /alexa endpoint."""
+
         class _ProdAbstractRequestHandler:
             def can_handle(self, handler_input):
                 return False
+
             async def handle(self, handler_input):
                 return None
 
@@ -1787,8 +1814,10 @@ class TestAlexaProductionEndpoint:
         class _SkillBuilder:
             def __init__(self):
                 pass
+
             def add_request_handler(self, handler):
                 pass
+
             def create(self):
                 return mock_skill
 
@@ -1809,18 +1838,22 @@ class TestAlexaProductionEndpoint:
             del sys.modules[k]
 
         try:
-            with patch.dict("sys.modules", {
-                "ask_sdk_core": MagicMock(),
-                "ask_sdk_core.skill_builder": mock_sb_mod,
-                "ask_sdk_core.dispatch_components": mock_dispatch,
-                "ask_sdk_core.handler_input": MagicMock(),
-                "ask_sdk_core.utils": MagicMock(),
-                "ask_sdk_model": MagicMock(),
-                "ask_sdk_model.ui": MagicMock(),
-                "ask_sdk_webservice_support": MagicMock(),
-                "ask_sdk_webservice_support.webservice_handler": mock_ws_mod,
-            }):
+            with patch.dict(
+                "sys.modules",
+                {
+                    "ask_sdk_core": MagicMock(),
+                    "ask_sdk_core.skill_builder": mock_sb_mod,
+                    "ask_sdk_core.dispatch_components": mock_dispatch,
+                    "ask_sdk_core.handler_input": MagicMock(),
+                    "ask_sdk_core.utils": MagicMock(),
+                    "ask_sdk_model": MagicMock(),
+                    "ask_sdk_model.ui": MagicMock(),
+                    "ask_sdk_webservice_support": MagicMock(),
+                    "ask_sdk_webservice_support.webservice_handler": mock_ws_mod,
+                },
+            ):
                 import extensions.alexa.src.main as alexa_main
+
                 alexa_main.limiter.enabled = False
 
                 app = alexa_main.app
@@ -1881,6 +1914,7 @@ class TestAlexaNoDevRouteInProd:
         class _NoProdAbstractRequestHandler:
             def can_handle(self, handler_input):
                 return False
+
             async def handle(self, handler_input):
                 return None
 
@@ -1889,8 +1923,10 @@ class TestAlexaNoDevRouteInProd:
         class _SkillBuilder:
             def __init__(self):
                 pass
+
             def add_request_handler(self, handler):
                 pass
+
             def create(self):
                 return mock_skill
 
@@ -1911,18 +1947,22 @@ class TestAlexaNoDevRouteInProd:
             del sys.modules[k]
 
         try:
-            with patch.dict("sys.modules", {
-                "ask_sdk_core": MagicMock(),
-                "ask_sdk_core.skill_builder": mock_sb_mod,
-                "ask_sdk_core.dispatch_components": mock_dispatch,
-                "ask_sdk_core.handler_input": MagicMock(),
-                "ask_sdk_core.utils": MagicMock(),
-                "ask_sdk_model": MagicMock(),
-                "ask_sdk_model.ui": MagicMock(),
-                "ask_sdk_webservice_support": MagicMock(),
-                "ask_sdk_webservice_support.webservice_handler": mock_ws_mod,
-            }):
+            with patch.dict(
+                "sys.modules",
+                {
+                    "ask_sdk_core": MagicMock(),
+                    "ask_sdk_core.skill_builder": mock_sb_mod,
+                    "ask_sdk_core.dispatch_components": mock_dispatch,
+                    "ask_sdk_core.handler_input": MagicMock(),
+                    "ask_sdk_core.utils": MagicMock(),
+                    "ask_sdk_model": MagicMock(),
+                    "ask_sdk_model.ui": MagicMock(),
+                    "ask_sdk_webservice_support": MagicMock(),
+                    "ask_sdk_webservice_support.webservice_handler": mock_ws_mod,
+                },
+            ):
                 import extensions.alexa.src.main as alexa_main
+
                 app = alexa_main.app
 
                 route_paths = {r.path for r in app.routes if hasattr(r, "path")}
@@ -1941,6 +1981,7 @@ class TestAlexaNoDevRouteInProd:
         class _DevAbstractRequestHandler:
             def can_handle(self, handler_input):
                 return False
+
             async def handle(self, handler_input):
                 return None
 
@@ -1949,8 +1990,10 @@ class TestAlexaNoDevRouteInProd:
         class _SkillBuilder:
             def __init__(self):
                 pass
+
             def add_request_handler(self, handler):
                 pass
+
             def create(self):
                 return mock_skill
 
@@ -1971,18 +2014,22 @@ class TestAlexaNoDevRouteInProd:
             del sys.modules[k]
 
         try:
-            with patch.dict("sys.modules", {
-                "ask_sdk_core": MagicMock(),
-                "ask_sdk_core.skill_builder": mock_sb_mod,
-                "ask_sdk_core.dispatch_components": mock_dispatch,
-                "ask_sdk_core.handler_input": MagicMock(),
-                "ask_sdk_core.utils": MagicMock(),
-                "ask_sdk_model": MagicMock(),
-                "ask_sdk_model.ui": MagicMock(),
-                "ask_sdk_webservice_support": MagicMock(),
-                "ask_sdk_webservice_support.webservice_handler": mock_ws_mod,
-            }):
+            with patch.dict(
+                "sys.modules",
+                {
+                    "ask_sdk_core": MagicMock(),
+                    "ask_sdk_core.skill_builder": mock_sb_mod,
+                    "ask_sdk_core.dispatch_components": mock_dispatch,
+                    "ask_sdk_core.handler_input": MagicMock(),
+                    "ask_sdk_core.utils": MagicMock(),
+                    "ask_sdk_model": MagicMock(),
+                    "ask_sdk_model.ui": MagicMock(),
+                    "ask_sdk_webservice_support": MagicMock(),
+                    "ask_sdk_webservice_support.webservice_handler": mock_ws_mod,
+                },
+            ):
                 import extensions.alexa.src.main as alexa_main
+
                 app = alexa_main.app
 
                 route_paths = {r.path for r in app.routes if hasattr(r, "path")}
@@ -2023,6 +2070,7 @@ class TestAlexaExtensionGaps:
     def test_alexa_vehicle_api_validate_id_invalid(self):
         """Line 64 -- _validate_id raises ValueError for invalid ID."""
         from extensions.alexa.src.vehicle_api import VehicleApiClient
+
         with pytest.raises(ValueError, match="Invalid vehicle ID"):
             VehicleApiClient._validate_id("")
         with pytest.raises(ValueError, match="Invalid vehicle ID"):
@@ -2031,4 +2079,5 @@ class TestAlexaExtensionGaps:
     def test_alexa_vehicle_api_validate_id_valid(self):
         """Line 64 -- _validate_id returns ID for valid input."""
         from extensions.alexa.src.vehicle_api import VehicleApiClient
+
         assert VehicleApiClient._validate_id("abc-123_XYZ") == "abc-123_XYZ"

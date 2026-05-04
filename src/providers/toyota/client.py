@@ -119,16 +119,12 @@ class ToyotaClient:
             data = json.loads(text)
         except (json.JSONDecodeError, ValueError):
             if resp.status >= 400:
-                raise VehicleApiError(
-                    f"Toyota API error (HTTP {resp.status}): {text[:500]}"
-                )
+                raise VehicleApiError(f"Toyota API error (HTTP {resp.status}): {text[:500]}")
             return {}
 
         if resp.status >= 400:
             error_msg = data.get("message", data.get("error", str(data)))
-            raise VehicleApiError(
-                f"Toyota API error (HTTP {resp.status}): {error_msg}"
-            )
+            raise VehicleApiError(f"Toyota API error (HTTP {resp.status}): {error_msg}")
 
         return data
 
@@ -162,9 +158,7 @@ class ToyotaClient:
             ) as resp:
                 if resp.status != 200:
                     text = await resp.text()
-                    raise AuthError(
-                        f"Toyota login failed (HTTP {resp.status}): {text[:500]}"
-                    )
+                    raise AuthError(f"Toyota login failed (HTTP {resp.status}): {text[:500]}")
                 token_data = await resp.json()
         except aiohttp.ClientError as e:
             raise AuthError(f"Toyota login connection error: {e}") from e
@@ -243,9 +237,7 @@ class ToyotaClient:
         session = await self._ensure_session()
         url = f"{self._api_url}/{endpoint}"
         logger.debug("GET %s", url)
-        async with session.get(
-            url, headers=self._auth_headers(), ssl=self._ssl
-        ) as resp:
+        async with session.get(url, headers=self._auth_headers(), ssl=self._ssl) as resp:
             return await self._handle_response(resp)
 
     async def _post(self, endpoint: str, body: dict | None = None) -> dict:
@@ -412,9 +404,7 @@ class ToyotaClient:
         logger.info("Toyota charge stop sent for %s", vin)
         return data
 
-    async def set_charge_schedule(
-        self, vin: str, ac_limit: int = 90, dc_limit: int = 90
-    ) -> dict:
+    async def set_charge_schedule(self, vin: str, ac_limit: int = 90, dc_limit: int = 90) -> dict:
         """Set charge schedule and limits."""
         body = {
             "chargeSettings": {
@@ -436,9 +426,7 @@ class ToyotaClient:
         if not self.last_command_id:
             return True
         try:
-            data = await self._get(
-                f"api/vehicles/{vin}/commands/{self.last_command_id}"
-            )
+            data = await self._get(f"api/vehicles/{vin}/commands/{self.last_command_id}")
             status = data.get("status", "").upper()
             return status in ("COMPLETED", "SUCCESS", "FAILED")
         except VehicleApiError:

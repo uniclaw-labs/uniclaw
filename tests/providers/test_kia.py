@@ -62,6 +62,7 @@ def _error_response(error_code: int, message: str = "fail") -> MockResponse:
 
 # Source: tests/test_kia_client.py
 
+
 def _make_client(cls, **extra):
     """Instantiate a client using __new__ to skip __init__ side-effects."""
     c = cls.__new__(cls)
@@ -74,7 +75,6 @@ def _make_client(cls, **extra):
     for k, v in extra.items():
         setattr(c, k, v)
     return c
-
 
 
 # Patch SSL globally so no real SSL context is created
@@ -386,9 +386,7 @@ class TestVehicleStatus:
         ]
 
     async def test_get_cached_vehicle_status(self, client):
-        status_payload = {
-            "vehicleInfoList": [{"lastVehicleInfo": {"odo": 5000}}]
-        }
+        status_payload = {"vehicleInfoList": [{"lastVehicleInfo": {"odo": 5000}}]}
         session = make_mock_session(
             200,
             json_data={"status": {"statusCode": 0}, "payload": status_payload},
@@ -596,9 +594,7 @@ class TestSessionPersistence:
         try:
             client.save_session(path)
 
-            loaded = KiaClient.load_session(
-                path, username="u", password="p"
-            )
+            loaded = KiaClient.load_session(path, username="u", password="p")
             assert loaded.device_id == client.device_id
             assert loaded.refresh_token == "persist-rt"
             assert loaded.session_id == "persist-sid"
@@ -721,9 +717,7 @@ class TestPostGet:
             json_data={"status": {"statusCode": 0}, "payload": {}},
         )
         client._session = session
-        await client._post(
-            "ep", {"k": "v"}, extra_headers={"X-Custom": "yes"}, vehicle_key="vk"
-        )
+        await client._post("ep", {"k": "v"}, extra_headers={"X-Custom": "yes"}, vehicle_key="vk")
         call_kwargs = session.post.call_args
         assert "X-Custom" in call_kwargs.kwargs.get("headers", call_kwargs[1].get("headers", {}))
 
@@ -873,7 +867,9 @@ class TestKiaAuthManager:
         """Saved session expired, refresh token works."""
         am = self._make()
         am.client.session_id = "saved-sid"
-        am.client.get_vehicles = AsyncMock(side_effect=[Exception("expired"), [{"vehicleIdentifier": "VID1"}]])
+        am.client.get_vehicles = AsyncMock(
+            side_effect=[Exception("expired"), [{"vehicleIdentifier": "VID1"}]]
+        )
         am.client.refresh_token = "rtok"
         am.client.refresh_with_token = AsyncMock(return_value=True)
         am.client.save_session = MagicMock()
@@ -1085,6 +1081,7 @@ class TestKiaProviderDeep:
     # -- Line 55: login_error property
     def test_login_error(self):
         from providers.kia.adapter import KiaProvider
+
         p = KiaProvider.__new__(KiaProvider)
         auth = MagicMock()
         auth.login_error = "err"
@@ -1127,10 +1124,22 @@ class TestKiaProviderDeep:
     @pytest.mark.asyncio
     async def test_get_vehicles_with_filter(self):
         p = self._make()
-        p._auth.client.get_vehicles = AsyncMock(return_value=[
-            {"vehicleIdentifier": "VID1", "nickName": "MyKia", "modelName": "EV6", "modelYear": "2023"},
-            {"vehicleIdentifier": "VID2", "nickName": "Other", "modelName": "K5", "modelYear": "2022"},
-        ])
+        p._auth.client.get_vehicles = AsyncMock(
+            return_value=[
+                {
+                    "vehicleIdentifier": "VID1",
+                    "nickName": "MyKia",
+                    "modelName": "EV6",
+                    "modelYear": "2023",
+                },
+                {
+                    "vehicleIdentifier": "VID2",
+                    "nickName": "Other",
+                    "modelName": "K5",
+                    "modelYear": "2022",
+                },
+            ]
+        )
         result = await p.get_vehicles()
         assert len(result) == 1
         assert result[0].id == "VID1"
@@ -1139,10 +1148,22 @@ class TestKiaProviderDeep:
     async def test_get_vehicles_no_filter(self):
         p = self._make()
         p._vehicle_id_filter = ""
-        p._auth.client.get_vehicles = AsyncMock(return_value=[
-            {"vehicleIdentifier": "VID1", "nickName": "MyKia", "modelName": "EV6", "modelYear": "2023"},
-            {"vehicleIdentifier": "VID2", "nickName": "Other", "modelName": "K5", "modelYear": "2022"},
-        ])
+        p._auth.client.get_vehicles = AsyncMock(
+            return_value=[
+                {
+                    "vehicleIdentifier": "VID1",
+                    "nickName": "MyKia",
+                    "modelName": "EV6",
+                    "modelYear": "2023",
+                },
+                {
+                    "vehicleIdentifier": "VID2",
+                    "nickName": "Other",
+                    "modelName": "K5",
+                    "modelYear": "2022",
+                },
+            ]
+        )
         result = await p.get_vehicles()
         assert len(result) == 2
 
@@ -1150,18 +1171,20 @@ class TestKiaProviderDeep:
     @pytest.mark.asyncio
     async def test_get_vehicle_status(self):
         p = self._make()
-        p._auth.client.get_cached_vehicle_status = AsyncMock(return_value={
-            "lastVehicleInfo": {
-                "vehicleStatusRpt": {
-                    "vehicleStatus": {
-                        "evStatus": {"batteryStatus": 80},
-                        "doorStatus": {},
-                        "climate": {},
-                    }
-                },
-                "location": {"coord": {}},
+        p._auth.client.get_cached_vehicle_status = AsyncMock(
+            return_value={
+                "lastVehicleInfo": {
+                    "vehicleStatusRpt": {
+                        "vehicleStatus": {
+                            "evStatus": {"batteryStatus": 80},
+                            "doorStatus": {},
+                            "climate": {},
+                        }
+                    },
+                    "location": {"coord": {}},
+                }
             }
-        })
+        )
         result = await p.get_vehicle_status("VID1")
         assert "battery_percent" in result
 
@@ -1195,9 +1218,16 @@ class TestKiaProviderDeep:
         p = self._make()
         p._auth.client.start_climate = AsyncMock()
         await p.start_climate(
-            "VID1", temp=72, defrost=True, heating=True,
-            duration=10, steering_wheel_heat=1,
-            driver_seat=4, passenger_seat=0, left_rear_seat=0, right_rear_seat=0,
+            "VID1",
+            temp=72,
+            defrost=True,
+            heating=True,
+            duration=10,
+            steering_wheel_heat=1,
+            driver_seat=4,
+            passenger_seat=0,
+            left_rear_seat=0,
+            right_rear_seat=0,
         )
         p._auth.client.start_climate.assert_awaited_once()
 
@@ -1309,6 +1339,7 @@ class TestKiaProviderDeep:
     # -- Line 250: _deep_get traversal
     def test_deep_get(self):
         from providers.kia.adapter import _deep_get
+
         data = {"a": {"b": {"c": 42}}}
         assert _deep_get(data, "a.b.c") == 42
         assert _deep_get(data, "a.b.d") is None
@@ -1320,6 +1351,7 @@ class TestKiaProviderDeep:
     # -- Lines 259-260: _safe_list_get
     def test_safe_list_get(self):
         from providers.kia.adapter import _safe_list_get
+
         assert _safe_list_get([1, 2, 3], 0) == 1
         assert _safe_list_get([1, 2, 3], 5) is None
         assert _safe_list_get([], 0) is None
@@ -1328,6 +1360,7 @@ class TestKiaProviderDeep:
     # -- _parse_status comprehensive
     def test_parse_status_full(self):
         from providers.kia.adapter import KiaProvider
+
         raw = {
             "lastVehicleInfo": {
                 "vehicleStatusRpt": {
@@ -1337,9 +1370,7 @@ class TestKiaProviderDeep:
                             "batteryCharge": True,
                             "batteryPlugin": 1,
                             "batteryPrecondition": False,
-                            "remainChargeTime": [
-                                {"timeInterval": {"value": 120}}
-                            ],
+                            "remainChargeTime": [{"timeInterval": {"value": 120}}],
                             "targetSOC": [
                                 {"plugType": 0, "targetSOClevel": 80},
                                 {"plugType": 1, "targetSOClevel": 90},
@@ -1377,9 +1408,7 @@ class TestKiaProviderDeep:
                 },
                 "location": {"coord": {"lat": 37.7, "lon": -122.4}},
             },
-            "vehicleConfig": {
-                "vehicleDetail": {"vehicle": {"mileage": 15000}}
-            },
+            "vehicleConfig": {"vehicleDetail": {"vehicle": {"mileage": 15000}}},
         }
         result = KiaProvider._parse_status(raw)
         assert result["battery_percent"] == 85
@@ -1397,10 +1426,10 @@ class TestKiaProviderDeep:
 
 # Source: tests/test_adapter_auth_guards.py
 class TestKiaAuthManagerGaps:
-
     @pytest.fixture
     def auth_mgr(self):
         from providers.kia.auth import AuthManager
+
         mgr = AuthManager.__new__(AuthManager)
         mgr.client = AsyncMock()
         mgr.vehicle_id = "V1"
@@ -1460,10 +1489,10 @@ class TestKiaAuthManagerGaps:
 
 # Source: tests/test_adapter_auth_guards.py
 class TestKiaClientGaps:
-
     @pytest.fixture
     def client(self):
         from providers.kia.client import KiaClient
+
         c = KiaClient.__new__(KiaClient)
         c.username = "test"
         c.password = "pass"
@@ -1491,12 +1520,9 @@ class TestKiaClientGaps:
         mock_session.get = MagicMock(return_value=mock_resp)
         client._session = mock_session
 
-        with patch.object(client, '_ensure_session', return_value=mock_session):
-            with patch.object(client, '_handle_response', return_value={"ok": True}):
-                result = await client._get(
-                    "test/endpoint",
-                    extra_headers={"X-Custom": "value"}
-                )
+        with patch.object(client, "_ensure_session", return_value=mock_session):
+            with patch.object(client, "_handle_response", return_value={"ok": True}):
+                result = await client._get("test/endpoint", extra_headers={"X-Custom": "value"})
                 assert result == {"ok": True}
 
     def test_save_session_chmod_failure(self, client, tmp_path):
@@ -1517,8 +1543,8 @@ class TestKiaClientGaps:
         async def mock_post(endpoint, body):
             return {"payload": {}, "_resp_headers": {}}
 
-        with patch.object(client, '_post', side_effect=mock_post):
-            with patch.object(client, '_extract_auth_headers'):
+        with patch.object(client, "_post", side_effect=mock_post):
+            with patch.object(client, "_extract_auth_headers"):
                 client.session_id = None
                 result = await client.refresh_with_token()
                 assert result is False
@@ -1535,4 +1561,3 @@ class TestKiaAdapterGaps:
         provider._auth = MagicMock()
         provider._auth.otp_destination = "EMAIL"
         assert provider.otp_destination == "EMAIL"
-

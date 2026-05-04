@@ -55,9 +55,7 @@ class TestScriptSyntax:
             capture_output=True,
             text=True,
         )
-        assert result.returncode == 0, (
-            f"Syntax error in {script.name}:\n{result.stderr}"
-        )
+        assert result.returncode == 0, f"Syntax error in {script.name}:\n{result.stderr}"
 
 
 # ── Main setup.sh structure ──────────────────────────────────────
@@ -103,11 +101,35 @@ class TestMainSetupStructure:
     def test_all_providers_present(self, script_text):
         """Every provider should have a configure function."""
         expected_providers = [
-            "kia", "hyundai_kia", "toyota", "honda", "nissan", "mazda",
-            "subaru", "bmw", "mercedes", "audi", "volkswagen", "porsche",
-            "volvo", "renault", "polestar", "skoda", "seat", "cupra",
-            "stellantis", "tesla_fleet", "tesla_personal", "ford", "onstar",
-            "rivian", "lucid", "byd", "nio", "xpeng", "jlr",
+            "kia",
+            "hyundai_kia",
+            "toyota",
+            "honda",
+            "nissan",
+            "mazda",
+            "subaru",
+            "bmw",
+            "mercedes",
+            "audi",
+            "volkswagen",
+            "porsche",
+            "volvo",
+            "renault",
+            "polestar",
+            "skoda",
+            "seat",
+            "cupra",
+            "stellantis",
+            "tesla_fleet",
+            "tesla_personal",
+            "ford",
+            "onstar",
+            "rivian",
+            "lucid",
+            "byd",
+            "nio",
+            "xpeng",
+            "jlr",
         ]
         for provider in expected_providers:
             assert f"configure_{provider}()" in script_text, (
@@ -120,8 +142,16 @@ class TestMainSetupStructure:
     def test_all_12_channels_present(self, script_text):
         """Every messaging channel should have a configure function."""
         expected_channels = [
-            "whatsapp", "telegram", "discord", "slack", "matrix",
-            "mattermost", "irc", "lark", "email", "webhook",
+            "whatsapp",
+            "telegram",
+            "discord",
+            "slack",
+            "matrix",
+            "mattermost",
+            "irc",
+            "lark",
+            "email",
+            "webhook",
             "whatsapp_business",
         ]
         for channel in expected_channels:
@@ -176,10 +206,10 @@ class TestTeslaPersonalProvider:
         assert "TESLA_PASSWORD" in script_text
 
     def test_write_env_writes_username(self, script_text):
-        assert 'TESLA_USERNAME=%s' in script_text
+        assert "TESLA_USERNAME=%s" in script_text
 
     def test_write_env_writes_password(self, script_text):
-        assert 'TESLA_PASSWORD=%s' in script_text
+        assert "TESLA_PASSWORD=%s" in script_text
 
     def test_auth_trigger_detects_tesla_personal(self, script_text):
         # Slug detection fallback must handle TESLA_USERNAME env var
@@ -190,12 +220,8 @@ class TestTeslaPersonalProvider:
         # Existing-config detection must find tesla_personal via TESLA_USERNAME
         assert "PROVIDER_SLUG" in script_text
         # The fallback check for tesla_personal must come after the main loop
-        idx_loop_end = script_text.rfind(
-            "Tesla Personal Account uses TESLA_USERNAME"
-        )
-        assert idx_loop_end != -1, (
-            "Missing tesla_personal fallback in slug detection"
-        )
+        idx_loop_end = script_text.rfind("Tesla Personal Account uses TESLA_USERNAME")
+        assert idx_loop_end != -1, "Missing tesla_personal fallback in slug detection"
 
     def test_auth_section_fires_for_tesla_personal(self, script_text):
         # The Tesla Personal auth section triggers on TESLA_USERNAME in .env
@@ -236,9 +262,7 @@ class TestTeslaFleetProvider:
         step6_idx = script_text.find('step 6 "Authenticating')
         assert step6_idx != -1, "Step 6 section not found"
         step6_tail = script_text[step6_idx:]
-        assert "_tesla_fleet_pkce_auth" in step6_tail, (
-            "_tesla_fleet_pkce_auth not called in Step 6"
-        )
+        assert "_tesla_fleet_pkce_auth" in step6_tail, "_tesla_fleet_pkce_auth not called in Step 6"
 
     def test_pkce_called_in_mode_add_provider(self, script_text):
         """Add-provider mode (_mode_add_provider) must call _tesla_fleet_pkce_auth."""
@@ -259,9 +283,7 @@ class TestTeslaFleetProvider:
         call_lines = [l for l in lines if "_tesla_fleet_pkce_auth" in l and "()" not in l]
         assert call_lines, "No _tesla_fleet_pkce_auth call sites found"
         for line in call_lines:
-            assert "|| true" in line, (
-                f"_tesla_fleet_pkce_auth call missing '|| true':\n  {line}"
-            )
+            assert "|| true" in line, f"_tesla_fleet_pkce_auth call missing '|| true':\n  {line}"
 
     def test_mode_add_provider_re_encrypts_after_pkce(self, script_text):
         """After PKCE succeeds, _mode_add_provider must call _docker_reencrypt
@@ -278,8 +300,7 @@ class TestTeslaFleetProvider:
 
     def test_slug_detection_finds_tesla_fleet_from_client_id(self, script_text):
         """Existing-config detection must identify tesla_fleet via TESLA_CLIENT_ID."""
-        assert "TESLA_(CLIENT_ID|ACCESS_TOKEN)" in script_text or \
-               "TESLA_CLIENT_ID" in script_text
+        assert "TESLA_(CLIENT_ID|ACCESS_TOKEN)" in script_text or "TESLA_CLIENT_ID" in script_text
         assert 'PROVIDER_SLUG="tesla_fleet"' in script_text
 
     def test_services_not_running_path_shows_manual_command(self, script_text):
@@ -318,17 +339,39 @@ class TestDispatchArrays:
         """channel_slug_for must not use a case statement any more."""
         idx = script_text.find("channel_slug_for()")
         func_body = script_text[idx : idx + 300]
-        assert "case " not in func_body, (
-            "channel_slug_for() should iterate _CHANNELS, not use case"
-        )
+        assert "case " not in func_body, "channel_slug_for() should iterate _CHANNELS, not use case"
 
     def test_all_30_providers_in_array(self, script_text):
         expected_slugs = [
-            "kia", "hyundai_kia", "toyota", "honda", "nissan", "mazda",
-            "subaru", "bmw", "mercedes", "audi", "volkswagen", "porsche",
-            "volvo", "renault", "polestar", "skoda", "seat", "cupra",
-            "stellantis", "tesla_fleet", "ford", "onstar", "rivian",
-            "lucid", "byd", "nio", "xpeng", "jlr", "demo",
+            "kia",
+            "hyundai_kia",
+            "toyota",
+            "honda",
+            "nissan",
+            "mazda",
+            "subaru",
+            "bmw",
+            "mercedes",
+            "audi",
+            "volkswagen",
+            "porsche",
+            "volvo",
+            "renault",
+            "polestar",
+            "skoda",
+            "seat",
+            "cupra",
+            "stellantis",
+            "tesla_fleet",
+            "ford",
+            "onstar",
+            "rivian",
+            "lucid",
+            "byd",
+            "nio",
+            "xpeng",
+            "jlr",
+            "demo",
             "tesla_personal",
         ]
         # Each slug appears in a "N:slug:Name" entry in _PROVIDERS
@@ -339,14 +382,20 @@ class TestDispatchArrays:
 
     def test_all_11_channels_in_array(self, script_text):
         expected_slugs = [
-            "whatsapp", "telegram", "discord", "slack", "matrix",
-            "mattermost", "irc", "lark", "email", "webhook",
+            "whatsapp",
+            "telegram",
+            "discord",
+            "slack",
+            "matrix",
+            "mattermost",
+            "irc",
+            "lark",
+            "email",
+            "webhook",
             "whatsapp_business",
         ]
         for slug in expected_slugs:
-            assert f":{slug}:" in script_text, (
-                f"Channel slug '{slug}' not found in _CHANNELS array"
-            )
+            assert f":{slug}:" in script_text, f"Channel slug '{slug}' not found in _CHANNELS array"
 
 
 # ── Token file and upsert helper ─────────────────────────────────
@@ -378,9 +427,7 @@ class TestTokenFileAndUpsert:
         body_start = script_text.find("{", idx)
         body_end = script_text.find("\n}", body_start)
         func_body = script_text[body_start : body_end + 2]
-        assert "python" not in func_body, (
-            "_upsert_env_line must not call python3"
-        )
+        assert "python" not in func_body, "_upsert_env_line must not call python3"
 
     def test_upsert_uses_sed(self, script_text):
         """_upsert_env_line must use sed for in-place substitution."""
@@ -419,7 +466,7 @@ class TestPythonVersionCheck:
 
     def test_version_check_requires_39_plus(self, script_text):
         """The regex must cover 3.9 and 3.10+ (e.g. 3.9|1[0-9])."""
-        assert "3.(9|1" in script_text or '3\\.(9|1' in script_text
+        assert "3.(9|1" in script_text or "3\\.(9|1" in script_text
 
     def test_version_check_returns_on_failure(self, script_text):
         func_idx = script_text.find("_tesla_fleet_pkce_auth()")
@@ -469,7 +516,7 @@ class TestDockerCredentialStore:
 
     def test_creds_store_extraction_is_guarded(self, script_text):
         """Missing credsStore must not terminate setup under set -euo pipefail."""
-        idx = script_text.find('_CREDS_STORE=$(grep -o')
+        idx = script_text.find("_CREDS_STORE=$(grep -o")
         assert idx != -1
         block = script_text[idx : idx + 260]
         assert "|| true)" in block
@@ -484,8 +531,8 @@ class TestLocalInstallAppBundle:
 
     def test_clones_repo_when_src_absent(self, script_text):
         """When SCRIPT_DIR/src does not exist, the script must clone the repo."""
-        assert 'SCRIPT_DIR/src' in script_text
-        assert 'git clone' in script_text
+        assert "SCRIPT_DIR/src" in script_text
+        assert "git clone" in script_text
 
     def test_updates_script_dir_after_clone(self, script_text):
         """SCRIPT_DIR must be updated to the clone path so requirements.txt
@@ -494,11 +541,11 @@ class TestLocalInstallAppBundle:
 
     def test_uses_git_pull_on_existing_clone(self, script_text):
         """A subsequent run must pull instead of re-cloning."""
-        assert 'git pull' in script_text or 'git -C' in script_text
+        assert "git pull" in script_text or "git -C" in script_text
 
     def test_clone_is_in_install_dir(self, script_text):
         """The clone target must be inside INSTALL_DIR, not a temp dir."""
-        assert 'INSTALL_DIR/source' in script_text
+        assert "INSTALL_DIR/source" in script_text
 
 
 class TestLocalInstallReadiness:
@@ -511,11 +558,13 @@ class TestLocalInstallReadiness:
     def test_start_script_starts_command_router_in_command_mode(self, script_text):
         assert 'COMMAND_ROUTER_PID_FILE="$RUN/command-router.pid"' in script_text
         assert 'cd "$INSTALL_DIR"' in script_text
-        assert '"$VENV/bin/python3" "$REPO_DIR/extensions/command_router/entrypoint.py"' in script_text
+        assert (
+            '"$VENV/bin/python3" "$REPO_DIR/extensions/command_router/entrypoint.py"' in script_text
+        )
 
     def test_status_supports_strict_mode(self, script_text):
         assert 'if [[ "${1:-}" == "--strict" ]]; then' in script_text
-        assert 'readiness checks failed' in script_text
+        assert "readiness checks failed" in script_text
 
     def test_status_checks_command_router_health(self, script_text):
         assert '_check command-router "http://127.0.0.1:8200/health" "1"' in script_text
@@ -525,14 +574,14 @@ class TestLocalInstallReadiness:
 
     def test_setup_runs_readiness_validation_via_script(self, script_text):
         """Setup should call check_readiness.py script, not inline validation."""
-        assert 'scripts/check_readiness.py' in script_text
-        assert '127.0.0.1:8100' in script_text
+        assert "scripts/check_readiness.py" in script_text
+        assert "127.0.0.1:8100" in script_text
 
     def test_post_setup_validation_functions_removed(self, script_text):
         """Old per-channel validation functions should be removed."""
-        assert '_local_post_setup_validate' not in script_text
-        assert '_local_post_setup_validate_command_mode' not in script_text
-        assert '_local_post_setup_validate_telegram' not in script_text
+        assert "_local_post_setup_validate" not in script_text
+        assert "_local_post_setup_validate_command_mode" not in script_text
+        assert "_local_post_setup_validate_telegram" not in script_text
 
     def test_validation_logic_in_service_layer(self):
         """Business logic should live in src/uniclaw/validators/, not scripts."""
@@ -548,7 +597,7 @@ class TestLocalInstallReadiness:
 
     def test_installer_drives_provider_auth_to_completion(self, script_text):
         """Installer must call _local_complete_provider_auth before readiness check."""
-        assert '_local_complete_provider_auth' in script_text
+        assert "_local_complete_provider_auth" in script_text
 
     def test_otp_providers_listed(self, script_text):
         """kia and rivian must be in the OTP provider set."""
@@ -556,27 +605,27 @@ class TestLocalInstallReadiness:
 
     def test_installer_posts_otp_to_service(self, script_text):
         """OTP must be submitted via the service API, not inline logic."""
-        assert 'providers/$slug/auth/otp' in script_text
+        assert "providers/$slug/auth/otp" in script_text
 
     def test_browser_oauth_providers_skip_auth_gate(self, script_text):
         """Tesla Fleet and Personal must return 1 (skip), not die."""
-        assert 'tesla_fleet' in script_text
-        assert 'tesla_personal' in script_text
+        assert "tesla_fleet" in script_text
+        assert "tesla_personal" in script_text
         # The function returns 1 for browser-OAuth (not die)
-        assert 'return 1' in script_text
+        assert "return 1" in script_text
 
     def test_strict_readiness_when_auth_completed(self, script_text):
         """When auth completes, readiness check runs without --setup flag."""
         # The _browser_oauth variable controls which mode is used
-        assert '_browser_oauth' in script_text
+        assert "_browser_oauth" in script_text
         # Strict path: no --setup flag
         assert 'check_readiness.py" "http://127.0.0.1:8100" \\' in script_text
 
     def test_setup_mode_only_for_browser_oauth(self, script_text):
         """--setup flag is only used when browser OAuth is required."""
-        assert '--setup' in script_text
+        assert "--setup" in script_text
         # It's conditioned on _browser_oauth
-        assert '_browser_oauth' in script_text
+        assert "_browser_oauth" in script_text
 
 
 class TestAlexaSetupStructure:
@@ -698,14 +747,21 @@ class TestEntrypointScript:
     def test_all_channels_gated(self, script_text):
         """Every channel append should be behind an ENABLE_ check."""
         channels = [
-            "whatsapp", "telegram", "discord", "slack", "mattermost",
-            "matrix", "irc", "webhook", "email", "whatsapp_business", "lark",
+            "whatsapp",
+            "telegram",
+            "discord",
+            "slack",
+            "mattermost",
+            "matrix",
+            "irc",
+            "webhook",
+            "email",
+            "whatsapp_business",
+            "lark",
         ]
         for ch in channels:
             enable_var = f"ENABLE_{ch.upper()}"
-            assert enable_var in script_text, (
-                f"Missing {enable_var} gate in entrypoint.sh"
-            )
+            assert enable_var in script_text, f"Missing {enable_var} gate in entrypoint.sh"
 
     def test_sh_syntax_check(self):
         """Validate syntax with sh -n."""
@@ -715,9 +771,7 @@ class TestEntrypointScript:
             capture_output=True,
             text=True,
         )
-        assert result.returncode == 0, (
-            f"Syntax error in entrypoint.sh:\n{result.stderr}"
-        )
+        assert result.returncode == 0, f"Syntax error in entrypoint.sh:\n{result.stderr}"
 
 
 # ── WhatsApp chat filter patch ───────────────────────────────────
@@ -842,9 +896,11 @@ class TestSetupAuthSlugScoping:
 
     def test_auth_slug_set_before_health_check(self, script_lines):
         """AUTH_SLUG must be assigned before the main auth health check loop."""
-        slug_line = self._find_line(script_lines, 'AUTH_SLUG=')  # in main auth section
+        slug_line = self._find_line(script_lines, "AUTH_SLUG=")  # in main auth section
         # Use the comment that only appears in the main auth health check (not configure_docker)
-        health_line = self._find_line(script_lines, "Wait for the vehicle service to become healthy")
+        health_line = self._find_line(
+            script_lines, "Wait for the vehicle service to become healthy"
+        )
         assert slug_line is not None, "AUTH_SLUG assignment not found in setup.sh"
         assert health_line is not None, "Main auth health check not found in setup.sh"
         assert slug_line < health_line, (
@@ -854,8 +910,8 @@ class TestSetupAuthSlugScoping:
 
     def test_auth_slug_set_at_same_level_as_api_base(self, script_lines):
         """AUTH_SLUG should be at the same indentation as API_BASE (outer scope)."""
-        slug_line = self._find_line(script_lines, 'AUTH_SLUG=')
-        api_base_line = self._find_line(script_lines, 'API_BASE=')
+        slug_line = self._find_line(script_lines, "AUTH_SLUG=")
+        api_base_line = self._find_line(script_lines, "API_BASE=")
         assert slug_line is not None, "AUTH_SLUG assignment not found"
         assert api_base_line is not None, "API_BASE assignment not found"
         slug_indent = len(script_lines[slug_line]) - len(script_lines[slug_line].lstrip())
@@ -867,11 +923,11 @@ class TestSetupAuthSlugScoping:
 
     def test_auth_slug_defaults_to_provider_slug(self, script_text):
         """AUTH_SLUG should default from PROVIDER_SLUG."""
-        assert '${PROVIDER_SLUG:-' in script_text or 'PROVIDER_SLUG' in script_text
+        assert "${PROVIDER_SLUG:-" in script_text or "PROVIDER_SLUG" in script_text
 
     def test_auth_slug_not_only_inside_health_success(self, script_lines):
         """AUTH_SLUG must NOT appear only between 'Vehicle service is up' and the fi closing it."""
-        slug_line = self._find_line(script_lines, 'AUTH_SLUG=')
+        slug_line = self._find_line(script_lines, "AUTH_SLUG=")
         # Use last occurrence of 'Vehicle service is up' (main auth flow, not configure_docker)
         success_line = None
         for i, line in enumerate(script_lines):
@@ -913,9 +969,7 @@ class TestDockerComposeStructure:
 
     def test_vehicle_service_has_port_mapping(self, compose_text):
         """vehicle-service must expose port 8100 to the host for setup.sh health checks."""
-        assert "8100:8100" in compose_text, (
-            "vehicle-service must map port 8100 to the host"
-        )
+        assert "8100:8100" in compose_text, "vehicle-service must map port 8100 to the host"
 
     def test_vehicle_service_port_localhost_only(self, compose_text):
         """vehicle-service port must be bound to 127.0.0.1 only."""
@@ -931,10 +985,7 @@ class TestDockerComposeStructure:
             line.strip().strip("- ").strip('"').strip("'")
             for line in compose_text.split("\n")
             if line.strip().startswith("-")
-            and (
-                re.search(r'"\d+.*:\d+"', line.strip())
-                or re.search(r"'\d+.*:\d+'", line.strip())
-            )
+            and (re.search(r'"\d+.*:\d+"', line.strip()) or re.search(r"'\d+.*:\d+'", line.strip()))
         ]
         for binding in port_lines:
             assert binding.startswith("127.0.0.1:"), (

@@ -13,10 +13,17 @@ from pathlib import Path
 
 # Any env var whose name contains one of these keywords is sensitive.
 SENSITIVE_KEYWORDS = {
-    "PASSWORD", "TOKEN", "KEY", "SECRET",   # credentials
-    "USERNAME", "EMAIL", "USER",             # identity
-    "PHONE", "ALLOWED",                      # contact info
-    "VEHICLE_ID", "OTP",                     # provider-specific PII
+    "PASSWORD",
+    "TOKEN",
+    "KEY",
+    "SECRET",  # credentials
+    "USERNAME",
+    "EMAIL",
+    "USER",  # identity
+    "PHONE",
+    "ALLOWED",  # contact info
+    "VEHICLE_ID",
+    "OTP",  # provider-specific PII
 }
 
 # Placeholder values from .env.example — never encrypt these.

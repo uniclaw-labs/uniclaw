@@ -33,7 +33,9 @@ class AuthManager:
         self.default_notify = default_notify
         self._encryption_key = encryption_key
         self.client = KiaClient.load_session(
-            path=token_path, username=username, password=password,
+            path=token_path,
+            username=username,
+            password=password,
             encryption_key=encryption_key,
         )
         self._authenticated = False

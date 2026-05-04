@@ -546,9 +546,7 @@ class TestFormatStatus:
         assert "critically low" in result
 
     def test_low_battery_plugged_in_warning(self):
-        result = self._format(
-            {"battery_percent": 10, "ev_range_miles": 30, "is_plugged_in": True}
-        )
+        result = self._format({"battery_percent": 10, "ev_range_miles": 30, "is_plugged_in": True})
         assert "critically low" in result
         assert "plug in soon" not in result
 
@@ -2646,7 +2644,9 @@ class TestGemmaHybridMode:
                 _system_msg(),
                 _user_msg("1"),
                 _assistant_msg(
-                    tool_calls=[{"id": "c1", "type": "function", "function": {"name": "http_request"}}]
+                    tool_calls=[
+                        {"id": "c1", "type": "function", "function": {"name": "http_request"}}
+                    ]
                 ),
                 _tool_msg(status_data, "c1"),
             ]
@@ -2703,6 +2703,7 @@ class TestGreetingHandling:
     @pytest.fixture(autouse=True)
     def _clear_sessions(self):
         import extensions.command_router.src.main as main_mod
+
         main_mod._sessions.clear()
         yield
         main_mod._sessions.clear()
@@ -2710,27 +2711,38 @@ class TestGreetingHandling:
     @pytest.fixture
     async def client(self):
         from extensions.command_router.src.main import app
+
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as c:
             yield c
 
     def _seed_session(self, vehicle_name: str = "Model 3") -> list[dict]:
         import extensions.command_router.src.main as main_mod
+
         msgs = [_system_msg()]
         session_key = main_mod._session_key_from_messages(msgs)
         session = main_mod._get_session(session_key)
         session["vehicle_id"] = "veh-001"
         session["vehicle_name"] = vehicle_name
-        session["vehicles"] = [
-            {"id": "veh-001", "name": vehicle_name, "provider": "tesla_fleet"}
-        ]
+        session["vehicles"] = [{"id": "veh-001", "name": vehicle_name, "provider": "tesla_fleet"}]
         return msgs
 
     @pytest.mark.anyio
-    @pytest.mark.parametrize("greeting", [
-        "Hi", "hi", "hello", "Hello", "Hey", "hey there",
-        "Hi there", "good morning", "howdy", "hiya",
-    ])
+    @pytest.mark.parametrize(
+        "greeting",
+        [
+            "Hi",
+            "hi",
+            "hello",
+            "Hello",
+            "Hey",
+            "hey there",
+            "Hi there",
+            "good morning",
+            "howdy",
+            "hiya",
+        ],
+    )
     async def test_greeting_returns_vehicle_name_and_menu(self, client, greeting):
         msgs = self._seed_session("Model 3")
         resp = await client.post(
@@ -2750,6 +2762,7 @@ class TestGreetingHandling:
         import unittest.mock
 
         import extensions.command_router.src.main as main_mod
+
         msgs = self._seed_session("Model 3")
         with unittest.mock.patch.object(
             main_mod, "_forward_to_ollama", wraps=main_mod._forward_to_ollama
@@ -2776,6 +2789,7 @@ class TestGreetingHandling:
     def test_is_greeting_function_boundaries(self):
         """Unit-test _is_greeting: exact matches and no false positives."""
         import extensions.command_router.src.main as main_mod
+
         assert main_mod._is_greeting("hi")
         assert main_mod._is_greeting("Hi!")
         assert main_mod._is_greeting("  Hello  ")
@@ -2797,6 +2811,7 @@ class TestVehicleSwitch:
     @pytest.fixture(autouse=True)
     def _clear_sessions(self):
         import extensions.command_router.src.main as main_mod
+
         main_mod._sessions.clear()
         yield
         main_mod._sessions.clear()
@@ -2804,12 +2819,14 @@ class TestVehicleSwitch:
     @pytest.fixture
     async def client(self):
         from extensions.command_router.src.main import app
+
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as c:
             yield c
 
     def _seed_kia_session(self):
         import extensions.command_router.src.main as main_mod
+
         session_key = main_mod._session_key_from_messages([_system_msg()])
         session = main_mod._get_session(session_key)
         session["vehicle_id"] = "v1"
@@ -2818,6 +2835,7 @@ class TestVehicleSwitch:
 
     def _seed_tesla_session(self):
         import extensions.command_router.src.main as main_mod
+
         session_key = main_mod._session_key_from_messages([_system_msg()])
         session = main_mod._get_session(session_key)
         session["vehicle_id"] = "v2"
@@ -2859,6 +2877,7 @@ class TestVehicleSwitch:
         # It should either show menu or show the current vehicle's menu
         # No vehicle switch to a different vehicle
         import extensions.command_router.src.main as main_mod
+
         session_key = main_mod._session_key_from_messages([_system_msg()])
         session = main_mod._get_session(session_key)
         assert session.get("vehicle_id") == "v1"  # still Kia
@@ -2878,6 +2897,7 @@ class TestVehicleSwitch:
     def test_try_vehicle_switch_returns_none_for_single_vehicle(self):
         """_try_vehicle_switch should return None when only one vehicle exists."""
         import extensions.command_router.src.main as main_mod
+
         session = {"vehicle_id": "v1", "vehicle_name": "EV9", "vehicles": [_sample_vehicle()]}
         result = main_mod._try_vehicle_switch("tesla", session)
         assert result is None
@@ -2885,6 +2905,7 @@ class TestVehicleSwitch:
     def test_try_vehicle_switch_returns_none_for_ambiguous_match(self):
         """_try_vehicle_switch returns None if text matches multiple vehicles."""
         import extensions.command_router.src.main as main_mod
+
         vehicles = [
             {"id": "v1", "name": "Tesla Model 3", "provider": "tesla"},
             {"id": "v2", "name": "Tesla Model Y", "provider": "tesla"},
@@ -3162,15 +3183,15 @@ class TestExtractJsonBody:
         assert result == {"vehicles": [{"id": "v1"}]}
 
     def test_plain_json_array(self):
-        result = self._extract('[1, 2, 3]')
+        result = self._extract("[1, 2, 3]")
         assert result == [1, 2, 3]
 
     def test_zeroclaw_multiline_format(self):
         content = (
-            'Status: 200 OK\n'
+            "Status: 200 OK\n"
             'Response Headers: content-type: "application/json"\n'
-            '\n'
-            'Response Body:\n'
+            "\n"
+            "Response Body:\n"
             '{"vehicles": [{"id": "018173", "name": "Ishan"}]}'
         )
         result = self._extract(content)
@@ -3200,13 +3221,7 @@ class TestExtractJsonBody:
         assert result == {"error": "vehicle not found"}
 
     def test_zeroclaw_format_with_trailing_whitespace(self):
-        content = (
-            "Status: 200 OK\n"
-            "Response Headers: {}\n"
-            "\n"
-            "Response Body:\n"
-            '{"ok": true}\n'
-        )
+        content = 'Status: 200 OK\nResponse Headers: {}\n\nResponse Body:\n{"ok": true}\n'
         result = self._extract(content)
         assert result == {"ok": True}
 

@@ -136,10 +136,18 @@ REST_EMPTY_OK_CONFIGS = [
 # Excluded: CupraClient, SeatClient, PolestarClient (multi-step VW/Volvo-family OAuth),
 # NissanClient (multi-step Nissan-specific auth). These need dedicated complex tests.
 SIMPLE_AUTH_CONFIGS = [
-    ("providers.volvo.client", "VolvoClient", {"username": "u", "password": "p", "vcc_api_key": "k"}),
+    (
+        "providers.volvo.client",
+        "VolvoClient",
+        {"username": "u", "password": "p", "vcc_api_key": "k"},
+    ),
     ("providers.toyota.client", "ToyotaClient", {"username": "u", "password": "p"}),
     ("providers.honda.client", "HondaClient", {"username": "u", "password": "p"}),
-    ("providers.stellantis.client", "StellantisClient", {"username": "u", "password": "p", "brand": "peugeot"}),
+    (
+        "providers.stellantis.client",
+        "StellantisClient",
+        {"username": "u", "password": "p", "brand": "peugeot"},
+    ),
     ("providers.lucid.client", "LucidClient", {"username": "u", "password": "p"}),
     ("providers.byd.client", "BydClient", {"username": "u", "password": "p"}),
     ("providers.nio.client", "NioClient", {"username": "u", "password": "p"}),
@@ -307,7 +315,7 @@ class TestAuthHeaders:
     @pytest.mark.parametrize("config", CLIENT_CONFIGS, ids=_client_id)
     def test_returns_dict(self, config):
         client = _make_client(config)
-        method = getattr(client, '_auth_headers', None) or getattr(client, '_headers', None)
+        method = getattr(client, "_auth_headers", None) or getattr(client, "_headers", None)
         if method is None:
             pytest.skip(f"{config['class_name']} has no header method")
         headers = method()
@@ -317,7 +325,7 @@ class TestAuthHeaders:
     @pytest.mark.parametrize("config", CLIENT_CONFIGS, ids=_client_id)
     def test_contains_accept_header(self, config):
         client = _make_client(config)
-        method = getattr(client, '_auth_headers', None) or getattr(client, '_headers', None)
+        method = getattr(client, "_auth_headers", None) or getattr(client, "_headers", None)
         if method is None:
             pytest.skip(f"{config['class_name']} has no header method")
         headers = method()
@@ -400,9 +408,9 @@ class TestSimpleClientAuth:
         cls = getattr(mod, cls_name)
         with patch(f"{module}._build_ssl_context", return_value=MagicMock()):
             client = cls(**kwargs)
-        session = make_mock_session(200, json_data={
-            "access_token": "tok", "refresh_token": "ref", "expires_in": 3600
-        })
+        session = make_mock_session(
+            200, json_data={"access_token": "tok", "refresh_token": "ref", "expires_in": 3600}
+        )
         client._session = session
         # Some clients use authenticate(), some use login()
         auth_method = getattr(client, "authenticate", None) or getattr(client, "login", None)
@@ -435,10 +443,13 @@ class TestSimpleClientAuth:
         # Mock _ensure_auth if it exists
         if hasattr(client, "_ensure_auth"):
             client._ensure_auth = AsyncMock()
-        session = make_mock_session(200, json_data={
-            "vehicles": [{"vin": "V1"}],
-            "data": [{"vin": "V1"}],
-        })
+        session = make_mock_session(
+            200,
+            json_data={
+                "vehicles": [{"vin": "V1"}],
+                "data": [{"vin": "V1"}],
+            },
+        )
         client._session = session
         vehicles = await client.get_vehicles()
         assert isinstance(vehicles, list)
@@ -509,11 +520,16 @@ class TestCustomAdapterKeepalive:
             p._client.get_authorization_url = MagicMock(return_value="https://example.com")
 
         calls = 0
+
         async def fake():
-            nonlocal calls; calls += 1
-            if calls == 1: return True
-            if calls == 2: return False
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return True
+            if calls == 2:
+                return False
             raise RuntimeError("x")
+
         p.refresh_session = fake
 
         with patch("asyncio.sleep", new_callable=AsyncMock) as ms:
@@ -604,15 +620,21 @@ class TestCustomAdapterCommandErrors:
         if provider_type == "rivian":
             p._otp_pending = False
             p._otp_destination = None
-        for attr in ["request_refresh", "refresh", "request_diagnostics",
-                      "get_vehicle_status", "wake_vehicle"]:
+        for attr in [
+            "request_refresh",
+            "refresh",
+            "request_diagnostics",
+            "get_vehicle_status",
+            "wake_vehicle",
+        ]:
             setattr(p._client, attr, AsyncMock(side_effect=RuntimeError("x")))
         with contextlib.suppress(VehicleApiError, RuntimeError, AttributeError, TypeError):
             await p.refresh_vehicle_data(VID)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("method", ["lock", "unlock", "stop_climate",
-                                         "start_charge", "stop_charge"])
+    @pytest.mark.parametrize(
+        "method", ["lock", "unlock", "stop_climate", "start_charge", "stop_charge"]
+    )
     @pytest.mark.parametrize("module_path,cls_name,provider_type,_", _CUSTOM_ADAPTERS)
     async def test_command_error(self, method, module_path, cls_name, provider_type, _):
         Cls = _import_cls(module_path, cls_name)

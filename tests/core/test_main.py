@@ -23,17 +23,28 @@ def _restore_kia_provider_properties():
     """
     try:
         from providers.kia.adapter import KiaProvider
+
         saved = {}
-        for attr in ("authenticated", "otp_pending", "otp_destination",
-                      "login_error", "provider_type"):
+        for attr in (
+            "authenticated",
+            "otp_pending",
+            "otp_destination",
+            "login_error",
+            "provider_type",
+        ):
             if attr in KiaProvider.__dict__:
                 saved[attr] = KiaProvider.__dict__[attr]
         yield
         for attr, descriptor in saved.items():
             setattr(KiaProvider, attr, descriptor)
         # Remove any PropertyMock-added attrs not in original
-        for attr in ("authenticated", "otp_pending", "otp_destination",
-                      "login_error", "provider_type"):
+        for attr in (
+            "authenticated",
+            "otp_pending",
+            "otp_destination",
+            "login_error",
+            "provider_type",
+        ):
             if attr not in saved and attr in KiaProvider.__dict__:
                 delattr(KiaProvider, attr)
     except ImportError:
@@ -70,21 +81,57 @@ def _build_mock_settings(**overrides):
 
     # All provider username / trigger attributes default to empty string
     provider_attrs = [
-        "ford_username", "bmw_username", "rivian_username", "mercedes_client_id",
-        "hyundai_kia_username", "renault_username", "subaru_username",
-        "volkswagen_username", "mazda_email", "porsche_username", "skoda_username",
-        "jlr_username", "audi_username", "onstar_username", "volvo_username",
-        "polestar_username", "toyota_username", "nissan_username", "honda_username",
-        "stellantis_username", "cupra_username", "seat_username", "lucid_username",
-        "byd_username", "nio_username", "xpeng_username",
-        "kia_username", "kia_username_encrypted", "tesla_access_token", "tesla_username",
-        "acura_username", "acura_username_encrypted",
-        "bmw_region", "hyundai_kia_brand", "hyundai_kia_region",
-        "renault_locale", "renault_account_id", "subaru_device_id",
-        "subaru_device_name", "mazda_region", "audi_country", "ford_vin",
-        "onstar_vin", "volvo_vcc_api_key", "toyota_region", "nissan_region",
-        "honda_region", "stellantis_brand", "stellantis_client_id",
-        "rivian_otp_notify_type", "token_persist_path",
+        "ford_username",
+        "bmw_username",
+        "rivian_username",
+        "mercedes_client_id",
+        "hyundai_kia_username",
+        "renault_username",
+        "subaru_username",
+        "volkswagen_username",
+        "mazda_email",
+        "porsche_username",
+        "skoda_username",
+        "jlr_username",
+        "audi_username",
+        "onstar_username",
+        "volvo_username",
+        "polestar_username",
+        "toyota_username",
+        "nissan_username",
+        "honda_username",
+        "stellantis_username",
+        "cupra_username",
+        "seat_username",
+        "lucid_username",
+        "byd_username",
+        "nio_username",
+        "xpeng_username",
+        "kia_username",
+        "kia_username_encrypted",
+        "tesla_access_token",
+        "tesla_username",
+        "acura_username",
+        "acura_username_encrypted",
+        "bmw_region",
+        "hyundai_kia_brand",
+        "hyundai_kia_region",
+        "renault_locale",
+        "renault_account_id",
+        "subaru_device_id",
+        "subaru_device_name",
+        "mazda_region",
+        "audi_country",
+        "ford_vin",
+        "onstar_vin",
+        "volvo_vcc_api_key",
+        "toyota_region",
+        "nissan_region",
+        "honda_region",
+        "stellantis_brand",
+        "stellantis_client_id",
+        "rivian_otp_notify_type",
+        "token_persist_path",
     ]
     for attr in provider_attrs:
         setattr(mock_settings, attr, "")
@@ -93,32 +140,77 @@ def _build_mock_settings(**overrides):
 
     # All getter methods return "fake-password" by default
     getter_methods = [
-        "get_kia_username", "get_password", "get_kia_otp_notify_type",
-        "get_kia_vehicle_id", "get_tesla_access_token", "get_tesla_username",
-        "get_tesla_password", "get_acura_username", "get_acura_password",
-        "get_bmw_password", "get_hyundai_kia_password", "get_hyundai_kia_pin",
-        "get_renault_password", "get_subaru_password", "get_subaru_pin",
-        "get_volkswagen_password", "get_mazda_password", "get_porsche_password",
-        "get_skoda_password", "get_jlr_password", "get_audi_password",
-        "get_audi_spin", "get_ford_password", "get_onstar_password",
-        "get_onstar_pin", "get_mercedes_client_secret",
-        "get_mercedes_access_token", "get_mercedes_refresh_token",
-        "get_volvo_password", "get_polestar_password", "get_toyota_password",
-        "get_nissan_password", "get_honda_password", "get_stellantis_password",
-        "get_stellantis_client_secret", "get_rivian_password",
-        "get_cupra_password", "get_seat_password", "get_lucid_password",
-        "get_byd_password", "get_nio_password", "get_xpeng_password",
+        "get_kia_username",
+        "get_password",
+        "get_kia_otp_notify_type",
+        "get_kia_vehicle_id",
+        "get_tesla_access_token",
+        "get_tesla_username",
+        "get_tesla_password",
+        "get_acura_username",
+        "get_acura_password",
+        "get_bmw_password",
+        "get_hyundai_kia_password",
+        "get_hyundai_kia_pin",
+        "get_renault_password",
+        "get_subaru_password",
+        "get_subaru_pin",
+        "get_volkswagen_password",
+        "get_mazda_password",
+        "get_porsche_password",
+        "get_skoda_password",
+        "get_jlr_password",
+        "get_audi_password",
+        "get_audi_spin",
+        "get_ford_password",
+        "get_onstar_password",
+        "get_onstar_pin",
+        "get_mercedes_client_secret",
+        "get_mercedes_access_token",
+        "get_mercedes_refresh_token",
+        "get_volvo_password",
+        "get_polestar_password",
+        "get_toyota_password",
+        "get_nissan_password",
+        "get_honda_password",
+        "get_stellantis_password",
+        "get_stellantis_client_secret",
+        "get_rivian_password",
+        "get_cupra_password",
+        "get_seat_password",
+        "get_lucid_password",
+        "get_byd_password",
+        "get_nio_password",
+        "get_xpeng_password",
         # username / email getters — all default to "" to skip registration
-        "get_stellantis_username", "get_bmw_username", "get_hyundai_kia_username",
-        "get_renault_username", "get_subaru_username", "get_volkswagen_username",
-        "get_mazda_email", "get_porsche_username", "get_skoda_username",
-        "get_jlr_username", "get_audi_username", "get_ford_username",
-        "get_onstar_username", "get_volvo_username", "get_polestar_username",
-        "get_toyota_username", "get_nissan_username", "get_honda_username",
-        "get_rivian_username", "get_cupra_username", "get_seat_username",
-        "get_lucid_username", "get_byd_username", "get_nio_username",
+        "get_stellantis_username",
+        "get_bmw_username",
+        "get_hyundai_kia_username",
+        "get_renault_username",
+        "get_subaru_username",
+        "get_volkswagen_username",
+        "get_mazda_email",
+        "get_porsche_username",
+        "get_skoda_username",
+        "get_jlr_username",
+        "get_audi_username",
+        "get_ford_username",
+        "get_onstar_username",
+        "get_volvo_username",
+        "get_polestar_username",
+        "get_toyota_username",
+        "get_nissan_username",
+        "get_honda_username",
+        "get_rivian_username",
+        "get_cupra_username",
+        "get_seat_username",
+        "get_lucid_username",
+        "get_byd_username",
+        "get_nio_username",
         "get_xpeng_username",
-        "get_tesla_refresh_token", "get_tesla_client_id", "get_tesla_client_secret",
+        "get_tesla_refresh_token",
+        "get_tesla_client_id",
+        "get_tesla_client_secret",
     ]
     for method in getter_methods:
         setattr(mock_settings, method, MagicMock(return_value="fake-password"))
@@ -313,9 +405,7 @@ async def test_error_handler_auth_error(app_client, mock_registry):
     from uniclaw.errors import AuthError
 
     provider = mock_registry._providers["kia"]
-    provider.get_vehicle_status = AsyncMock(
-        side_effect=AuthError("Token expired")
-    )
+    provider.get_vehicle_status = AsyncMock(side_effect=AuthError("Token expired"))
 
     resp = await app_client.get("/vehicles/TEST123/status", headers=AUTH_HEADER)
     assert resp.status_code == 401
@@ -330,9 +420,7 @@ async def test_error_handler_rate_error(app_client, mock_registry):
     from uniclaw.errors import RateError
 
     provider = mock_registry._providers["kia"]
-    provider.get_vehicle_status = AsyncMock(
-        side_effect=RateError("Too many requests")
-    )
+    provider.get_vehicle_status = AsyncMock(side_effect=RateError("Too many requests"))
 
     resp = await app_client.get("/vehicles/TEST123/status", headers=AUTH_HEADER)
     assert resp.status_code == 429
@@ -347,9 +435,7 @@ async def test_error_handler_action_in_progress(app_client, mock_registry):
     from uniclaw.errors import ActionAlreadyInProgressError
 
     provider = mock_registry._providers["kia"]
-    provider.lock = AsyncMock(
-        side_effect=ActionAlreadyInProgressError("Lock already pending")
-    )
+    provider.lock = AsyncMock(side_effect=ActionAlreadyInProgressError("Lock already pending"))
 
     resp = await app_client.post("/vehicles/TEST123/lock", headers=WRITE_AUTH_HEADER)
     assert resp.status_code == 409
@@ -371,9 +457,7 @@ async def test_error_handler_vehicle_not_found(app_client, mock_registry):
 
 async def test_error_handler_provider_not_found(app_client, mock_registry):
     """ProviderNotFoundError returns 404 for unknown provider."""
-    resp = await app_client.get(
-        "/providers/nonexistent/auth/status", headers=AUTH_HEADER
-    )
+    resp = await app_client.get("/providers/nonexistent/auth/status", headers=AUTH_HEADER)
     assert resp.status_code == 404
     data = resp.json()
     assert data["error"] == "provider_not_found"
@@ -384,9 +468,7 @@ async def test_error_handler_vehicle_api_error(app_client, mock_registry):
     from uniclaw.errors import VehicleApiError
 
     provider = mock_registry._providers["kia"]
-    provider.get_vehicle_status = AsyncMock(
-        side_effect=VehicleApiError("Upstream API failure")
-    )
+    provider.get_vehicle_status = AsyncMock(side_effect=VehicleApiError("Upstream API failure"))
 
     resp = await app_client.get("/vehicles/TEST123/status", headers=AUTH_HEADER)
     assert resp.status_code == 502
@@ -550,9 +632,7 @@ async def test_provider_login_success(app_client, mock_registry):
 
     # Mock discover_vehicles to avoid side effects
     with patch.object(mock_registry, "discover_vehicles", new_callable=AsyncMock):
-        resp = await app_client.post(
-            "/providers/kia/auth/login", headers=WRITE_AUTH_HEADER
-        )
+        resp = await app_client.post("/providers/kia/auth/login", headers=WRITE_AUTH_HEADER)
 
     assert resp.status_code == 200
     data = resp.json()
@@ -566,9 +646,7 @@ async def test_provider_login_otp_pending(app_client, mock_registry):
     type(provider).otp_pending = PropertyMock(return_value=True)
     type(provider).otp_destination = PropertyMock(return_value="EMAIL")
 
-    resp = await app_client.post(
-        "/providers/kia/auth/login", headers=WRITE_AUTH_HEADER
-    )
+    resp = await app_client.post("/providers/kia/auth/login", headers=WRITE_AUTH_HEADER)
 
     assert resp.status_code == 200
     data = resp.json()
@@ -584,9 +662,7 @@ async def test_provider_login_failure(app_client, mock_registry):
     type(provider).otp_pending = PropertyMock(return_value=False)
     type(provider).login_error = PropertyMock(return_value="Bad credentials")
 
-    resp = await app_client.post(
-        "/providers/kia/auth/login", headers=WRITE_AUTH_HEADER
-    )
+    resp = await app_client.post("/providers/kia/auth/login", headers=WRITE_AUTH_HEADER)
 
     assert resp.status_code == 401
     data = resp.json()
@@ -600,9 +676,7 @@ async def test_provider_login_failure_no_error_message(app_client, mock_registry
     type(provider).otp_pending = PropertyMock(return_value=False)
     type(provider).login_error = PropertyMock(return_value=None)
 
-    resp = await app_client.post(
-        "/providers/kia/auth/login", headers=WRITE_AUTH_HEADER
-    )
+    resp = await app_client.post("/providers/kia/auth/login", headers=WRITE_AUTH_HEADER)
 
     assert resp.status_code == 401
     data = resp.json()
@@ -614,12 +688,8 @@ async def test_provider_login_discovers_vehicles(app_client, mock_registry):
     provider = mock_registry._providers["kia"]
     provider.authenticate = AsyncMock(return_value=True)
 
-    with patch.object(
-        mock_registry, "discover_vehicles", new_callable=AsyncMock
-    ) as mock_discover:
-        resp = await app_client.post(
-            "/providers/kia/auth/login", headers=WRITE_AUTH_HEADER
-        )
+    with patch.object(mock_registry, "discover_vehicles", new_callable=AsyncMock) as mock_discover:
+        resp = await app_client.post("/providers/kia/auth/login", headers=WRITE_AUTH_HEADER)
 
     assert resp.status_code == 200
     mock_discover.assert_called_once_with("kia")
@@ -633,9 +703,10 @@ async def test_provider_otp_success(app_client, mock_registry):
     provider.submit_otp = MagicMock()
     provider.start_keepalive = AsyncMock()
 
-    with patch.object(
-        mock_registry, "discover_vehicles", new_callable=AsyncMock
-    ), patch("asyncio.sleep", new_callable=AsyncMock):
+    with (
+        patch.object(mock_registry, "discover_vehicles", new_callable=AsyncMock),
+        patch("asyncio.sleep", new_callable=AsyncMock),
+    ):
         resp = await app_client.post(
             "/providers/kia/auth/otp",
             headers=WRITE_AUTH_HEADER,
@@ -703,9 +774,10 @@ async def test_provider_otp_calls_start_keepalive(app_client, mock_registry):
     provider.submit_otp = MagicMock()
     provider.start_keepalive = AsyncMock()
 
-    with patch.object(
-        mock_registry, "discover_vehicles", new_callable=AsyncMock
-    ) as mock_discover, patch("asyncio.sleep", new_callable=AsyncMock):
+    with (
+        patch.object(mock_registry, "discover_vehicles", new_callable=AsyncMock) as mock_discover,
+        patch("asyncio.sleep", new_callable=AsyncMock),
+    ):
         resp = await app_client.post(
             "/providers/kia/auth/otp",
             headers=WRITE_AUTH_HEADER,
@@ -719,9 +791,7 @@ async def test_provider_otp_calls_start_keepalive(app_client, mock_registry):
 
 async def test_provider_login_not_found(app_client, mock_registry):
     """POST /providers/{id}/auth/login for unknown provider returns 404."""
-    resp = await app_client.post(
-        "/providers/nonexistent/auth/login", headers=WRITE_AUTH_HEADER
-    )
+    resp = await app_client.post("/providers/nonexistent/auth/login", headers=WRITE_AUTH_HEADER)
     assert resp.status_code == 404
     data = resp.json()
     assert data["error"] == "provider_not_found"
@@ -769,15 +839,11 @@ async def test_tesla_authenticate_callback_success(app_client, mock_registry):
     tesla_provider.login_error = None
     mock_registry.register_provider("tesla_personal", tesla_provider)
 
-    with patch.object(
-        mock_registry, "discover_vehicles", new_callable=AsyncMock
-    ) as mock_discover:
+    with patch.object(mock_registry, "discover_vehicles", new_callable=AsyncMock) as mock_discover:
         resp = await app_client.post(
             "/providers/tesla_personal/auth/authenticate",
             headers=WRITE_AUTH_HEADER,
-            json={
-                "callback_url": "https://auth.tesla.com/void/callback?code=test-code"
-            },
+            json={"callback_url": "https://auth.tesla.com/void/callback?code=test-code"},
         )
 
     assert resp.status_code == 200
@@ -795,7 +861,9 @@ async def test_tesla_authenticate_callback_state_mismatch_returns_oauth_required
     """State mismatch during callback should return a fresh OAuth URL for retry."""
     tesla_provider = MagicMock()
     tesla_provider.complete_oauth_callback = AsyncMock(
-        side_effect=Exception("(mismatching_state) CSRF Warning! State not equal in request and response.")
+        side_effect=Exception(
+            "(mismatching_state) CSRF Warning! State not equal in request and response."
+        )
     )
     tesla_provider.get_oauth_authorization_url = MagicMock(
         return_value="https://auth.tesla.com/oauth2/v3/authorize?client_id=ownerapi"
@@ -879,9 +947,7 @@ async def test_tesla_authenticate_callback_failure_returns_500(app_client, mock_
     resp = await app_client.post(
         "/providers/tesla_personal/auth/authenticate",
         headers=WRITE_AUTH_HEADER,
-        json={
-            "callback_url": "https://auth.tesla.com/void/callback?code=test-code&state=ok"
-        },
+        json={"callback_url": "https://auth.tesla.com/void/callback?code=test-code&state=ok"},
     )
 
     assert resp.status_code == 500
@@ -895,9 +961,7 @@ async def test_tesla_authenticate_success_discovers_vehicles(app_client, mock_re
     tesla_provider.login_error = None
     mock_registry.register_provider("tesla_personal", tesla_provider)
 
-    with patch.object(
-        mock_registry, "discover_vehicles", new_callable=AsyncMock
-    ) as mock_discover:
+    with patch.object(mock_registry, "discover_vehicles", new_callable=AsyncMock) as mock_discover:
         resp = await app_client.post(
             "/providers/tesla_personal/auth/authenticate",
             headers=WRITE_AUTH_HEADER,
@@ -936,9 +1000,7 @@ async def test_background_auth_exception_logged():
     import uniclaw.main as main_mod
 
     mock_reg = MagicMock()
-    mock_reg.authenticate_all = AsyncMock(
-        side_effect=Exception("Connection refused")
-    )
+    mock_reg.authenticate_all = AsyncMock(side_effect=Exception("Connection refused"))
 
     original_registry = main_mod.registry
     main_mod.registry = mock_reg
@@ -1032,9 +1094,7 @@ async def test_error_handler_vehicle_api_error_via_climate(app_client, mock_regi
     from uniclaw.errors import VehicleApiError
 
     provider = mock_registry._providers["kia"]
-    provider.start_climate = AsyncMock(
-        side_effect=VehicleApiError("Climate API down")
-    )
+    provider.start_climate = AsyncMock(side_effect=VehicleApiError("Climate API down"))
 
     resp = await app_client.post(
         "/vehicles/TEST123/climate/start",
@@ -1047,18 +1107,14 @@ async def test_error_handler_vehicle_api_error_via_climate(app_client, mock_regi
 
 async def test_get_provider_via_status_endpoint_invalid_id(app_client, mock_registry):
     """Requesting status for vehicle with invalid chars triggers 400."""
-    resp = await app_client.get(
-        "/vehicles/bad%20id!@%23/status", headers=AUTH_HEADER
-    )
+    resp = await app_client.get("/vehicles/bad%20id!@%23/status", headers=AUTH_HEADER)
     # FastAPI URL-decodes the path, so "bad id!@#" has invalid chars
     assert resp.status_code == 400
 
 
 async def test_verify_token_missing_bearer_prefix(app_client):
     """Authorization header without 'Bearer ' prefix returns 401."""
-    resp = await app_client.get(
-        "/vehicles", headers={"Authorization": "Token test-token"}
-    )
+    resp = await app_client.get("/vehicles", headers={"Authorization": "Token test-token"})
     assert resp.status_code == 401
     assert "Missing bearer token" in resp.json()["detail"]
 

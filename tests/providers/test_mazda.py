@@ -148,7 +148,12 @@ class TestMazdaAdapterLifecycle:
         provider._client = AsyncMock()
         provider._client.close = AsyncMock(side_effect=RuntimeError("close err"))
 
-        with patch.object(type(provider), 'authenticate', new_callable=AsyncMock, side_effect=RuntimeError("auth fail")):
+        with patch.object(
+            type(provider),
+            "authenticate",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("auth fail"),
+        ):
             result = await provider.refresh_session()
             assert result is False
 
@@ -564,9 +569,7 @@ class TestMazdaAdapterGapFill:
         obj._authenticated = True
         obj._login_error = None
         obj._client = AsyncMock()
-        obj._client.get_vehicle_status = AsyncMock(
-            side_effect=VehicleApiError("status err")
-        )
+        obj._client.get_vehicle_status = AsyncMock(side_effect=VehicleApiError("status err"))
 
         with pytest.raises(VehicleApiError, match="status err"):
             await obj.get_vehicle_status("123")

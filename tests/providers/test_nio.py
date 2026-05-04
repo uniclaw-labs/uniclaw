@@ -20,12 +20,27 @@ from uniclaw.errors import AuthError, VehicleApiError
 # -- Shared helpers --------------------------------------------------------
 
 EXPECTED_STATUS_KEYS_LOCAL = {
-    "battery_percent", "is_charging", "is_plugged_in", "battery_preconditioning",
-    "charge_remaining_minutes", "charge_limits", "ev_range_miles",
-    "fuel_range_miles", "total_range_miles", "doors_locked", "doors",
-    "engine_on", "climate_on", "climate_temp", "defrost_on", "location",
-    "odometer", "battery_12v_percent", "tire_pressure_warning",
-    "low_fuel_light", "last_synced",
+    "battery_percent",
+    "is_charging",
+    "is_plugged_in",
+    "battery_preconditioning",
+    "charge_remaining_minutes",
+    "charge_limits",
+    "ev_range_miles",
+    "fuel_range_miles",
+    "total_range_miles",
+    "doors_locked",
+    "doors",
+    "engine_on",
+    "climate_on",
+    "climate_temp",
+    "defrost_on",
+    "location",
+    "odometer",
+    "battery_12v_percent",
+    "tire_pressure_warning",
+    "low_fuel_light",
+    "last_synced",
 }
 EXPECTED_DOOR_KEYS_LOCAL = {"front_left", "front_right", "back_left", "back_right", "trunk", "hood"}
 
@@ -67,7 +82,6 @@ def _make_custom_provider(cls, *, authenticated=True):
     return obj
 
 
-
 import ssl
 import time
 
@@ -97,7 +111,6 @@ def _make_custom(cls, **extra):
     return obj
 
 
-
 # Patch SSL globally so no real SSL context is created
 _mock_ssl = MagicMock(spec=ssl.SSLContext)
 
@@ -119,6 +132,7 @@ def _make(cls, *, authenticated=True):
 
 # ── Client Tests ────────────────────────────────────────────────
 
+
 # Source: tests/test_custom_clients.py
 class TestNioClient:
     """NIO-specific tests: auth, refresh, commands, battery info."""
@@ -127,14 +141,23 @@ class TestNioClient:
     def client(self):
         with patch("providers.nio.client._build_ssl_context", return_value=MagicMock()):
             from providers.nio.client import NioClient
+
             return NioClient("user", "pass")
 
     @pytest.mark.asyncio
     async def test_authenticate_success(self, client):
-        session = make_mock_session(200, json_data={
-            "result_code": 0,
-            "data": {"access_token": "nio-tok", "refresh_token": "nio-ref", "user_id": "uid", "expires_in": 7200}
-        })
+        session = make_mock_session(
+            200,
+            json_data={
+                "result_code": 0,
+                "data": {
+                    "access_token": "nio-tok",
+                    "refresh_token": "nio-ref",
+                    "user_id": "uid",
+                    "expires_in": 7200,
+                },
+            },
+        )
         client._session = session
         result = await client.authenticate()
         assert result is True
@@ -150,10 +173,10 @@ class TestNioClient:
     @pytest.mark.asyncio
     async def test_refresh_session_success(self, client):
         client._refresh_token = "ref"
-        session = make_mock_session(200, json_data={
-            "result_code": 0,
-            "data": {"access_token": "new-tok", "expires_in": 7200}
-        })
+        session = make_mock_session(
+            200,
+            json_data={"result_code": 0, "data": {"access_token": "new-tok", "expires_in": 7200}},
+        )
         client._session = session
         result = await client.refresh_session()
         assert result is True
@@ -165,7 +188,9 @@ class TestNioClient:
         assert result is False
 
     def test_extract_tokens_success(self, client):
-        client._extract_tokens({"access_token": "at", "refresh_token": "rt", "user_id": "uid", "expires_in": 7200})
+        client._extract_tokens(
+            {"access_token": "at", "refresh_token": "rt", "user_id": "uid", "expires_in": 7200}
+        )
         assert client._access_token == "at"
 
     def test_extract_tokens_no_token_raises(self, client):
@@ -183,7 +208,9 @@ class TestNioClient:
     async def test_get_vehicles(self, client):
         client._access_token = "tok"
         client._token_expiry = time.time() + 3600
-        session = make_mock_session(200, json_data={"result_code": 0, "data": {"vehicleList": [{"vin": "NIO1"}]}})
+        session = make_mock_session(
+            200, json_data={"result_code": 0, "data": {"vehicleList": [{"vin": "NIO1"}]}}
+        )
         client._session = session
         vehicles = await client.get_vehicles()
         assert len(vehicles) == 1
@@ -192,7 +219,9 @@ class TestNioClient:
     async def test_get_battery_info(self, client):
         client._access_token = "tok"
         client._token_expiry = time.time() + 3600
-        session = make_mock_session(200, json_data={"result_code": 0, "data": {"soc": 85, "swapReady": True}})
+        session = make_mock_session(
+            200, json_data={"result_code": 0, "data": {"soc": 85, "swapReady": True}}
+        )
         client._session = session
         result = await client.get_battery_info("VID1")
         assert result["soc"] == 85
@@ -266,6 +295,7 @@ class TestNioClient:
 class TestNioClient_ClientDeep2:
     def _make(self):
         from providers.nio.client import NioClient
+
         c = _make_client(NioClient)
         c.username = "user"
         c.password = "pass"
@@ -279,6 +309,7 @@ class TestNioClient_ClientDeep2:
     # Lines 37-38: _build_ssl_context
     def test_build_ssl_context(self):
         from providers.nio.client import _build_ssl_context
+
         ctx = _build_ssl_context()
         assert ctx is _mock_ssl
 
@@ -423,8 +454,8 @@ class TestNioClient_ClientDeep2:
         assert result is True
 
 
-
 # ── Adapter: Lifecycle & Discovery ──────────────────────────────
+
 
 # Source: tests/test_providers_adapters.py
 class TestNioProvider:
@@ -475,6 +506,7 @@ class TestNioProvider:
 class TestNioAdapter:
     def _make_provider(self):
         from providers.nio.adapter import NioProvider
+
         p = NioProvider.__new__(NioProvider)
         p._client = AsyncMock()
         p._authenticated = True
@@ -483,6 +515,7 @@ class TestNioAdapter:
 
     def test_parse_status_full(self):
         from providers.nio.adapter import NioProvider
+
         status = {
             "doors": {
                 "frontLeft": "OPEN",
@@ -533,12 +566,14 @@ class TestNioAdapter:
 
     def test_parse_status_empty(self):
         from providers.nio.adapter import NioProvider
+
         result = NioProvider._parse_status({}, {}, {})
         _assert_normalized(result)
 
     def test_parse_status_battery_from_status(self):
         """Test fallback to status when battery dict is empty."""
         from providers.nio.adapter import NioProvider
+
         status = {
             "soc": 60,
             "range": 150,
@@ -550,30 +585,35 @@ class TestNioAdapter:
 
     def test_parse_status_charge_data_not_dict(self):
         from providers.nio.adapter import NioProvider
+
         status = {"chargeState": "something"}
         result = NioProvider._parse_status(status, {}, {})
         _assert_normalized(result)
 
     def test_parse_status_location_not_dict(self):
         from providers.nio.adapter import NioProvider
+
         status = {"location": "invalid"}
         result = NioProvider._parse_status(status, {}, {})
         assert result["location"]["lat"] is None
 
     def test_parse_status_bad_odometer(self):
         from providers.nio.adapter import NioProvider
+
         status = {"odometer": "invalid"}
         result = NioProvider._parse_status(status, {}, {})
         assert result["odometer"] is None
 
     def test_parse_status_bad_climate_temp(self):
         from providers.nio.adapter import NioProvider
+
         status = {"climate": {"active": True, "targetTemp": "invalid"}}
         result = NioProvider._parse_status(status, {}, {})
         assert result["climate_temp"] is None
 
     def test_bool_to_int(self):
         from providers.nio.adapter import _bool_to_int
+
         assert _bool_to_int(None) == 0
         assert _bool_to_int(True) == 1
         assert _bool_to_int(False) == 0
@@ -583,6 +623,7 @@ class TestNioAdapter:
 
     def test_safe_int(self):
         from providers.nio.adapter import _safe_int
+
         assert _safe_int(None) is None
         assert _safe_int(80) == 80
         assert _safe_int("bad") is None
@@ -662,17 +703,13 @@ class TestNioProviderExtended:
 
     @pytest.mark.asyncio
     async def test_authenticate_auth_error_re_raised(self, provider):
-        provider._client.authenticate = AsyncMock(
-            side_effect=AuthError("bad creds")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=AuthError("bad creds"))
         with pytest.raises(AuthError, match="bad creds"):
             await provider._do_authenticate()
 
     @pytest.mark.asyncio
     async def test_authenticate_generic_exception_wrapped(self, provider):
-        provider._client.authenticate = AsyncMock(
-            side_effect=Exception("network error")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=Exception("network error"))
         with pytest.raises(AuthError, match="NIO authentication failed"):
             await provider._do_authenticate()
 
@@ -704,9 +741,7 @@ class TestNioProviderExtended:
     @pytest.mark.asyncio
     async def test_get_vehicles_exception(self, provider):
         provider._authenticated = True
-        provider._client.get_vehicles = AsyncMock(
-            side_effect=Exception("API failure")
-        )
+        provider._client.get_vehicles = AsyncMock(side_effect=Exception("API failure"))
         with pytest.raises(VehicleApiError, match="NIO failed to fetch vehicles"):
             await provider.get_vehicles()
 
@@ -757,9 +792,7 @@ class TestNioProviderExtended:
 
     @pytest.mark.asyncio
     async def test_refresh_session_exception(self, provider):
-        provider._client.refresh_session = AsyncMock(
-            side_effect=Exception("error")
-        )
+        provider._client.refresh_session = AsyncMock(side_effect=Exception("error"))
         result = await provider.refresh_session()
         assert result is False
         assert provider.authenticated is False
@@ -779,8 +812,8 @@ class TestNioProviderExtended:
         assert provider.login_error is None
 
 
-
 # ── Adapter: Commands ───────────────────────────────────────────
+
 
 # Source: tests/test_adapter_commands.py
 class TestNioProviderCommands:
@@ -789,6 +822,7 @@ class TestNioProviderCommands:
     @pytest.fixture
     def provider(self):
         from providers.nio.adapter import NioProvider
+
         return _make_custom_provider(NioProvider)
 
     @pytest.mark.asyncio
@@ -842,55 +876,48 @@ class TestNioProviderCommands:
         assert isinstance(result, dict)
 
 
-
 # ── Adapter: Status Parsing ─────────────────────────────────────
+
 
 # Source: tests/test_adapter_deep_final.py
 class TestNioParseStatusDeep:
     def test_parse_and_helpers(self):
         from providers.nio.adapter import NioProvider
-        _make_custom(NioProvider)
-        assert hasattr(NioProvider, '_parse_status')
 
+        _make_custom(NioProvider)
+        assert hasattr(NioProvider, "_parse_status")
 
 
 # ── Adapter: Error Handling & Auth Guards ───────────────────────
 
+
 # Source: tests/test_adapter_auth_guards.py
 class TestNioAuthGuardsAndPassthrough:
-
     @pytest.fixture
     def provider(self):
         from providers.nio.adapter import NioProvider
+
         return _make(NioProvider)
 
     # Lines 143-144, 147-148: inner try for battery + location
     @pytest.mark.asyncio
     async def test_get_vehicle_status_inner_failures(self, provider):
         provider._client.get_vehicle_status = AsyncMock(return_value={})
-        provider._client.get_battery_info = AsyncMock(
-            side_effect=RuntimeError("no bat")
-        )
-        provider._client.get_vehicle_location = AsyncMock(
-            side_effect=RuntimeError("no loc")
-        )
+        provider._client.get_battery_info = AsyncMock(side_effect=RuntimeError("no bat"))
+        provider._client.get_vehicle_location = AsyncMock(side_effect=RuntimeError("no loc"))
         result = await provider.get_vehicle_status(VID)
         assert isinstance(result, dict)
 
     # Line 151: (AuthError, VehicleApiError) passthrough
     @pytest.mark.asyncio
     async def test_get_vehicle_status_auth_passthrough(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.get_vehicle_status(VID)
 
     @pytest.mark.asyncio
     async def test_get_vehicle_status_vapi_passthrough(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=VehicleApiError("api err")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=VehicleApiError("api err"))
         with pytest.raises(VehicleApiError, match="api err"):
             await provider.get_vehicle_status(VID)
 
@@ -942,4 +969,3 @@ class TestNioAuthGuardsAndPassthrough:
         with patch("asyncio.create_task") as mock_ct:
             await provider.start_keepalive()
             mock_ct.assert_called_once()
-

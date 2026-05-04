@@ -1,6 +1,5 @@
 """CUPRA / SEAT Connect provider — wraps CupraClient into VehicleProvider."""
 
-
 from providers._utils import km_to_miles as _km_to_miles
 from providers._utils import safe_float as _safe_float
 from providers._utils import safe_int as _safe_int
@@ -11,6 +10,7 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 from .client import CupraClient
 
 logger = get_logger(__name__)
+
 
 class CupraProvider(VehicleProvider):
     """VehicleProvider implementation for CUPRA / SEAT Connect."""
@@ -111,11 +111,7 @@ class CupraProvider(VehicleProvider):
         vehicles = []
         for v in raw:
             vin = v.get("vin") or v.get("VIN", "")
-            name = (
-                v.get("nickname")
-                or v.get("name")
-                or v.get("modelName", "")
-            )
+            name = v.get("nickname") or v.get("name") or v.get("modelName", "")
             model = v.get("modelName") or v.get("model", "")
             year = v.get("modelYear") or v.get("year", "")
             vehicles.append(
@@ -146,9 +142,7 @@ class CupraProvider(VehicleProvider):
         except AuthError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Failed to get CUPRA vehicle status: {e}"
-            ) from e
+            raise VehicleApiError(f"Failed to get CUPRA vehicle status: {e}") from e
 
     async def refresh_vehicle_data(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -160,9 +154,7 @@ class CupraProvider(VehicleProvider):
         except AuthError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Failed to refresh CUPRA vehicle data: {e}"
-            ) from e
+            raise VehicleApiError(f"Failed to refresh CUPRA vehicle data: {e}") from e
 
     async def lock(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -206,9 +198,7 @@ class CupraProvider(VehicleProvider):
 
         try:
             await self._client.start_climate(vehicle_id, temp=temp, defrost=defrost)
-            logger.info(
-                "CUPRA climate start sent for %s (temp=%d F)", vehicle_id, temp
-            )
+            logger.info("CUPRA climate start sent for %s (temp=%d F)", vehicle_id, temp)
         except AuthError:
             raise
         except Exception as e:
@@ -250,26 +240,22 @@ class CupraProvider(VehicleProvider):
         except Exception as e:
             raise VehicleApiError(f"CUPRA stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         if not self._authenticated:
             raise AuthError("Not authenticated with CUPRA")
 
         try:
-            await self._client.set_charge_limits(
-                vehicle_id, ac_limit=ac, dc_limit=dc
-            )
+            await self._client.set_charge_limits(vehicle_id, ac_limit=ac, dc_limit=dc)
             logger.info(
                 "CUPRA charge limits set for %s (ac=%d, dc=%d)",
-                vehicle_id, ac, dc,
+                vehicle_id,
+                ac,
+                dc,
             )
         except AuthError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"CUPRA set charge limits failed: {e}"
-            ) from e
+            raise VehicleApiError(f"CUPRA set charge limits failed: {e}") from e
 
     async def check_action_status(self, vehicle_id: str) -> bool:
         if not self._authenticated:
@@ -305,39 +291,32 @@ class CupraProvider(VehicleProvider):
         # Battery / EV status
         ev = vs.get("batteryStatus", vs.get("chargingStatus", {}))
         battery_percent = _safe_int(
-            ev.get("currentSOC_pct")
-            or ev.get("stateOfCharge")
-            or ev.get("batteryLevel")
+            ev.get("currentSOC_pct") or ev.get("stateOfCharge") or ev.get("batteryLevel")
         )
 
-        charging_state = (
-            ev.get("chargingState", "")
-            or ev.get("chargeState", "")
-        )
+        charging_state = ev.get("chargingState", "") or ev.get("chargeState", "")
         is_charging = str(charging_state).upper() in (
-            "CHARGING", "CHARGE_PURPOSE_CHARGING",
+            "CHARGING",
+            "CHARGE_PURPOSE_CHARGING",
         )
         plug_state = ev.get("plugState", ev.get("plugStatus", ""))
         is_plugged_in = str(plug_state).upper() in (
-            "CONNECTED", "PLUGGED", "LOCKED",
+            "CONNECTED",
+            "PLUGGED",
+            "LOCKED",
         )
 
         # Charge time remaining (minutes)
         charge_remaining = _safe_int(
-            ev.get("remainingChargingTimeToComplete_min")
-            or ev.get("remainingChargingTime")
+            ev.get("remainingChargingTimeToComplete_min") or ev.get("remainingChargingTime")
         )
 
         # Range
         ev_range_km = _safe_float(
-            ev.get("cruisingRangeElectric_km")
-            or ev.get("electricRange")
-            or ev.get("rangeElectric")
+            ev.get("cruisingRangeElectric_km") or ev.get("electricRange") or ev.get("rangeElectric")
         )
         fuel_range_km = _safe_float(
-            vs.get("fuelRange_km")
-            or vs.get("rangeGasoline")
-            or vs.get("fuelRange")
+            vs.get("fuelRange_km") or vs.get("rangeGasoline") or vs.get("fuelRange")
         )
         ev_range_miles = _km_to_miles(ev_range_km)
         fuel_range_miles = _km_to_miles(fuel_range_km)
@@ -374,18 +353,17 @@ class CupraProvider(VehicleProvider):
                 "back_right": _door_state(
                     doors_data.get("rearRight") or doors_data.get("doorRearRightOpen")
                 ),
-                "trunk": _door_state(
-                    doors_data.get("trunk") or doors_data.get("trunkOpen")
-                ),
-                "hood": _door_state(
-                    doors_data.get("hood") or doors_data.get("hoodOpen")
-                ),
+                "trunk": _door_state(doors_data.get("trunk") or doors_data.get("trunkOpen")),
+                "hood": _door_state(doors_data.get("hood") or doors_data.get("hoodOpen")),
             }
         else:
             doors = {
-                "front_left": 0, "front_right": 0,
-                "back_left": 0, "back_right": 0,
-                "trunk": 0, "hood": 0,
+                "front_left": 0,
+                "front_right": 0,
+                "back_left": 0,
+                "back_right": 0,
+                "trunk": 0,
+                "hood": 0,
             }
 
         # Lock status
@@ -419,12 +397,12 @@ class CupraProvider(VehicleProvider):
         location = {"lat": None, "lon": None}
         if position:
             location["lat"] = position.get("lat") or position.get("latitude")
-            location["lon"] = position.get("lng") or position.get("longitude") or position.get("lon")
+            location["lon"] = (
+                position.get("lng") or position.get("longitude") or position.get("lon")
+            )
 
         # Odometer
-        odometer_km = _safe_float(
-            vs.get("odometer_km") or vs.get("odometer") or vs.get("mileage")
-        )
+        odometer_km = _safe_float(vs.get("odometer_km") or vs.get("odometer") or vs.get("mileage"))
         odometer = round(odometer_km * 0.621371) if odometer_km else None
 
         # Engine
@@ -444,9 +422,7 @@ class CupraProvider(VehicleProvider):
                     break
 
         # 12V battery
-        battery_12v = _safe_int(
-            vs.get("batteryVoltage") or vs.get("battery12v")
-        )
+        battery_12v = _safe_int(vs.get("batteryVoltage") or vs.get("battery12v"))
 
         # Low fuel
         fuel_level = _safe_int(vs.get("fuelLevel") or vs.get("fuelLevel_pct"))
@@ -476,7 +452,9 @@ class CupraProvider(VehicleProvider):
             "last_synced": vs.get("carCapturedTimestamp") or vs.get("lastUpdated"),
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _door_state(value) -> int:
     """Convert a door status value to 0 (closed) or 1 (open)."""

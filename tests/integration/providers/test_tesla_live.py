@@ -27,11 +27,14 @@ ENERGY_PREFIX = "energy_"
 
 # ── Session-scoped provider ───────────────────────────────────────────
 
+
 @pytest.fixture(scope="session")
 def tesla_provider():
     creds = require_env(
-        "TESLA_ACCESS_TOKEN", "TESLA_REFRESH_TOKEN",
-        "TESLA_CLIENT_ID", "TESLA_CLIENT_SECRET",
+        "TESLA_ACCESS_TOKEN",
+        "TESLA_REFRESH_TOKEN",
+        "TESLA_CLIENT_ID",
+        "TESLA_CLIENT_SECRET",
     )
     from providers.tesla.adapter import TeslaProvider
 
@@ -52,6 +55,7 @@ async def authenticated_tesla(tesla_provider):
 
 
 # ── Read-only tests ───────────────────────────────────────────────────
+
 
 async def test_tesla_authenticate(authenticated_tesla):
     assert authenticated_tesla.authenticated is True

@@ -1,6 +1,5 @@
 """Skoda Connect provider — wraps skodaconnect into VehicleProvider."""
 
-
 import aiohttp
 
 from uniclaw.errors import AuthError, VehicleApiError
@@ -8,6 +7,7 @@ from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
+
 
 class SkodaProvider(VehicleProvider):
     """VehicleProvider implementation for Skoda Connect."""
@@ -114,9 +114,7 @@ class SkodaProvider(VehicleProvider):
         vehicles = []
         for vehicle in self._connection.vehicles:
             vin = vehicle.vin or ""
-            name = getattr(vehicle, "nickname", None) or getattr(
-                vehicle, "model", "Skoda"
-            )
+            name = getattr(vehicle, "nickname", None) or getattr(vehicle, "model", "Skoda")
             model = getattr(vehicle, "model", "")
             year = str(getattr(vehicle, "model_year", ""))
             vehicles.append(
@@ -271,9 +269,7 @@ class SkodaProvider(VehicleProvider):
             logger.error("Failed to stop charging for Skoda %s: %s", vehicle_id, e)
             raise VehicleApiError(f"Failed to stop charging: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         if not self._authenticated:
             raise AuthError("Not authenticated with Skoda Connect")
 
@@ -289,9 +285,7 @@ class SkodaProvider(VehicleProvider):
         except (AuthError, VehicleApiError):
             raise
         except Exception as e:
-            logger.error(
-                "Failed to set charge limits for Skoda %s: %s", vehicle_id, e
-            )
+            logger.error("Failed to set charge limits for Skoda %s: %s", vehicle_id, e)
             raise VehicleApiError(f"Failed to set charge limits: {e}") from e
 
     async def check_action_status(self, vehicle_id: str) -> bool:
@@ -345,14 +339,10 @@ class SkodaProvider(VehicleProvider):
             round(ev_range * 0.621371, 1) if isinstance(ev_range, (int, float)) else None
         )
         fuel_range_miles = (
-            round(fuel_range * 0.621371, 1)
-            if isinstance(fuel_range, (int, float))
-            else None
+            round(fuel_range * 0.621371, 1) if isinstance(fuel_range, (int, float)) else None
         )
         total_range_miles = (
-            round(total_range * 0.621371, 1)
-            if isinstance(total_range, (int, float))
-            else None
+            round(total_range * 0.621371, 1) if isinstance(total_range, (int, float)) else None
         )
 
         # Doors
@@ -379,17 +369,13 @@ class SkodaProvider(VehicleProvider):
 
         # Odometer (convert km to miles)
         odometer_km = getattr(vehicle, "odometer", None)
-        odometer = (
-            round(odometer_km * 0.621371) if isinstance(odometer_km, (int, float)) else None
-        )
+        odometer = round(odometer_km * 0.621371) if isinstance(odometer_km, (int, float)) else None
 
         return {
             "battery_percent": battery_percent,
             "is_charging": is_charging,
             "is_plugged_in": is_plugged_in,
-            "battery_preconditioning": getattr(
-                vehicle, "battery_preconditioning", None
-            ),
+            "battery_preconditioning": getattr(vehicle, "battery_preconditioning", None),
             "charge_remaining_minutes": charge_remaining,
             "charge_limits": {
                 "ac": getattr(vehicle, "charge_max_ac_setting", None),
@@ -407,14 +393,14 @@ class SkodaProvider(VehicleProvider):
             "location": {"lat": lat, "lon": lon},
             "odometer": odometer,
             "battery_12v_percent": getattr(vehicle, "battery_12v", None),
-            "tire_pressure_warning": getattr(
-                vehicle, "tire_pressure_warning", False
-            ),
+            "tire_pressure_warning": getattr(vehicle, "tire_pressure_warning", False),
             "low_fuel_light": getattr(vehicle, "fuel_level_low", False),
             "last_synced": getattr(vehicle, "last_connected", None),
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _bool_to_int(value) -> int:
     """Convert a boolean-like value to 0/1 for door status."""

@@ -169,9 +169,7 @@ class TestCrypto:
             key_path = Path(tmpdir) / "test.key"
             generate_key(key_path)
             mode = key_path.stat().st_mode & 0o777
-            assert mode == 0o600, (
-                f"Key file should have permissions 0600, got {oct(mode)}"
-            )
+            assert mode == 0o600, f"Key file should have permissions 0600, got {oct(mode)}"
 
     def test_rotate_key_re_encrypts_values(self):
         from uniclaw.crypto import (
@@ -193,9 +191,7 @@ class TestCrypto:
 
             # Write a .env file with one encrypted value and one plain value
             env_path.write_text(
-                f"PLAIN_VALUE=hello\n"
-                f"MY_SECRET_ENCRYPTED={encrypted_val}\n"
-                f"# comment line\n"
+                f"PLAIN_VALUE=hello\nMY_SECRET_ENCRYPTED={encrypted_val}\n# comment line\n"
             )
 
             new_key, count = rotate_key(env_path, key_path)
@@ -335,9 +331,7 @@ class TestLogRedaction:
         )
 
     def test_anthropic_api_key_redacted(self, _redact_filter):
-        record = self._make_record(
-            "Using key sk-ant-api03-ABCDEFGHIJK_LMNOPQRSTUVWXYZ"
-        )
+        record = self._make_record("Using key sk-ant-api03-ABCDEFGHIJK_LMNOPQRSTUVWXYZ")
         _redact_filter.filter(record)
         assert "sk-ant-" not in record.msg
         assert "***REDACTED***" in record.msg
@@ -357,7 +351,7 @@ class TestLogRedaction:
         assert "***REDACTED***" in record.msg
 
     def test_password_value_redacted(self, _redact_filter):
-        record = self._make_record('password=MySuperSecret123')
+        record = self._make_record("password=MySuperSecret123")
         _redact_filter.filter(record)
         assert "MySuperSecret123" not in record.msg
         assert "***REDACTED***" in record.msg
@@ -491,9 +485,7 @@ class TestRateLimiting:
     def test_limiter_attached_to_app(self):
         from uniclaw.main import app
 
-        assert hasattr(app.state, "limiter"), (
-            "slowapi Limiter must be attached to app.state"
-        )
+        assert hasattr(app.state, "limiter"), "slowapi Limiter must be attached to app.state"
 
     def test_rate_limit_decorators_on_endpoints(self):
         """Key endpoints should have rate-limit decorators.
@@ -619,9 +611,7 @@ class TestProviderCredentialIsolation:
 
                 # Inspect string arguments for dangerous content
                 for arg in node.args:
-                    if isinstance(arg, ast.Constant) and isinstance(
-                        arg.value, str
-                    ):
+                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                         lowered = arg.value.lower()
                         for keyword in ("password", "secret", "credential"):
                             if keyword in lowered and "***" not in lowered:
@@ -630,9 +620,8 @@ class TestProviderCredentialIsolation:
                                     f"logs '{keyword}' in: {arg.value!r}"
                                 )
 
-        assert not violations, (
-            "Provider adapters must not log credentials:\n"
-            + "\n".join(violations)
+        assert not violations, "Provider adapters must not log credentials:\n" + "\n".join(
+            violations
         )
 
     def test_all_clients_use_ssl_context_with_certifi(self):
@@ -648,15 +637,13 @@ class TestProviderCredentialIsolation:
         for client_file in client_files:
             source = client_file.read_text()
             has_ssl_builder = (
-                "_build_ssl_context" in source
-                or "ssl.create_default_context" in source
+                "_build_ssl_context" in source or "ssl.create_default_context" in source
             )
             if not has_ssl_builder:
                 missing_ssl.append(str(client_file))
 
         assert not missing_ssl, (
-            "These client.py files lack SSL context with certifi:\n"
-            + "\n".join(missing_ssl)
+            "These client.py files lack SSL context with certifi:\n" + "\n".join(missing_ssl)
         )
 
     def test_no_client_disables_ssl_verification(self):
@@ -673,14 +660,9 @@ class TestProviderCredentialIsolation:
                     continue
                 for pattern in ("ssl=false", "verify_ssl=false", "verify=false"):
                     if pattern in lowered.replace(" ", ""):
-                        violations.append(
-                            f"{client_file.name}:{lineno}: {line.strip()}"
-                        )
+                        violations.append(f"{client_file.name}:{lineno}: {line.strip()}")
 
-        assert not violations, (
-            "SSL verification must never be disabled:\n"
-            + "\n".join(violations)
-        )
+        assert not violations, "SSL verification must never be disabled:\n" + "\n".join(violations)
 
 
 # ===========================================================================
@@ -758,9 +740,7 @@ class TestOtpBruteForceProtection:
 
     def test_max_otp_attempts_field_exists(self):
         mgr = self._make_auth_manager()
-        assert mgr._max_otp_attempts == 5, (
-            "Default max OTP attempts should be 5"
-        )
+        assert mgr._max_otp_attempts == 5, "Default max OTP attempts should be 5"
 
 
 # ===========================================================================
@@ -810,9 +790,7 @@ class TestHttpClientTimeouts:
 
         for vehicle_api in sorted(ext_dir.rglob("vehicle_api.py")):
             source = vehicle_api.read_text()
-            assert "timeout" in source.lower(), (
-                f"{vehicle_api} must configure a request timeout"
-            )
+            assert "timeout" in source.lower(), f"{vehicle_api} must configure a request timeout"
 
 
 # ===========================================================================
@@ -835,6 +813,7 @@ class TestDockerSecurity:
         """All port bindings must be on 127.0.0.1 only."""
         content = self._load_compose()
         import re
+
         port_lines = re.findall(r'"(\d+\.\d+\.\d+\.\d+:\d+:\d+)"', content)
         for binding in port_lines:
             assert binding.startswith("127.0.0.1:"), (
@@ -851,19 +830,13 @@ class TestDockerSecurity:
     def test_capabilities_dropped(self):
         """Services should drop all capabilities."""
         content = self._load_compose()
-        assert "cap_drop:" in content, (
-            "docker-compose.yml should include cap_drop directive"
-        )
-        assert "- ALL" in content, (
-            "cap_drop should drop ALL capabilities"
-        )
+        assert "cap_drop:" in content, "docker-compose.yml should include cap_drop directive"
+        assert "- ALL" in content, "cap_drop should drop ALL capabilities"
 
     def test_memory_limits_set(self):
         """Production services should have memory limits."""
         content = self._load_compose()
-        assert "mem_limit:" in content, (
-            "docker-compose.yml should set mem_limit on services"
-        )
+        assert "mem_limit:" in content, "docker-compose.yml should set mem_limit on services"
 
     def test_setup_script_binds_to_localhost(self):
         """setup.sh must generate VEHICLE_SERVICE_HOST=127.0.0.1, not 0.0.0.0."""
@@ -913,7 +886,7 @@ class TestVolvoCredentialHygiene:
     def test_volvo_oauth_basic_is_overridable(self):
         """VOLVO_OAUTH_BASIC must be overridable via environment variable."""
         source = self._get_volvo_client_source()
-        assert 'os.environ.get' in source and 'VOLVO_OAUTH_BASIC' in source, (
+        assert "os.environ.get" in source and "VOLVO_OAUTH_BASIC" in source, (
             "VOLVO_OAUTH_BASIC should be configurable via os.environ.get()"
         )
 
@@ -931,7 +904,10 @@ class TestProviderEndpointAuthGuards:
         """POST /providers/register must reject unauthenticated requests."""
         resp = await app_client.post(
             "/providers/register",
-            json={"provider_type": "tesla_personal", "credentials": {"username": "a@b.com", "password": "x"}},
+            json={
+                "provider_type": "tesla_personal",
+                "credentials": {"username": "a@b.com", "password": "x"},
+            },
         )
         assert resp.status_code == 401, (
             "/providers/register must require a bearer token (CRITICAL auth bypass)"
@@ -970,6 +946,7 @@ class TestExceptionDetailRedaction:
         import inspect as _inspect
 
         from uniclaw.routes import providers as pmod
+
         src = _inspect.getsource(pmod.register_provider)
         tree = _ast.parse(src)
         # Walk over Raise nodes to find HTTPException(status_code=500, detail=f"...")
@@ -986,7 +963,9 @@ class TestExceptionDetailRedaction:
             detail = None
             for kw in exc.keywords:
                 if kw.arg == "status_code":
-                    status_code = _ast.literal_eval(kw.value) if isinstance(kw.value, _ast.Constant) else None
+                    status_code = (
+                        _ast.literal_eval(kw.value) if isinstance(kw.value, _ast.Constant) else None
+                    )
                 elif kw.arg == "detail":
                     detail = kw.value
             if status_code == 500 and isinstance(detail, _ast.JoinedStr):
@@ -1000,6 +979,7 @@ class TestExceptionDetailRedaction:
         import inspect as _inspect
 
         from uniclaw.routes import providers as pmod
+
         src = _inspect.getsource(pmod.authenticate_tesla)
         tree = _ast.parse(src)
         for node in _ast.walk(tree):
@@ -1015,7 +995,9 @@ class TestExceptionDetailRedaction:
             detail = None
             for kw in exc.keywords:
                 if kw.arg == "status_code":
-                    status_code = _ast.literal_eval(kw.value) if isinstance(kw.value, _ast.Constant) else None
+                    status_code = (
+                        _ast.literal_eval(kw.value) if isinstance(kw.value, _ast.Constant) else None
+                    )
                 elif kw.arg == "detail":
                     detail = kw.value
             if status_code == 500 and isinstance(detail, _ast.JoinedStr):
@@ -1034,11 +1016,15 @@ class TestCallbackUrlValidation:
 
     def test_valid_https_callback_url(self):
         from uniclaw.models import TeslaAuthRequest
-        req = TeslaAuthRequest(callback_url="https://auth.tesla.com/void/callback?code=abc&state=xyz")
+
+        req = TeslaAuthRequest(
+            callback_url="https://auth.tesla.com/void/callback?code=abc&state=xyz"
+        )
         assert req.callback_url is not None
 
     def test_valid_http_callback_url(self):
         from uniclaw.models import TeslaAuthRequest
+
         req = TeslaAuthRequest(callback_url="http://example.com/callback?code=abc&state=xyz")
         assert req.callback_url is not None
 
@@ -1046,11 +1032,13 @@ class TestCallbackUrlValidation:
         import pydantic
 
         from uniclaw.models import TeslaAuthRequest
+
         with pytest.raises((pydantic.ValidationError, ValueError)):
             TeslaAuthRequest(callback_url="http://localhost:1420/callback?code=abc&state=xyz")
 
     def test_none_callback_url_is_allowed(self):
         from uniclaw.models import TeslaAuthRequest
+
         req = TeslaAuthRequest(callback_url=None)
         assert req.callback_url is None
 
@@ -1058,6 +1046,7 @@ class TestCallbackUrlValidation:
         import pydantic
 
         from uniclaw.models import TeslaAuthRequest
+
         with pytest.raises((pydantic.ValidationError, ValueError)):
             TeslaAuthRequest(callback_url="javascript:alert(1)")
 
@@ -1065,6 +1054,7 @@ class TestCallbackUrlValidation:
         import pydantic
 
         from uniclaw.models import TeslaAuthRequest
+
         with pytest.raises((pydantic.ValidationError, ValueError)):
             TeslaAuthRequest(callback_url="file:///etc/passwd")
 
@@ -1072,6 +1062,7 @@ class TestCallbackUrlValidation:
         import pydantic
 
         from uniclaw.models import TeslaAuthRequest
+
         with pytest.raises((pydantic.ValidationError, ValueError)):
             TeslaAuthRequest(callback_url="ftp://attacker.example/callback")
 
@@ -1087,6 +1078,7 @@ class TestOAuthOnlyMode:
 
     def test_get_vehicle_api_token_returns_empty_string_when_absent(self):
         from uniclaw.config import Settings
+
         s = Settings.model_construct(
             vehicle_api_token="",
             vehicle_api_token_encrypted="",
@@ -1102,6 +1094,7 @@ class TestOAuthOnlyMode:
         import inspect as _inspect
 
         from uniclaw.deps import verify_token
+
         src = _inspect.getsource(verify_token)
         # Ensure there's no uncaught call chain that would raise ValueError
         # The safeguard is that get_vehicle_api_token() now returns '' not raises
@@ -1121,6 +1114,7 @@ class TestPublicUrlSecurity:
         import warnings
 
         from uniclaw.config import Settings
+
         with warnings.catch_warnings(record=True):
             warnings.simplefilter("always")
             Settings.model_construct(uniclaw_public_url="http://localhost:8100")
@@ -1132,6 +1126,7 @@ class TestPublicUrlSecurity:
         import warnings
 
         from uniclaw.config import Settings
+
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             # Use model_validate (runs validators) with a https URL
@@ -1144,6 +1139,7 @@ class TestPublicUrlSecurity:
         import warnings
 
         from uniclaw.config import Settings
+
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
             Settings.model_validate({"uniclaw_public_url": "http://production.example.com:8100"})

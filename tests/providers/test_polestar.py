@@ -21,12 +21,27 @@ from uniclaw.errors import AuthError, VehicleApiError
 # -- Shared helpers --------------------------------------------------------
 
 EXPECTED_STATUS_KEYS_LOCAL = {
-    "battery_percent", "is_charging", "is_plugged_in", "battery_preconditioning",
-    "charge_remaining_minutes", "charge_limits", "ev_range_miles",
-    "fuel_range_miles", "total_range_miles", "doors_locked", "doors",
-    "engine_on", "climate_on", "climate_temp", "defrost_on", "location",
-    "odometer", "battery_12v_percent", "tire_pressure_warning",
-    "low_fuel_light", "last_synced",
+    "battery_percent",
+    "is_charging",
+    "is_plugged_in",
+    "battery_preconditioning",
+    "charge_remaining_minutes",
+    "charge_limits",
+    "ev_range_miles",
+    "fuel_range_miles",
+    "total_range_miles",
+    "doors_locked",
+    "doors",
+    "engine_on",
+    "climate_on",
+    "climate_temp",
+    "defrost_on",
+    "location",
+    "odometer",
+    "battery_12v_percent",
+    "tire_pressure_warning",
+    "low_fuel_light",
+    "last_synced",
 }
 EXPECTED_DOOR_KEYS_LOCAL = {"front_left", "front_right", "back_left", "back_right", "trunk", "hood"}
 
@@ -66,7 +81,6 @@ def _make_custom_provider(cls, *, authenticated=True):
     obj._login_error = None
     obj._client = AsyncMock()
     return obj
-
 
 
 import json
@@ -122,6 +136,7 @@ def _make(cls, *, authenticated=True):
 
 # ── Client Tests ────────────────────────────────────────────────
 
+
 # Source: tests/test_adapter_auth_guards.py
 class TestPolestarClientGaps:
     """Lines 158 and 236 of polestar/client.py:
@@ -140,12 +155,18 @@ class TestPolestarClientGaps:
         # Create a mock response that returns GraphQL auth error
         mock_resp = AsyncMock()
         mock_resp.status = 200
-        mock_resp.text = AsyncMock(return_value=json.dumps({
-            "errors": [{
-                "message": "Unauthorized",
-                "extensions": {"code": "UNAUTHENTICATED"},
-            }]
-        }))
+        mock_resp.text = AsyncMock(
+            return_value=json.dumps(
+                {
+                    "errors": [
+                        {
+                            "message": "Unauthorized",
+                            "extensions": {"code": "UNAUTHENTICATED"},
+                        }
+                    ]
+                }
+            )
+        )
         mock_resp.headers = {}
 
         with pytest.raises(AuthError, match="Polestar GraphQL auth error"):
@@ -161,9 +182,9 @@ class TestPolestarClientGaps:
 
         mock_resp = AsyncMock()
         mock_resp.status = 200
-        mock_resp.text = AsyncMock(return_value=json.dumps({
-            "errors": [{"message": "Something broke", "extensions": {}}]
-        }))
+        mock_resp.text = AsyncMock(
+            return_value=json.dumps({"errors": [{"message": "Something broke", "extensions": {}}]})
+        )
         mock_resp.headers = {}
 
         with pytest.raises(VehicleApiError, match="Polestar GraphQL error"):
@@ -178,6 +199,7 @@ class TestPolestarClient:
     def client(self):
         with patch("providers.polestar.client._build_ssl_context", return_value=MagicMock()):
             from providers.polestar.client import PolestarClient
+
             return PolestarClient("user", "pass")
 
     # ── Auth: ROPC fallback ────────────────────────────────────────
@@ -185,9 +207,9 @@ class TestPolestarClient:
     @pytest.mark.asyncio
     async def test_ropc_authenticate_success(self, client):
         """ROPC fallback auth returns True and stores tokens."""
-        session = make_mock_session(200, json_data={
-            "access_token": "ps-tok", "refresh_token": "ps-ref", "expires_in": 3600
-        })
+        session = make_mock_session(
+            200, json_data={"access_token": "ps-tok", "refresh_token": "ps-ref", "expires_in": 3600}
+        )
         client._session = session
         result = await client._ropc_authenticate()
         assert result is True
@@ -206,9 +228,10 @@ class TestPolestarClient:
     @pytest.mark.asyncio
     async def test_exchange_code_success(self, client):
         """Code exchange stores tokens."""
-        session = make_mock_session(200, json_data={
-            "access_token": "code-tok", "refresh_token": "code-ref", "expires_in": 1800
-        })
+        session = make_mock_session(
+            200,
+            json_data={"access_token": "code-tok", "refresh_token": "code-ref", "expires_in": 1800},
+        )
         client._session = session
         result = await client._exchange_code("AUTH_CODE_123")
         assert result is True
@@ -227,8 +250,14 @@ class TestPolestarClient:
     @pytest.mark.asyncio
     async def test_authenticate_redirect_with_code(self, client):
         """Authenticate follows redirect containing auth code."""
-        redirect_resp = MockResponse(302, text="", headers={"Location": "https://www.polestar.com/sign-in-callback?code=MY_CODE"})
-        exchange_resp = MockResponse(200, json_data={"access_token": "redir-tok", "expires_in": 3600})
+        redirect_resp = MockResponse(
+            302,
+            text="",
+            headers={"Location": "https://www.polestar.com/sign-in-callback?code=MY_CODE"},
+        )
+        exchange_resp = MockResponse(
+            200, json_data={"access_token": "redir-tok", "expires_in": 3600}
+        )
         session = make_multi_response_session([redirect_resp, exchange_resp])
         client._session = session
         result = await client.authenticate()
@@ -238,7 +267,9 @@ class TestPolestarClient:
     @pytest.mark.asyncio
     async def test_authenticate_redirect_no_code_raises(self, client):
         """Authenticate raises when redirect has no code."""
-        redirect_resp = MockResponse(302, text="", headers={"Location": "https://example.com/no-code"})
+        redirect_resp = MockResponse(
+            302, text="", headers={"Location": "https://example.com/no-code"}
+        )
         session = make_multi_response_session([redirect_resp])
         client._session = session
         with pytest.raises(AuthError, match="redirect without code"):
@@ -263,9 +294,10 @@ class TestPolestarClient:
     async def test_refresh_auth_success(self, client):
         """Refresh returns True and updates tokens."""
         client._refresh_token = "old-ref"
-        session = make_mock_session(200, json_data={
-            "access_token": "new-tok", "refresh_token": "new-ref", "expires_in": 3600
-        })
+        session = make_mock_session(
+            200,
+            json_data={"access_token": "new-tok", "refresh_token": "new-ref", "expires_in": 3600},
+        )
         client._session = session
         result = await client.refresh_auth()
         assert result is True
@@ -315,9 +347,7 @@ class TestPolestarClient:
     async def test_graphql_returns_data(self, client):
         """_graphql sends POST and extracts data key."""
         client._ensure_auth = AsyncMock()
-        session = make_mock_session(200, json_data={
-            "data": {"getConsumerCarsV2": [{"vin": "V1"}]}
-        })
+        session = make_mock_session(200, json_data={"data": {"getConsumerCarsV2": [{"vin": "V1"}]}})
         client._session = session
         result = await client._graphql("query getCars { ... }")
         assert "getConsumerCarsV2" in result
@@ -326,9 +356,10 @@ class TestPolestarClient:
     async def test_graphql_error_raises(self, client):
         """_graphql propagates GraphQL errors."""
         client._ensure_auth = AsyncMock()
-        session = make_mock_session(200, json_data={
-            "errors": [{"message": "Bad query", "extensions": {"code": "INTERNAL"}}]
-        })
+        session = make_mock_session(
+            200,
+            json_data={"errors": [{"message": "Bad query", "extensions": {"code": "INTERNAL"}}]},
+        )
         client._session = session
         with pytest.raises(VehicleApiError, match="GraphQL error"):
             await client._graphql("query bad { }")
@@ -337,9 +368,12 @@ class TestPolestarClient:
     async def test_graphql_auth_error_code(self, client):
         """GraphQL UNAUTHENTICATED error raises AuthError."""
         client._ensure_auth = AsyncMock()
-        session = make_mock_session(200, json_data={
-            "errors": [{"message": "Not auth", "extensions": {"code": "UNAUTHENTICATED"}}]
-        })
+        session = make_mock_session(
+            200,
+            json_data={
+                "errors": [{"message": "Not auth", "extensions": {"code": "UNAUTHENTICATED"}}]
+            },
+        )
         client._session = session
         with pytest.raises(AuthError, match="auth error"):
             await client._graphql("query { }")
@@ -350,9 +384,9 @@ class TestPolestarClient:
     async def test_get_vehicles(self, client):
         """get_vehicles parses GraphQL response."""
         client._ensure_auth = AsyncMock()
-        session = make_mock_session(200, json_data={
-            "data": {"getConsumerCarsV2": [{"vin": "PS1", "modelYear": 2024}]}
-        })
+        session = make_mock_session(
+            200, json_data={"data": {"getConsumerCarsV2": [{"vin": "PS1", "modelYear": 2024}]}}
+        )
         client._session = session
         vehicles = await client.get_vehicles()
         assert len(vehicles) == 1
@@ -362,9 +396,9 @@ class TestPolestarClient:
     async def test_get_battery_data(self, client):
         """get_battery_data parses response."""
         client._ensure_auth = AsyncMock()
-        session = make_mock_session(200, json_data={
-            "data": {"getBatteryData": {"batteryChargeLevelPercentage": 80}}
-        })
+        session = make_mock_session(
+            200, json_data={"data": {"getBatteryData": {"batteryChargeLevelPercentage": 80}}}
+        )
         client._session = session
         result = await client.get_battery_data("VIN1")
         assert result["batteryChargeLevelPercentage"] == 80
@@ -373,9 +407,9 @@ class TestPolestarClient:
     async def test_get_odometer_data(self, client):
         """get_odometer_data parses response."""
         client._ensure_auth = AsyncMock()
-        session = make_mock_session(200, json_data={
-            "data": {"getOdometerData": {"odometerMeters": 50000}}
-        })
+        session = make_mock_session(
+            200, json_data={"data": {"getOdometerData": {"odometerMeters": 50000}}}
+        )
         client._session = session
         result = await client.get_odometer_data("VIN1")
         assert result["odometerMeters"] == 50000
@@ -384,10 +418,12 @@ class TestPolestarClient:
     async def test_get_vehicle_status_combined(self, client):
         """get_vehicle_status returns combined battery + odometer."""
         client._ensure_auth = AsyncMock()
-        session = make_multi_response_session([
-            MockResponse(200, json_data={"data": {"getBatteryData": {"soc": 90}}}),
-            MockResponse(200, json_data={"data": {"getOdometerData": {"km": 100}}}),
-        ])
+        session = make_multi_response_session(
+            [
+                MockResponse(200, json_data={"data": {"getBatteryData": {"soc": 90}}}),
+                MockResponse(200, json_data={"data": {"getOdometerData": {"km": 100}}}),
+            ]
+        )
         client._session = session
         result = await client.get_vehicle_status("VIN1")
         assert "battery" in result
@@ -466,6 +502,7 @@ class TestPolestarClient:
 class TestPolestarClient_ClientDeep2:
     def _make(self):
         from providers.polestar.client import PolestarClient
+
         c = _make_client(PolestarClient)
         c.username = "user"
         c.password = "pass"
@@ -476,6 +513,7 @@ class TestPolestarClient_ClientDeep2:
     # Lines 32-33: _build_ssl_context
     def test_build_ssl_context(self):
         from providers.polestar.client import _build_ssl_context
+
         ctx = _build_ssl_context()
         assert ctx is _mock_ssl
 
@@ -492,13 +530,16 @@ class TestPolestarClient_ClientDeep2:
     async def test_authenticate_code_in_body(self):
         c = self._make()
         # Step 1: initial login returns 200 with code in body
-        resp_login = MockResponse(200, text='found code=TESTCODE12345&state=xyz')
+        resp_login = MockResponse(200, text="found code=TESTCODE12345&state=xyz")
         # Step 2: code exchange returns tokens
-        resp_exchange = MockResponse(200, json_data={
-            "access_token": "atok",
-            "refresh_token": "rtok",
-            "expires_in": 3600,
-        })
+        resp_exchange = MockResponse(
+            200,
+            json_data={
+                "access_token": "atok",
+                "refresh_token": "rtok",
+                "expires_in": 3600,
+            },
+        )
         session = make_multi_response_session([resp_login, resp_exchange])
         c._session = session
         c._ensure_session = AsyncMock(return_value=session)
@@ -510,12 +551,15 @@ class TestPolestarClient_ClientDeep2:
     async def test_authenticate_ropc_fallback(self):
         c = self._make()
         # Login returns 200 without code -> falls back to ROPC
-        resp_login = MockResponse(200, text='no code here')
-        resp_ropc = MockResponse(200, json_data={
-            "access_token": "atok",
-            "refresh_token": "rtok",
-            "expires_in": 3600,
-        })
+        resp_login = MockResponse(200, text="no code here")
+        resp_ropc = MockResponse(
+            200,
+            json_data={
+                "access_token": "atok",
+                "refresh_token": "rtok",
+                "expires_in": 3600,
+            },
+        )
         session = make_multi_response_session([resp_login, resp_ropc])
         c._session = session
         c._ensure_session = AsyncMock(return_value=session)
@@ -614,8 +658,8 @@ class TestPolestarClient_ClientDeep2:
         assert result is True
 
 
-
 # ── Adapter: Lifecycle & Discovery ──────────────────────────────
+
 
 # Source: tests/test_providers_adapters.py
 class TestPolestarProvider:
@@ -707,6 +751,7 @@ class TestPolestarProvider:
 class TestPolestarAdapter:
     def _make_provider(self):
         from providers.polestar.adapter import PolestarProvider
+
         p = PolestarProvider.__new__(PolestarProvider)
         p._client = AsyncMock()
         p._authenticated = True
@@ -715,6 +760,7 @@ class TestPolestarAdapter:
 
     def test_parse_status_full(self):
         from providers.polestar.adapter import PolestarProvider
+
         raw = {
             "battery": {
                 "batteryChargeLevelPercentage": 80,
@@ -737,6 +783,7 @@ class TestPolestarAdapter:
 
     def test_parse_status_km_range(self):
         from providers.polestar.adapter import PolestarProvider
+
         raw = {
             "battery": {"estimatedDistanceToEmptyKm": 300},
         }
@@ -746,6 +793,7 @@ class TestPolestarAdapter:
 
     def test_parse_status_timestamp_string(self):
         from providers.polestar.adapter import PolestarProvider
+
         raw = {
             "battery": {"eventUpdatedTimestamp": "2025-06-01"},
         }
@@ -754,6 +802,7 @@ class TestPolestarAdapter:
 
     def test_parse_status_empty(self):
         from providers.polestar.adapter import PolestarProvider
+
         result = PolestarProvider._parse_status({})
         _assert_normalized(result)
         assert result["battery_percent"] is None
@@ -817,18 +866,14 @@ class TestPolestarProviderExtended:
 
     @pytest.mark.asyncio
     async def test_authenticate_auth_error(self, provider):
-        provider._client.authenticate = AsyncMock(
-            side_effect=AuthError("bad creds")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=AuthError("bad creds"))
         result = await provider.authenticate()
         assert result is False
         assert provider.login_error == "bad creds"
 
     @pytest.mark.asyncio
     async def test_authenticate_generic_exception(self, provider):
-        provider._client.authenticate = AsyncMock(
-            side_effect=Exception("network error")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=Exception("network error"))
         result = await provider.authenticate()
         assert result is False
         assert provider.login_error is not None
@@ -850,9 +895,7 @@ class TestPolestarProviderExtended:
 
     @pytest.mark.asyncio
     async def test_refresh_session_failure(self, provider):
-        provider._client.refresh_auth = AsyncMock(
-            side_effect=Exception("error")
-        )
+        provider._client.refresh_auth = AsyncMock(side_effect=Exception("error"))
         result = await provider.refresh_session()
         assert result is False
         assert provider.authenticated is False
@@ -872,8 +915,8 @@ class TestPolestarProviderExtended:
         assert provider.login_error is None
 
 
-
 # ── Adapter: Commands ───────────────────────────────────────────
+
 
 # Source: tests/test_adapter_commands.py
 class TestPolestarProviderCommands:
@@ -882,6 +925,7 @@ class TestPolestarProviderCommands:
     @pytest.fixture
     def provider(self):
         from providers.polestar.adapter import PolestarProvider
+
         return _make_custom_provider(PolestarProvider)
 
     @pytest.mark.asyncio
@@ -933,50 +977,45 @@ class TestPolestarProviderCommands:
         assert isinstance(result, dict)
 
 
-
 # ── Adapter: Status Parsing ─────────────────────────────────────
+
 
 # Source: tests/test_adapter_deep_final.py
 class TestPolestarParseStatusDeep:
     def test_parse_and_helpers(self):
         from providers.polestar.adapter import PolestarProvider
-        _make_custom(PolestarProvider)
-        assert hasattr(PolestarProvider, '_parse_status')
 
+        _make_custom(PolestarProvider)
+        assert hasattr(PolestarProvider, "_parse_status")
 
 
 # ── Adapter: Error Handling & Auth Guards ───────────────────────
 
+
 # Source: tests/test_adapter_auth_guards.py
 class TestPolestarVehicleApiErrorPassthrough:
-
     @pytest.fixture
     def provider(self):
         from providers.polestar.adapter import PolestarProvider
+
         return _make(PolestarProvider)
 
     @pytest.mark.asyncio
     async def test_get_vehicles_exception(self, provider):
         """Lines 105-106: get_vehicles wraps exceptions."""
-        provider._client.get_vehicles = AsyncMock(
-            side_effect=RuntimeError("net err")
-        )
+        provider._client.get_vehicles = AsyncMock(side_effect=RuntimeError("net err"))
         with pytest.raises(VehicleApiError, match="Polestar failed to fetch"):
             await provider.get_vehicles()
 
     @pytest.mark.asyncio
     async def test_get_vehicle_status_passthrough(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=VehicleApiError("status")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=VehicleApiError("status"))
         with pytest.raises(VehicleApiError, match="status"):
             await provider.get_vehicle_status(VID)
 
     @pytest.mark.asyncio
     async def test_refresh_vehicle_data_passthrough(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=VehicleApiError("refresh")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=VehicleApiError("refresh"))
         with pytest.raises(VehicleApiError, match="refresh"):
             await provider.refresh_vehicle_data(VID)
 
@@ -988,41 +1027,31 @@ class TestPolestarVehicleApiErrorPassthrough:
 
     @pytest.mark.asyncio
     async def test_unlock_passthrough(self, provider):
-        provider._client.unlock = AsyncMock(
-            side_effect=VehicleApiError("unlock")
-        )
+        provider._client.unlock = AsyncMock(side_effect=VehicleApiError("unlock"))
         with pytest.raises(VehicleApiError, match="unlock"):
             await provider.unlock(VID)
 
     @pytest.mark.asyncio
     async def test_start_climate_passthrough(self, provider):
-        provider._client.start_climatization = AsyncMock(
-            side_effect=VehicleApiError("climate")
-        )
+        provider._client.start_climatization = AsyncMock(side_effect=VehicleApiError("climate"))
         with pytest.raises(VehicleApiError, match="climate"):
             await provider.start_climate(VID)
 
     @pytest.mark.asyncio
     async def test_stop_climate_passthrough(self, provider):
-        provider._client.stop_climatization = AsyncMock(
-            side_effect=VehicleApiError("stop")
-        )
+        provider._client.stop_climatization = AsyncMock(side_effect=VehicleApiError("stop"))
         with pytest.raises(VehicleApiError, match="stop"):
             await provider.stop_climate(VID)
 
     @pytest.mark.asyncio
     async def test_start_charge_passthrough(self, provider):
-        provider._client.start_charging = AsyncMock(
-            side_effect=VehicleApiError("charge")
-        )
+        provider._client.start_charging = AsyncMock(side_effect=VehicleApiError("charge"))
         with pytest.raises(VehicleApiError, match="charge"):
             await provider.start_charge(VID)
 
     @pytest.mark.asyncio
     async def test_stop_charge_passthrough(self, provider):
-        provider._client.stop_charging = AsyncMock(
-            side_effect=VehicleApiError("stop charge")
-        )
+        provider._client.stop_charging = AsyncMock(side_effect=VehicleApiError("stop charge"))
         with pytest.raises(VehicleApiError, match="stop charge"):
             await provider.stop_charge(VID)
 
@@ -1039,9 +1068,10 @@ class TestPolestarHelperEdgeCases:
 
     def test_safe_float_invalid(self):
         from providers.polestar.adapter import _safe_float
+
         assert _safe_float("bad") is None
 
     def test_safe_int_invalid(self):
         from providers.polestar.adapter import _safe_int
-        assert _safe_int("bad") is None
 
+        assert _safe_int("bad") is None

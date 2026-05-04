@@ -134,9 +134,7 @@ class XpengClient:
 
         if resp.status >= 400:
             logger.error("XPeng API error %d: %s", resp.status, text[:500])
-            raise VehicleApiError(
-                f"XPeng API error (HTTP {resp.status}): {text[:200]}"
-            )
+            raise VehicleApiError(f"XPeng API error (HTTP {resp.status}): {text[:200]}")
 
         if not text or not text.strip():
             return {}
@@ -179,9 +177,7 @@ class XpengClient:
             )
             data = await self._post(AUTH_URL, data=form_data, auth=False)
             self._extract_tokens(data)
-            logger.info(
-                "XPeng authentication successful (user=%s)", self._user_id
-            )
+            logger.info("XPeng authentication successful (user=%s)", self._user_id)
             return True
         except AuthError:
             raise
@@ -352,10 +348,7 @@ class XpengClient:
         if not self.last_action_id:
             return True
         await self._ensure_token()
-        url = (
-            f"{API_BASE}/vehicle/{vehicle_id}"
-            f"/command/{self.last_action_id}/status"
-        )
+        url = f"{API_BASE}/vehicle/{vehicle_id}/command/{self.last_action_id}/status"
         try:
             data = await self._get(url)
             status = str(data.get("status", data.get("state", ""))).lower()

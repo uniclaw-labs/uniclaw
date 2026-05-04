@@ -152,9 +152,7 @@ class PolestarClient:
             data = json.loads(text)
         except (json.JSONDecodeError, ValueError):
             if resp.status >= 400:
-                raise VehicleApiError(
-                    f"Polestar API error (HTTP {resp.status}): {text[:500]}"
-                )
+                raise VehicleApiError(f"Polestar API error (HTTP {resp.status}): {text[:500]}")
             return {}
 
         # GraphQL errors
@@ -170,9 +168,7 @@ class PolestarClient:
 
         if resp.status >= 400:
             error_msg = data.get("error", data.get("message", str(data)))
-            raise VehicleApiError(
-                f"Polestar API error (HTTP {resp.status}): {error_msg}"
-            )
+            raise VehicleApiError(f"Polestar API error (HTTP {resp.status}): {error_msg}")
 
         return data
 
@@ -259,9 +255,7 @@ class PolestarClient:
             ) as resp:
                 if resp.status != 200:
                     text = await resp.text()
-                    raise AuthError(
-                        f"Polestar ROPC auth failed (HTTP {resp.status}): {text[:500]}"
-                    )
+                    raise AuthError(f"Polestar ROPC auth failed (HTTP {resp.status}): {text[:500]}")
                 token_data = await resp.json()
         except aiohttp.ClientError as e:
             raise AuthError(f"Polestar ROPC connection error: {e}") from e
@@ -369,9 +363,7 @@ class PolestarClient:
 
     # ── GraphQL Requests ────────────────────────────────────────────
 
-    async def _graphql(
-        self, query: str, variables: dict | None = None
-    ) -> dict:
+    async def _graphql(self, query: str, variables: dict | None = None) -> dict:
         """Execute a GraphQL query."""
         await self._ensure_auth()
         session = await self._ensure_session()
@@ -406,16 +398,12 @@ class PolestarClient:
 
     async def get_battery_data(self, vin: str) -> dict:
         """Get battery and charging data."""
-        data = await self._graphql(
-            GET_BATTERY_QUERY, variables={"vin": vin}
-        )
+        data = await self._graphql(GET_BATTERY_QUERY, variables={"vin": vin})
         return data.get("getBatteryData", {})
 
     async def get_odometer_data(self, vin: str) -> dict:
         """Get odometer data."""
-        data = await self._graphql(
-            GET_ODOMETER_QUERY, variables={"vin": vin}
-        )
+        data = await self._graphql(GET_ODOMETER_QUERY, variables={"vin": vin})
         return data.get("getOdometerData", {})
 
     async def get_vehicle_status(self, vin: str) -> dict:
@@ -511,9 +499,7 @@ class PolestarClient:
             await self._ensure_auth()
             session = await self._ensure_session()
             url = f"{POLESTAR_API_URL}/v1/vehicles/{vin}/commands/{self.last_command_id}"
-            async with session.get(
-                url, headers=self._auth_headers(), ssl=self._ssl
-            ) as resp:
+            async with session.get(url, headers=self._auth_headers(), ssl=self._ssl) as resp:
                 data = await self._handle_response(resp)
             status = data.get("status", "").upper()
             return status in ("COMPLETED", "DELIVERED", "FAILED")

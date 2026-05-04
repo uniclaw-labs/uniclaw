@@ -204,9 +204,7 @@ def format_status(
     lat = loc.get("lat")
     lon = loc.get("lon")
     if lat and lon:
-        lines.append(
-            f"\U0001f4cd https://maps.google.com/?q={round(lat, 4)},{round(lon, 4)}"
-        )
+        lines.append(f"\U0001f4cd https://maps.google.com/?q={round(lat, 4)},{round(lon, 4)}")
 
     # ── Last Synced ───────────────────────────────────────────────────
     if last_synced:
@@ -215,9 +213,7 @@ def format_status(
     # ── Warnings ──────────────────────────────────────────────────────
     if is_critical:
         if not is_plugged_in:
-            warnings.append(
-                "Heads up \u2014 battery is critically low! You should plug in soon."
-            )
+            warnings.append("Heads up \u2014 battery is critically low! You should plug in soon.")
         else:
             warnings.append("Heads up \u2014 battery is critically low!")
     elif is_low:

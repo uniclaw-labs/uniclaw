@@ -46,6 +46,7 @@ os.environ.setdefault("OAUTH_DESKTOP_CLIENT_SECRET", "desktop-test-secret")
 
 AUTH_HEADER = {"Authorization": "Bearer test-token"}
 
+
 # Write-scoped JWT signed with the test secret — valid for 10 years in tests.
 # The route layer enforces vehicles:write scope; the legacy static token is read-only.
 def _make_write_token() -> str:
@@ -54,6 +55,7 @@ def _make_write_token() -> str:
     import jwt as _jwt
 
     from uniclaw.oauth import JWT_AUDIENCE, JWT_ISSUER
+
     payload = {
         "sub": "zeroclaw-test",
         "scopes": ["vehicles:read", "vehicles:write"],
@@ -64,10 +66,12 @@ def _make_write_token() -> str:
     }
     return _jwt.encode(payload, os.environ["OAUTH_JWT_SECRET"], algorithm="HS256")
 
+
 WRITE_AUTH_HEADER = {"Authorization": f"Bearer {_make_write_token()}"}
 
 
 # ── Fake provider builder ─────────────────────────────────────────────
+
 
 def make_fake_provider(
     provider_type: str,
@@ -147,9 +151,12 @@ def _default_status() -> dict:
         "total_range_miles": 220.0,
         "doors_locked": True,
         "doors": {
-            "front_left": 0, "front_right": 0,
-            "back_left": 0, "back_right": 0,
-            "trunk": 0, "hood": 0,
+            "front_left": 0,
+            "front_right": 0,
+            "back_left": 0,
+            "back_right": 0,
+            "trunk": 0,
+            "hood": 0,
         },
         "engine_on": False,
         "climate_on": False,
@@ -165,6 +172,7 @@ def _default_status() -> dict:
 
 
 # ── Registry builder ──────────────────────────────────────────────────
+
 
 def make_registry(providers: dict[str, Any], vehicle_map: dict[str, str]) -> Any:
     """Build a VehicleRegistry from a {provider_id: provider} dict.
@@ -191,6 +199,7 @@ def make_registry(providers: dict[str, Any], vehicle_map: dict[str, str]) -> Any
 
 
 # ── App client factory ────────────────────────────────────────────────
+
 
 @pytest.fixture
 def functional_app_client():
@@ -222,6 +231,7 @@ def functional_app_client():
         # Disable rate limiter
         try:
             from uniclaw.deps import limiter
+
             limiter.enabled = False
         except (ImportError, AttributeError):
             pass
@@ -240,13 +250,12 @@ def functional_app_client():
         app.state.channel_oauth_states = {}
         app.state.channel_oauth_states_lock = asyncio.Lock()
 
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             yield client
 
         try:
             from uniclaw.deps import limiter
+
             limiter.enabled = True
         except (ImportError, AttributeError):
             pass

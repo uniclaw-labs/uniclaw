@@ -243,24 +243,27 @@ class TestIsStatusCommand:
 
 
 class TestActionFromMessage:
-    @pytest.mark.parametrize("text,expected_suffix", [
-        ("lock", "/lock"),
-        ("lock car", "/lock"),
-        ("secure", "/lock"),
-        ("unlock", "/unlock"),
-        ("unlock car", "/unlock"),
-        ("refresh", "/refresh"),
-        ("sync", "/refresh"),
-        ("update", "/refresh"),
-        ("start charging", "/charge/start"),
-        ("charge on", "/charge/start"),
-        ("stop charging", "/charge/stop"),
-        ("charge off", "/charge/stop"),
-        ("start climate", "/climate/start"),
-        ("climate on", "/climate/start"),
-        ("stop climate", "/climate/stop"),
-        ("climate off", "/climate/stop"),
-    ])
+    @pytest.mark.parametrize(
+        "text,expected_suffix",
+        [
+            ("lock", "/lock"),
+            ("lock car", "/lock"),
+            ("secure", "/lock"),
+            ("unlock", "/unlock"),
+            ("unlock car", "/unlock"),
+            ("refresh", "/refresh"),
+            ("sync", "/refresh"),
+            ("update", "/refresh"),
+            ("start charging", "/charge/start"),
+            ("charge on", "/charge/start"),
+            ("stop charging", "/charge/stop"),
+            ("charge off", "/charge/stop"),
+            ("start climate", "/climate/start"),
+            ("climate on", "/climate/start"),
+            ("stop climate", "/climate/stop"),
+            ("climate off", "/climate/stop"),
+        ],
+    )
     def test_known_commands(self, tg, text, expected_suffix):
         result = tg._action_from_message(text)
         assert result is not None
@@ -361,9 +364,11 @@ class TestMainGuard:
             assert tg.main() == 0
 
     def test_main_returns_zero_when_no_bot_token(self, tg):
-        with patch.object(tg, "DEPLOY_MODE", "local"), \
-             patch.object(tg, "TELEGRAM_BOT_TOKEN", ""), \
-             patch.object(tg, "TELEGRAM_CHAT_ID", ""):
+        with (
+            patch.object(tg, "DEPLOY_MODE", "local"),
+            patch.object(tg, "TELEGRAM_BOT_TOKEN", ""),
+            patch.object(tg, "TELEGRAM_CHAT_ID", ""),
+        ):
             assert tg.main() == 0
 
 
@@ -407,13 +412,16 @@ class TestWriteJson:
 
 
 class TestDetectChannel:
-    @pytest.mark.parametrize("filename,expected", [
-        ("telegram_12345_session.jsonl", "telegram"),
-        ("discord_GUILD_user.jsonl", "discord"),
-        ("whatsapp_15551234567_abc.jsonl", "whatsapp"),
-        ("slack_U123_session.jsonl", "slack"),
-        ("matrix_room_user.jsonl", "matrix"),
-    ])
+    @pytest.mark.parametrize(
+        "filename,expected",
+        [
+            ("telegram_12345_session.jsonl", "telegram"),
+            ("discord_GUILD_user.jsonl", "discord"),
+            ("whatsapp_15551234567_abc.jsonl", "whatsapp"),
+            ("slack_U123_session.jsonl", "slack"),
+            ("matrix_room_user.jsonl", "matrix"),
+        ],
+    )
     def test_extracts_channel_from_filename(self, csm, filename, expected):
         assert csm._detect_channel(filename) == expected
 

@@ -1,6 +1,5 @@
 """Toyota provider -- wraps ToyotaClient into VehicleProvider."""
 
-
 from providers._utils import safe_float as _safe_float
 from providers._utils import safe_int as _safe_int
 from uniclaw.errors import AuthError, VehicleApiError
@@ -11,6 +10,7 @@ from .client import ToyotaClient
 
 logger = get_logger(__name__)
 
+
 class ToyotaProvider(VehicleProvider):
     """VehicleProvider implementation for Toyota Connected Services."""
 
@@ -20,9 +20,7 @@ class ToyotaProvider(VehicleProvider):
         password: str,
         region: str = "NA",
     ):
-        self._client = ToyotaClient(
-            username=username, password=password, region=region
-        )
+        self._client = ToyotaClient(username=username, password=password, region=region)
         self._authenticated = False
         self._login_error: str | None = None
 
@@ -208,13 +206,9 @@ class ToyotaProvider(VehicleProvider):
         except Exception as e:
             raise VehicleApiError(f"Toyota stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         try:
-            await self._client.set_charge_schedule(
-                vehicle_id, ac_limit=ac, dc_limit=dc
-            )
+            await self._client.set_charge_schedule(vehicle_id, ac_limit=ac, dc_limit=dc)
         except VehicleApiError:
             raise
         except Exception as e:
@@ -246,19 +240,13 @@ class ToyotaProvider(VehicleProvider):
 
         # Battery / EV
         ev = vs.get("electricVehicle", vs.get("evStatus", {}))
-        battery_percent = _safe_int(
-            ev.get("batteryLevel", ev.get("soc", ev.get("chargeLevel")))
-        )
+        battery_percent = _safe_int(ev.get("batteryLevel", ev.get("soc", ev.get("chargeLevel"))))
 
         charging_status = ev.get("chargingStatus", ev.get("chargeStatus", ""))
-        is_charging = str(charging_status).upper() in (
-            "CHARGING", "ACTIVE", "IN_PROGRESS"
-        )
+        is_charging = str(charging_status).upper() in ("CHARGING", "ACTIVE", "IN_PROGRESS")
 
         plug_status = ev.get("plugStatus", ev.get("connectorStatus", ""))
-        is_plugged_in = str(plug_status).upper() in (
-            "CONNECTED", "PLUGGED_IN", "ATTACHED"
-        )
+        is_plugged_in = str(plug_status).upper() in ("CONNECTED", "PLUGGED_IN", "ATTACHED")
 
         # Range
         ev_range_data = ev.get("cruisingRange", ev.get("evRange", {}))
@@ -269,7 +257,9 @@ class ToyotaProvider(VehicleProvider):
 
         fuel_data = vs.get("fuel", vs.get("fuelStatus", {}))
         fuel_range_km = _safe_float(
-            fuel_data.get("cruisingRange", fuel_data.get("fuelRange", fuel_data.get("distanceToEmpty")))
+            fuel_data.get(
+                "cruisingRange", fuel_data.get("fuelRange", fuel_data.get("distanceToEmpty"))
+            )
         )
         if isinstance(fuel_range_km, dict):
             fuel_range_km = _safe_float(fuel_range_km.get("value"))
@@ -284,9 +274,7 @@ class ToyotaProvider(VehicleProvider):
             total_range = fuel_range
 
         # Charge time
-        charge_minutes = _safe_int(
-            ev.get("remainingChargeTime", ev.get("chargeTimeRemaining"))
-        )
+        charge_minutes = _safe_int(ev.get("remainingChargeTime", ev.get("chargeTimeRemaining")))
 
         # Charge limits
         ac_limit = _safe_int(ev.get("acTargetPercent", ev.get("chargeTargetAC")))
@@ -327,9 +315,7 @@ class ToyotaProvider(VehicleProvider):
 
         # Odometer (km -> miles)
         odo_data = vs.get("odometer", {})
-        odo_km = _safe_float(
-            odo_data.get("value") if isinstance(odo_data, dict) else odo_data
-        )
+        odo_km = _safe_float(odo_data.get("value") if isinstance(odo_data, dict) else odo_data)
         odometer = round(odo_km * 0.621371, 1) if odo_km is not None else None
 
         # Tire pressure
@@ -375,7 +361,9 @@ class ToyotaProvider(VehicleProvider):
             "last_synced": str(last_synced) if last_synced else None,
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _door_val(data: dict, *keys: str) -> int:
     """Get door open/close status: 0=closed, 1=open."""

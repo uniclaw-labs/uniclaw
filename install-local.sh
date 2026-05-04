@@ -185,6 +185,7 @@ _local_detect_provider_slug() {
 # to pick up VEHICLE_API_TOKEN (plaintext) or VEHICLE_API_TOKEN_ENCRYPTED.
 _decrypt_api_token() {
   local env_file="$1"
+  # shellcheck source=/dev/null
   source "$env_file" 2>/dev/null || true
   if [[ -n "${VEHICLE_API_TOKEN:-}" ]]; then
     printf "%s" "$VEHICLE_API_TOKEN"
@@ -547,6 +548,7 @@ cmd_setup() {
     info "Skipping configuration (--skip-config)"
     # If no .env exists at INSTALL_DIR, copy the template so encryption can run
     if [[ ! -f "$env_file" ]]; then
+      # shellcheck disable=SC2015
       [[ -f "$SCRIPT_DIR/.env.example" ]] && cp "$SCRIPT_DIR/.env.example" "$env_file" \
         || die ".env not found at $env_file and no .env.example to copy"
     fi
@@ -647,11 +649,13 @@ cmd_setup() {
   fi
 
   # Verify it runs
+  # shellcheck disable=SC2015
   "$BIN_DIR/zeroclaw" --version >/dev/null 2>&1 \
     && success "ZeroClaw $("$BIN_DIR/zeroclaw" --version 2>&1 | head -1)" \
     || die "ZeroClaw binary does not run — check $BIN_DIR/zeroclaw"
 
   # ── Ollama (only when AI_MODE=gemma) ─────────────────────────────
+  # shellcheck source=/dev/null
   source "$env_file" 2>/dev/null || true
   if [[ "${AI_MODE:-}" == "gemma" ]]; then
     _install_ollama
@@ -779,8 +783,8 @@ _install_ollama() {
   OLLAMA_MODELS="$model_dir" OLLAMA_HOST="127.0.0.1:${tmp_port}" \
     "$BIN_DIR/ollama" serve >> "$LOGS_DIR/ollama.log" 2>&1 &
   local srv_pid=$!
-  local i
-  for i in $(seq 1 20); do
+  local _
+  for _ in $(seq 1 20); do
     sleep 1
     curl -sf "http://127.0.0.1:${tmp_port}/v1/models" >/dev/null 2>&1 && break
   done
@@ -806,6 +810,7 @@ _install_zeroclaw_from_source() {
   if [[ -f "$patch" ]]; then
     info "Applying WhatsApp chat-filter patch..."
     cd "$build_dir"
+    # shellcheck disable=SC2015
     git apply --3way "$patch" \
       && success "Patch applied" \
       || warn "Patch did not apply cleanly — building without it"
@@ -2068,6 +2073,7 @@ cmd_add_provider() {
   # Restart services so the new provider is loaded before auth
   if [[ -f "$RUN_DIR/vehicle_api.pid" ]] || pgrep -f "uniclaw" >/dev/null 2>&1; then
     info "Restarting services to load new provider..."
+    # shellcheck disable=SC2015
     [[ -x "$BIN_DIR/restart" ]] && "$BIN_DIR/restart" \
       || info "Run $BIN_DIR/restart to apply changes"
   else
@@ -2186,6 +2192,7 @@ cmd_remove_provider() {
   # Restart if services are running
   if [[ -f "$RUN_DIR/vehicle_api.pid" ]] || pgrep -f "uniclaw" >/dev/null 2>&1; then
     info "Restarting services..."
+    # shellcheck disable=SC2015
     [[ -x "$BIN_DIR/restart" ]] && "$BIN_DIR/restart" \
       || info "Run $BIN_DIR/restart to apply changes"
   else
@@ -2261,6 +2268,7 @@ cmd_reset_providers() {
   # Restart if services are running
   if [[ -f "$RUN_DIR/vehicle_api.pid" ]] || pgrep -f "uniclaw" >/dev/null 2>&1; then
     info "Restarting services..."
+    # shellcheck disable=SC2015
     [[ -x "$BIN_DIR/restart" ]] && "$BIN_DIR/restart" \
       || info "Run $BIN_DIR/restart to apply changes"
   else
@@ -2298,6 +2306,7 @@ cmd_add_channel() {
   # Restart if services are running
   if [[ -f "$RUN_DIR/vehicle_api.pid" ]] || pgrep -f "uniclaw" >/dev/null 2>&1; then
     info "Restarting services to activate new channel..."
+    # shellcheck disable=SC2015
     [[ -x "$BIN_DIR/restart" ]] && "$BIN_DIR/restart" \
       || info "Run $BIN_DIR/restart to apply changes"
   else

@@ -239,9 +239,7 @@ class StellantisClient:
         if resp.status == 204:
             return {}  # No content — success for commands
         if resp.status >= 400:
-            raise VehicleApiError(
-                f"Stellantis API error (HTTP {resp.status}): {text[:500]}"
-            )
+            raise VehicleApiError(f"Stellantis API error (HTTP {resp.status}): {text[:500]}")
 
         if not text or text.strip() == "":
             return {}
@@ -249,9 +247,7 @@ class StellantisClient:
         try:
             data = json.loads(text)
         except (json.JSONDecodeError, ValueError):
-            raise VehicleApiError(
-                f"Non-JSON response from Stellantis API: {text[:500]}"
-            )
+            raise VehicleApiError(f"Non-JSON response from Stellantis API: {text[:500]}")
 
         return data
 
@@ -289,9 +285,7 @@ class StellantisClient:
             ) as resp:
                 text = await resp.text()
                 if resp.status in (400, 401):
-                    raise AuthError(
-                        f"Stellantis login failed (HTTP {resp.status}): {text[:300]}"
-                    )
+                    raise AuthError(f"Stellantis login failed (HTTP {resp.status}): {text[:300]}")
                 if resp.status >= 400:
                     raise VehicleApiError(
                         f"Stellantis auth error (HTTP {resp.status}): {text[:500]}"
@@ -444,9 +438,7 @@ class StellantisClient:
 
     # ── Climate Control ─────────────────────────────────────────────
 
-    async def start_climate(
-        self, vin: str, temp: int = 72, defrost: bool = False
-    ) -> dict:
+    async def start_climate(self, vin: str, temp: int = 72, defrost: bool = False) -> dict:
         """Start remote HVAC.
 
         Endpoint: POST /user/vehicles/{vin}/hvac
@@ -497,9 +489,7 @@ class StellantisClient:
         self.last_action_id = data.get("actionId") or data.get("remoteActionId")
         return data
 
-    async def set_charge_limits(
-        self, vin: str, ac_limit: int = 90, dc_limit: int = 90
-    ) -> dict:
+    async def set_charge_limits(self, vin: str, ac_limit: int = 90, dc_limit: int = 90) -> dict:
         """Set charge limits.
 
         Endpoint: PUT /user/vehicles/{vin}/charging/settings
@@ -522,9 +512,7 @@ class StellantisClient:
             return True
 
         try:
-            data = await self._get(
-                f"/user/vehicles/{vin}/actions/{self.last_action_id}"
-            )
+            data = await self._get(f"/user/vehicles/{vin}/actions/{self.last_action_id}")
             status = data.get("status", "").upper()
             return status in ("COMPLETED", "SUCCESS", "DONE")
         except VehicleApiError:

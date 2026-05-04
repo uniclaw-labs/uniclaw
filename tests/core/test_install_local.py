@@ -45,9 +45,7 @@ class TestScriptSyntax:
             capture_output=True,
             text=True,
         )
-        assert result.returncode == 0, (
-            f"Bash syntax error in install-local.sh:\n{result.stderr}"
-        )
+        assert result.returncode == 0, f"Bash syntax error in install-local.sh:\n{result.stderr}"
 
 
 # ── Safety and error handling ────────────────────────────────────────
@@ -64,12 +62,8 @@ class TestScriptSafety:
     def test_no_undefined_error_function(self, text):
         """'error' helper is not defined — must use 'die' instead."""
         # Strip comment lines, then look for bare `error "` calls
-        non_comment_lines = [
-            ln for ln in text.splitlines() if not ln.lstrip().startswith("#")
-        ]
-        bare_error_calls = [
-            ln for ln in non_comment_lines if re.search(r'\berror\s+"', ln)
-        ]
+        non_comment_lines = [ln for ln in text.splitlines() if not ln.lstrip().startswith("#")]
+        bare_error_calls = [ln for ln in non_comment_lines if re.search(r'\berror\s+"', ln)]
         assert bare_error_calls == [], (
             "Found call(s) to undefined 'error' function — use 'die' instead:\n"
             + "\n".join(bare_error_calls)
@@ -90,7 +84,7 @@ class TestScriptSafety:
 
     def test_env_file_chmod_600(self, text):
         """The .env file must be set to owner-readable only immediately after creation."""
-        assert "chmod 600 \"$env_file\"" in text
+        assert 'chmod 600 "$env_file"' in text
 
     def test_env_file_chmod_applied_in_both_paths(self, text):
         """chmod 600 must appear at least twice: skip-config path and normal path."""
@@ -99,6 +93,7 @@ class TestScriptSafety:
     def test_data_logs_run_dirs_chmod_700(self, text):
         """Runtime directories must not be world-readable."""
         assert 'chmod 700 "$DATA_DIR" "$LOGS_DIR" "$RUN_DIR"' in text
+
     def test_encryption_not_skipped_for_skip_config(self, text):
         """--skip-config must NOT bypass encryption (plaintext secrets must always be encrypted)."""
         # The old bypass checked both SKIP_CONFIG and SKIP_CONFIG_FLAG; that block must be gone
@@ -114,9 +109,8 @@ class TestScriptSafety:
         encrypt_idx = text.index("uniclaw.encrypt", step4_idx)
         # There should be no `if [[ -z` gate between step4 header and the encrypt call
         between = text[step4_idx:encrypt_idx]
-        assert 'SKIP_CONFIG' not in between, (
-            "Encryption is still gated on SKIP_CONFIG flags"
-        )
+        assert "SKIP_CONFIG" not in between, "Encryption is still gated on SKIP_CONFIG flags"
+
 
 class TestTokenInputHandling:
     """Verify that all bot/API tokens are collected with silent input (ask_secret)."""
@@ -341,12 +335,12 @@ class TestHelperScripts:
     def test_telegram_fallback_copied_from_scripts(self, text):
         """Fallback script is copied from scripts/; not embedded as a heredoc."""
         assert "_write_telegram_fallback_script" in text
-        assert 'scripts/telegram_fallback.py' in text
+        assert "scripts/telegram_fallback.py" in text
 
     def test_suppression_monitor_copied_from_scripts(self, text):
         """Suppression monitor is copied from scripts/; not embedded as a heredoc."""
         assert "_write_channel_suppression_monitor_script" in text
-        assert 'scripts/channel_suppression_monitor.py' in text
+        assert "scripts/channel_suppression_monitor.py" in text
 
 
 # ── Health checks in start script ────────────────────────────────────
@@ -380,9 +374,7 @@ class TestStartScriptHealthCheck:
         body = text[startscript_idx:closing_idx]
         enc_idx = body.index("uniclaw.encrypt")
         src_idx = body.index('source "$INSTALL_DIR/.env"')
-        assert enc_idx < src_idx, (
-            "Encryption step must come before 'source .env' in bin/start"
-        )
+        assert enc_idx < src_idx, "Encryption step must come before 'source .env' in bin/start"
 
     def test_zeroclaw_pid_file(self, text):
         assert "zeroclaw.pid" in text

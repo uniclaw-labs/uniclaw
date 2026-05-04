@@ -21,12 +21,27 @@ from uniclaw.errors import AuthError, OtpTimeout, RateError, VehicleApiError
 # -- Shared helpers --------------------------------------------------------
 
 EXPECTED_STATUS_KEYS_LOCAL = {
-    "battery_percent", "is_charging", "is_plugged_in", "battery_preconditioning",
-    "charge_remaining_minutes", "charge_limits", "ev_range_miles",
-    "fuel_range_miles", "total_range_miles", "doors_locked", "doors",
-    "engine_on", "climate_on", "climate_temp", "defrost_on", "location",
-    "odometer", "battery_12v_percent", "tire_pressure_warning",
-    "low_fuel_light", "last_synced",
+    "battery_percent",
+    "is_charging",
+    "is_plugged_in",
+    "battery_preconditioning",
+    "charge_remaining_minutes",
+    "charge_limits",
+    "ev_range_miles",
+    "fuel_range_miles",
+    "total_range_miles",
+    "doors_locked",
+    "doors",
+    "engine_on",
+    "climate_on",
+    "climate_temp",
+    "defrost_on",
+    "location",
+    "odometer",
+    "battery_12v_percent",
+    "tire_pressure_warning",
+    "low_fuel_light",
+    "last_synced",
 }
 EXPECTED_DOOR_KEYS_LOCAL = {"front_left", "front_right", "back_left", "back_right", "trunk", "hood"}
 
@@ -66,7 +81,6 @@ def _make_custom_provider(cls, *, authenticated=True):
     obj._login_error = None
     obj._client = AsyncMock()
     return obj
-
 
 
 import ssl
@@ -121,6 +135,7 @@ def _make(cls, *, authenticated=True):
 
 # ── Client Tests ────────────────────────────────────────────────
 
+
 # Source: tests/test_custom_clients.py
 class TestRivianClient:
     """Rivian-specific tests: GraphQL, OTP flow, throttling."""
@@ -129,6 +144,7 @@ class TestRivianClient:
     def client(self):
         with patch("providers.rivian.client._build_ssl_context", return_value=MagicMock()):
             from providers.rivian.client import RivianClient
+
             c = RivianClient("user", "pass")
             c._last_request_time = 0  # Disable throttle delays in tests
             return c
@@ -272,7 +288,11 @@ class TestRivianClient:
         """GraphQL auth error code raises AuthError."""
         resp = MockResponse(
             200,
-            json_data={"errors": [{"message": "Not authenticated", "extensions": {"code": "UNAUTHENTICATED"}}]},
+            json_data={
+                "errors": [
+                    {"message": "Not authenticated", "extensions": {"code": "UNAUTHENTICATED"}}
+                ]
+            },
         )
         with pytest.raises(AuthError, match="auth error"):
             await client._handle_gql_response(resp)
@@ -304,13 +324,12 @@ class TestRivianClient:
     @pytest.mark.asyncio
     async def test_get_vehicles(self, client):
         """get_vehicles returns parsed list."""
-        session = make_mock_session(200, json_data={
-            "data": {
-                "currentUser": {
-                    "vehicles": [{"id": "v1", "vin": "VIN1", "name": "R1T"}]
-                }
-            }
-        })
+        session = make_mock_session(
+            200,
+            json_data={
+                "data": {"currentUser": {"vehicles": [{"id": "v1", "vin": "VIN1", "name": "R1T"}]}}
+            },
+        )
         client._session = session
         vehicles = await client.get_vehicles()
         assert len(vehicles) == 1
@@ -318,59 +337,75 @@ class TestRivianClient:
 
     @pytest.mark.asyncio
     async def test_get_vehicle_state(self, client):
-        session = make_mock_session(200, json_data={
-            "data": {"vehicleState": {"batteryLevel": {"value": 80}}}
-        })
+        session = make_mock_session(
+            200, json_data={"data": {"vehicleState": {"batteryLevel": {"value": 80}}}}
+        )
         client._session = session
         state = await client.get_vehicle_state("v1")
         assert state["batteryLevel"]["value"] == 80
 
     @pytest.mark.asyncio
     async def test_lock(self, client):
-        session = make_mock_session(200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}})
+        session = make_mock_session(
+            200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}}
+        )
         client._session = session
         result = await client.lock("v1")
         assert result is not None
 
     @pytest.mark.asyncio
     async def test_unlock(self, client):
-        session = make_mock_session(200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}})
+        session = make_mock_session(
+            200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}}
+        )
         client._session = session
         await client.unlock("v1")
 
     @pytest.mark.asyncio
     async def test_start_climate(self, client):
-        session = make_mock_session(200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}})
+        session = make_mock_session(
+            200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}}
+        )
         client._session = session
         await client.start_climate("v1", temp_fahrenheit=72)
 
     @pytest.mark.asyncio
     async def test_stop_climate(self, client):
-        session = make_mock_session(200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}})
+        session = make_mock_session(
+            200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}}
+        )
         client._session = session
         await client.stop_climate("v1")
 
     @pytest.mark.asyncio
     async def test_start_charge(self, client):
-        session = make_mock_session(200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}})
+        session = make_mock_session(
+            200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}}
+        )
         client._session = session
         await client.start_charge("v1")
 
     @pytest.mark.asyncio
     async def test_stop_charge(self, client):
-        session = make_mock_session(200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}})
+        session = make_mock_session(
+            200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}}
+        )
         client._session = session
         await client.stop_charge("v1")
 
     @pytest.mark.asyncio
     async def test_set_charge_limit(self, client):
-        session = make_mock_session(200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}})
+        session = make_mock_session(
+            200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}}
+        )
         client._session = session
         await client.set_charge_limit("v1", 80)
 
     @pytest.mark.asyncio
     async def test_wake_vehicle(self, client):
-        session = make_mock_session(200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}})
+        session = make_mock_session(
+            200, json_data={"data": {"sendVehicleCommand": {"__typename": "CommandResponse"}}}
+        )
         client._session = session
         await client.wake_vehicle("v1")
 
@@ -386,8 +421,10 @@ class TestRivianClient:
     @pytest.mark.asyncio
     async def test_refresh_session_otp_needed(self, client):
         """refresh_session returns False if OTP needed again."""
+
         async def _login():
             client.otp_needed = True
+
         client.login = AsyncMock(side_effect=_login)
         result = await client.refresh_session()
         assert result is False
@@ -421,6 +458,7 @@ class TestRivianClient:
     async def test_graphql_network_error(self, client):
         """_graphql wraps aiohttp errors in VehicleApiError."""
         import aiohttp
+
         session = MagicMock()
         session.post = MagicMock(side_effect=aiohttp.ClientError("conn refused"))
         session.closed = False
@@ -433,6 +471,7 @@ class TestRivianClient:
 class TestRivianClient_ClientDeep2:
     def _make(self):
         from providers.rivian.client import RivianClient
+
         c = _make_client(RivianClient)
         c.username = "user"
         c.password = "pass"
@@ -448,6 +487,7 @@ class TestRivianClient_ClientDeep2:
     # Lines 39-40: _build_ssl_context
     def test_build_ssl_context(self):
         from providers.rivian.client import _build_ssl_context
+
         ctx = _build_ssl_context()
         assert ctx is _mock_ssl
 
@@ -548,6 +588,7 @@ class TestRivianClientGap:
 
     async def test_handle_gql_response_generic_error(self):
         from providers.rivian.client import RivianClient
+
         client = RivianClient.__new__(RivianClient)
         client._access_token = "tok"
         client._token_expiry = 0
@@ -563,8 +604,8 @@ class TestRivianClientGap:
             await client._handle_gql_response(mock_resp)
 
 
-
 # ── Adapter: Lifecycle & Discovery ──────────────────────────────
+
 
 # Source: tests/test_providers_adapters.py
 class TestRivianProvider:
@@ -633,7 +674,13 @@ class TestRivianProvider:
         provider._authenticated = True
         provider._client.get_vehicles = AsyncMock(
             return_value=[
-                {"id": "id123", "vin": "VIN123", "name": "My R1T", "model": "R1T", "modelYear": "2024"}
+                {
+                    "id": "id123",
+                    "vin": "VIN123",
+                    "name": "My R1T",
+                    "model": "R1T",
+                    "modelYear": "2024",
+                }
             ]
         )
         vehicles = await provider.get_vehicles()
@@ -707,6 +754,7 @@ class TestRivianProvider:
 class TestRivianAdapter:
     def _make_provider(self):
         from providers.rivian.adapter import RivianProvider
+
         p = RivianProvider.__new__(RivianProvider)
         p._client = AsyncMock()
         p._client._access_token = "tok"
@@ -724,6 +772,7 @@ class TestRivianAdapter:
 
     def test_parse_status_full(self):
         from providers.rivian.adapter import RivianProvider
+
         state = {
             "batteryLevel": {"value": 85.3, "updatedAt": "2025-01-01T12:00:00Z"},
             "batteryLimit": {"value": 80},
@@ -741,7 +790,11 @@ class TestRivianAdapter:
             "doorFrontRightLocked": {"value": True},
             "doorRearLeftLocked": {"value": True},
             "doorRearRightLocked": {"value": True},
-            "gnssLocation": {"latitude": 37.77, "longitude": -122.42, "timeStamp": "2025-01-01T13:00:00Z"},
+            "gnssLocation": {
+                "latitude": 37.77,
+                "longitude": -122.42,
+                "timeStamp": "2025-01-01T13:00:00Z",
+            },
             "odometer": {"value": 15000.0},
             "cabinPreconditioningStatus": {"value": "ACTIVE"},
             "cabinClimateInteriorTemperature": {"value": 22.0},
@@ -766,12 +819,14 @@ class TestRivianAdapter:
 
     def test_parse_status_empty(self):
         from providers.rivian.adapter import RivianProvider
+
         result = RivianProvider._parse_status({})
         _assert_normalized(result)
         assert result["battery_percent"] is None
 
     def test_parse_status_doors_unlocked(self):
         from providers.rivian.adapter import RivianProvider
+
         state = {
             "doorFrontLeftLocked": {"value": False},
             "doorFrontRightLocked": {"value": True},
@@ -859,9 +914,7 @@ class TestRivianProviderExtended:
 
     @pytest.mark.asyncio
     async def test_authenticate_auth_error(self, provider):
-        provider._client.login = AsyncMock(
-            side_effect=AuthError("bad creds")
-        )
+        provider._client.login = AsyncMock(side_effect=AuthError("bad creds"))
         result = await provider.authenticate()
         assert result is False
         assert provider.login_error == "bad creds"
@@ -887,8 +940,8 @@ class TestRivianProviderExtended:
         assert provider._client._access_token is None
 
 
-
 # ── Adapter: Commands ───────────────────────────────────────────
+
 
 # Source: tests/test_adapter_commands.py
 class TestRivianProviderCommands:
@@ -897,6 +950,7 @@ class TestRivianProviderCommands:
     @pytest.fixture
     def provider(self):
         from providers.rivian.adapter import RivianProvider
+
         obj = RivianProvider.__new__(RivianProvider)
         obj._authenticated = True
         obj._login_error = None
@@ -929,9 +983,7 @@ class TestRivianProviderCommands:
     @pytest.mark.asyncio
     async def test_start_climate_success(self, provider):
         await provider.start_climate(VID, temp=72)
-        provider._client.start_climate.assert_awaited_once_with(
-            VID, temp_fahrenheit=72
-        )
+        provider._client.start_climate.assert_awaited_once_with(VID, temp_fahrenheit=72)
 
     @pytest.mark.asyncio
     async def test_stop_climate_success(self, provider):
@@ -967,31 +1019,32 @@ class TestRivianProviderCommands:
         provider._client.get_vehicle_state.assert_awaited_once_with(VID)
 
 
-
 # ── Adapter: Status Parsing ─────────────────────────────────────
+
 
 # Source: tests/test_adapter_deep_final.py
 class TestRivianParseStatusDeep:
     def test_parse_and_helpers(self):
         from providers.rivian.adapter import RivianProvider
+
         p = RivianProvider.__new__(RivianProvider)
         p._authenticated = True
         p._login_error = None
         p._client = AsyncMock()
         p._otp_pending = False
         p._otp_destination = None
-        assert hasattr(RivianProvider, '_parse_status')
-
+        assert hasattr(RivianProvider, "_parse_status")
 
 
 # ── Adapter: Error Handling & Auth Guards ───────────────────────
 
+
 # Source: tests/test_adapter_auth_guards.py
 class TestRivianAuthGuardsAndPassthrough:
-
     @pytest.fixture
     def provider(self):
         from providers.rivian.adapter import RivianProvider
+
         p = RivianProvider.__new__(RivianProvider)
         p._client = AsyncMock()
         p._authenticated = True
@@ -1028,7 +1081,7 @@ class TestRivianAuthGuardsAndPassthrough:
         async def mock_do_login():
             return True
 
-        with patch.object(provider, '_do_login', mock_do_login):
+        with patch.object(provider, "_do_login", mock_do_login):
             provider._authenticated = True  # simulates race condition
             result = await provider.authenticate()
             assert result is True
@@ -1094,9 +1147,7 @@ class TestRivianAuthGuardsAndPassthrough:
 
     @pytest.mark.asyncio
     async def test_refresh_vehicle_data_auth_passthrough(self, provider):
-        provider._client.wake_vehicle = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.wake_vehicle = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.refresh_vehicle_data(VID)
 
@@ -1132,9 +1183,7 @@ class TestRivianAuthGuardsAndPassthrough:
 
     @pytest.mark.asyncio
     async def test_start_climate_auth_passthrough(self, provider):
-        provider._client.start_climate = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.start_climate = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.start_climate(VID)
 
@@ -1146,9 +1195,7 @@ class TestRivianAuthGuardsAndPassthrough:
 
     @pytest.mark.asyncio
     async def test_stop_climate_auth_passthrough(self, provider):
-        provider._client.stop_climate = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.stop_climate = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.stop_climate(VID)
 
@@ -1160,9 +1207,7 @@ class TestRivianAuthGuardsAndPassthrough:
 
     @pytest.mark.asyncio
     async def test_start_charge_auth_passthrough(self, provider):
-        provider._client.start_charge = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.start_charge = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.start_charge(VID)
 
@@ -1174,9 +1219,7 @@ class TestRivianAuthGuardsAndPassthrough:
 
     @pytest.mark.asyncio
     async def test_stop_charge_auth_passthrough(self, provider):
-        provider._client.stop_charge = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.stop_charge = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.stop_charge(VID)
 
@@ -1188,17 +1231,13 @@ class TestRivianAuthGuardsAndPassthrough:
 
     @pytest.mark.asyncio
     async def test_set_charge_limits_auth_passthrough(self, provider):
-        provider._client.set_charge_limit = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.set_charge_limit = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.set_charge_limits(VID, 80, 90)
 
     @pytest.mark.asyncio
     async def test_get_vehicle_status_auth_passthrough(self, provider):
-        provider._client.get_vehicle_state = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.get_vehicle_state = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.get_vehicle_status(VID)
 
@@ -1215,9 +1254,10 @@ class TestRivianHelperEdgeCases:
 
     def test_safe_int_error(self):
         from providers.rivian.adapter import _safe_int
+
         assert _safe_int("bad") is None
 
     def test_safe_float_error(self):
         from providers.rivian.adapter import _safe_float
-        assert _safe_float("bad") is None
 
+        assert _safe_float("bad") is None

@@ -201,6 +201,7 @@ async def channel_client(mock_registry, tmp_path):
         "UNICLAW_PUBLIC_URL": "http://localhost:8100",
     }
     import os as _os
+
     saved_env = {k: _os.environ.get(k) for k in channel_env}
     _os.environ.update(channel_env)
 
@@ -208,6 +209,7 @@ async def channel_client(mock_registry, tmp_path):
     main_mod._oauth_client_registry = build_client_registry(main_mod.settings)
 
     from uniclaw.config import Settings
+
     test_settings = Settings()
     main_mod._channel_oauth_registry = build_channel_oauth_registry(test_settings)
 
@@ -260,9 +262,7 @@ def _sample_vehicle_status():
                         "batteryCharge": False,
                         "batteryPlugin": 0,
                         "batteryPrecondition": False,
-                        "remainChargeTime": [
-                            {"timeInterval": {"value": 45}}
-                        ],
+                        "remainChargeTime": [{"timeInterval": {"value": 45}}],
                         "targetSOC": [
                             {"plugType": 0, "targetSOClevel": 90},
                             {"plugType": 1, "targetSOClevel": 80},
@@ -298,13 +298,7 @@ def _sample_vehicle_status():
                     "syncDate": {"utc": "2026-02-20T12:00:00Z"},
                 }
             },
-            "location": {
-                "coord": {"lat": 37.4988, "lon": -122.2536}
-            },
+            "location": {"coord": {"lat": 37.4988, "lon": -122.2536}},
         },
-        "vehicleConfig": {
-            "vehicleDetail": {
-                "vehicle": {"mileage": 12500}
-            }
-        },
+        "vehicleConfig": {"vehicleDetail": {"vehicle": {"mileage": 12500}}},
     }

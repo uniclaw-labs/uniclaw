@@ -38,16 +38,19 @@ class TestProviderBaseOAuth2:
     def test_supports_oauth2_default_false(self):
         """Base VehicleProvider.supports_oauth2 returns False."""
         from providers.demo.provider import DemoProvider
+
         provider = DemoProvider()
         assert provider.supports_oauth2 is False
 
     def test_get_authorization_url_default_none(self):
         from providers.demo.provider import DemoProvider
+
         provider = DemoProvider()
         assert provider.get_authorization_url(state="abc") is None
 
     async def test_exchange_auth_code_raises(self):
         from providers.demo.provider import DemoProvider
+
         provider = DemoProvider()
         with pytest.raises(NotImplementedError, match="does not support"):
             await provider.exchange_auth_code("code123")
@@ -61,6 +64,7 @@ class TestProviderBaseOAuth2:
 class TestOAuthClientRegistry:
     def test_verify_secret_bad_client(self):
         from uniclaw.oauth import ClientRegistry, OAuthClient, hash_secret
+
         reg = ClientRegistry()
         client = OAuthClient(
             client_id="test",
@@ -73,6 +77,7 @@ class TestOAuthClientRegistry:
 
     def test_verify_secret_corrupted_hash(self):
         from uniclaw.oauth import ClientRegistry, OAuthClient
+
         reg = ClientRegistry()
         client = OAuthClient(
             client_id="test",
@@ -84,19 +89,24 @@ class TestOAuthClientRegistry:
 
     def test_list_clients(self):
         from uniclaw.oauth import ClientRegistry, OAuthClient, hash_secret
+
         reg = ClientRegistry()
-        reg.register(OAuthClient(
-            client_id="c1",
-            client_secret_hash=hash_secret("s1"),
-            name="Client One",
-            scopes=["vehicles:read"],
-        ))
-        reg.register(OAuthClient(
-            client_id="c2",
-            client_secret_hash=hash_secret("s2"),
-            name="Client Two",
-            scopes=["vehicles:read", "vehicles:write"],
-        ))
+        reg.register(
+            OAuthClient(
+                client_id="c1",
+                client_secret_hash=hash_secret("s1"),
+                name="Client One",
+                scopes=["vehicles:read"],
+            )
+        )
+        reg.register(
+            OAuthClient(
+                client_id="c2",
+                client_secret_hash=hash_secret("s2"),
+                name="Client Two",
+                scopes=["vehicles:read", "vehicles:write"],
+            )
+        )
         clients = reg.list_clients()
         assert len(clients) == 2
         ids = {c["client_id"] for c in clients}
@@ -104,6 +114,7 @@ class TestOAuthClientRegistry:
 
     def test_get_unknown_client(self):
         from uniclaw.oauth import ClientRegistry
+
         reg = ClientRegistry()
         assert reg.get("nonexistent") is None
 
@@ -116,23 +127,27 @@ class TestOAuthClientRegistry:
 class TestChannelOAuthBase:
     def test_base_get_authorization_url_raises(self):
         from uniclaw.channel_oauth import ChannelOAuthClient
+
         base = ChannelOAuthClient(channel_id="test", name="Test")
         with pytest.raises(NotImplementedError):
             base.get_authorization_url("http://redirect", "state")
 
     async def test_base_exchange_code_raises(self):
         from uniclaw.channel_oauth import ChannelOAuthClient
+
         base = ChannelOAuthClient(channel_id="test", name="Test")
         with pytest.raises(NotImplementedError):
             await base.exchange_code("code", "http://redirect")
 
     def test_base_supports_code_exchange_true(self):
         from uniclaw.channel_oauth import ChannelOAuthClient
+
         base = ChannelOAuthClient(channel_id="test", name="Test")
         assert base.supports_code_exchange() is True
 
     def test_whatsapp_authorization_url(self):
         from uniclaw.channel_oauth import WhatsAppBusinessOAuth
+
         wa = WhatsAppBusinessOAuth(
             channel_id="whatsapp_business",
             name="WhatsApp Business",
@@ -160,6 +175,7 @@ class TestVerifyTokenEdgeCases:
     async def test_expired_jwt_returns_401(self, app_client):
         """An expired JWT should return 401 with 'expired' detail."""
         from uniclaw.main import settings as app_settings
+
         secret = app_settings.get_oauth_jwt_secret()
         expired_token = jwt.encode(
             {"sub": "test", "scopes": ["vehicles:read"], "iat": 1, "exp": 1},
@@ -204,6 +220,7 @@ class TestOAuthTokenErrors:
     async def test_oauth_registry_not_configured(self, app_client):
         """When OAuth2 registry is None, /oauth/token returns 503."""
         import uniclaw.main as main_mod
+
         orig = main_mod._oauth_client_registry
         orig_state = main_mod.app.state.oauth_client_registry
         main_mod._oauth_client_registry = None
@@ -269,6 +286,7 @@ class TestProviderOAuth2Endpoints:
 
     async def test_callback_invalid_state_returns_400(self, app_client):
         import uniclaw.main as main_mod
+
         main_mod.app.state.oauth_states["valid-state"] = ("kia", time.time() + 600)
         resp = await app_client.post(
             "/providers/kia/auth/oauth/callback",
@@ -279,6 +297,7 @@ class TestProviderOAuth2Endpoints:
 
     async def test_callback_expired_state_returns_400(self, app_client):
         import uniclaw.main as main_mod
+
         main_mod.app.state.oauth_states["expired"] = ("kia", time.time() - 1)
         resp = await app_client.post(
             "/providers/kia/auth/oauth/callback",
@@ -289,6 +308,7 @@ class TestProviderOAuth2Endpoints:
 
     async def test_callback_state_mismatch_returns_400(self, app_client):
         import uniclaw.main as main_mod
+
         # State belongs to "mercedes" but callback is for "kia"
         main_mod.app.state.oauth_states["merc-state"] = ("mercedes", time.time() + 600)
         resp = await app_client.post(
@@ -308,6 +328,7 @@ class TestProviderOAuth2Endpoints:
 class TestMercedesAdapterOAuth2:
     def _make_provider(self):
         from providers.mercedes.adapter import MercedesProvider
+
         p = MercedesProvider(
             client_id="merc-client",
             client_secret="merc-secret",
@@ -365,10 +386,14 @@ class TestMercedesAdapterOAuth2:
 class TestAlexaTokenManager:
     def test_legacy_token_mode(self):
         """When no OAuth client creds set, uses legacy static token."""
-        with patch.dict(os.environ, {
-            "VEHICLE_SERVICE_URL": "http://test:8100",
-            "VEHICLE_API_TOKEN": "static-token",
-        }, clear=False):
+        with patch.dict(
+            os.environ,
+            {
+                "VEHICLE_SERVICE_URL": "http://test:8100",
+                "VEHICLE_API_TOKEN": "static-token",
+            },
+            clear=False,
+        ):
             # Remove OAuth vars if set
             env = os.environ.copy()
             env.pop("OAUTH_ALEXA_CLIENT_ID", None)
@@ -377,6 +402,7 @@ class TestAlexaTokenManager:
                 import importlib
 
                 from extensions.alexa.src import vehicle_api as alexa_api
+
                 importlib.reload(alexa_api)
                 mgr = alexa_api._token_manager
                 assert mgr._use_oauth is False
@@ -388,22 +414,29 @@ class TestAlexaTokenManager:
         """OAuth mode fetches token from /oauth/token."""
         mock_post.return_value = MagicMock(
             status_code=200,
-            json=MagicMock(return_value={
-                "access_token": "jwt-token-abc",
-                "expires_in": 3600,
-            }),
+            json=MagicMock(
+                return_value={
+                    "access_token": "jwt-token-abc",
+                    "expires_in": 3600,
+                }
+            ),
         )
         mock_post.return_value.raise_for_status = MagicMock()
 
-        with patch.dict(os.environ, {
-            "VEHICLE_SERVICE_URL": "http://test:8100",
-            "VEHICLE_API_TOKEN": "",
-            "OAUTH_ALEXA_CLIENT_ID": "alexa",
-            "OAUTH_ALEXA_CLIENT_SECRET": "secret",
-        }, clear=False):
+        with patch.dict(
+            os.environ,
+            {
+                "VEHICLE_SERVICE_URL": "http://test:8100",
+                "VEHICLE_API_TOKEN": "",
+                "OAUTH_ALEXA_CLIENT_ID": "alexa",
+                "OAUTH_ALEXA_CLIENT_SECRET": "secret",
+            },
+            clear=False,
+        ):
             import importlib
 
             from extensions.alexa.src import vehicle_api as alexa_api
+
             importlib.reload(alexa_api)
             mgr = alexa_api._token_manager
             assert mgr._use_oauth is True
@@ -416,22 +449,29 @@ class TestAlexaTokenManager:
         """Cached token is returned without re-fetching."""
         mock_post.return_value = MagicMock(
             status_code=200,
-            json=MagicMock(return_value={
-                "access_token": "cached-token",
-                "expires_in": 3600,
-            }),
+            json=MagicMock(
+                return_value={
+                    "access_token": "cached-token",
+                    "expires_in": 3600,
+                }
+            ),
         )
         mock_post.return_value.raise_for_status = MagicMock()
 
-        with patch.dict(os.environ, {
-            "VEHICLE_SERVICE_URL": "http://test:8100",
-            "VEHICLE_API_TOKEN": "",
-            "OAUTH_ALEXA_CLIENT_ID": "alexa",
-            "OAUTH_ALEXA_CLIENT_SECRET": "secret",
-        }, clear=False):
+        with patch.dict(
+            os.environ,
+            {
+                "VEHICLE_SERVICE_URL": "http://test:8100",
+                "VEHICLE_API_TOKEN": "",
+                "OAUTH_ALEXA_CLIENT_ID": "alexa",
+                "OAUTH_ALEXA_CLIENT_SECRET": "secret",
+            },
+            clear=False,
+        ):
             import importlib
 
             from extensions.alexa.src import vehicle_api as alexa_api
+
             importlib.reload(alexa_api)
             mgr = alexa_api._token_manager
             # First call — fetches
@@ -446,15 +486,20 @@ class TestAlexaTokenManager:
         """If refresh fails, returns empty string."""
         mock_post.side_effect = Exception("connection refused")
 
-        with patch.dict(os.environ, {
-            "VEHICLE_SERVICE_URL": "http://test:8100",
-            "VEHICLE_API_TOKEN": "",
-            "OAUTH_ALEXA_CLIENT_ID": "alexa",
-            "OAUTH_ALEXA_CLIENT_SECRET": "secret",
-        }, clear=False):
+        with patch.dict(
+            os.environ,
+            {
+                "VEHICLE_SERVICE_URL": "http://test:8100",
+                "VEHICLE_API_TOKEN": "",
+                "OAUTH_ALEXA_CLIENT_ID": "alexa",
+                "OAUTH_ALEXA_CLIENT_SECRET": "secret",
+            },
+            clear=False,
+        ):
             import importlib
 
             from extensions.alexa.src import vehicle_api as alexa_api
+
             importlib.reload(alexa_api)
             mgr = alexa_api._token_manager
             token = mgr.get_token()
@@ -468,14 +513,19 @@ class TestGoogleHomeTokenManager:
         import importlib
 
         from extensions.google_home.src import vehicle_api as gh_api
+
         importlib.reload(gh_api)
         return gh_api
 
     async def test_legacy_token_mode(self):
-        with patch.dict(os.environ, {
-            "VEHICLE_SERVICE_URL": "http://test:8100",
-            "VEHICLE_API_TOKEN": "static-token",
-        }, clear=False):
+        with patch.dict(
+            os.environ,
+            {
+                "VEHICLE_SERVICE_URL": "http://test:8100",
+                "VEHICLE_API_TOKEN": "static-token",
+            },
+            clear=False,
+        ):
             env = os.environ.copy()
             env.pop("OAUTH_GOOGLE_HOME_CLIENT_ID", None)
             env.pop("OAUTH_GOOGLE_HOME_CLIENT_SECRET", None)
@@ -483,6 +533,7 @@ class TestGoogleHomeTokenManager:
                 import importlib
 
                 from extensions.google_home.src import vehicle_api as gh_api
+
                 importlib.reload(gh_api)
                 mgr = gh_api._token_manager
                 assert mgr._use_oauth is False
@@ -493,10 +544,12 @@ class TestGoogleHomeTokenManager:
     async def test_oauth_token_refresh(self, mock_session_cls):
         mock_resp = AsyncMock()
         mock_resp.raise_for_status = MagicMock()
-        mock_resp.json = AsyncMock(return_value={
-            "access_token": "gh-jwt-token",
-            "expires_in": 3600,
-        })
+        mock_resp.json = AsyncMock(
+            return_value={
+                "access_token": "gh-jwt-token",
+                "expires_in": 3600,
+            }
+        )
         mock_resp.__aenter__ = AsyncMock(return_value=mock_resp)
         mock_resp.__aexit__ = AsyncMock(return_value=False)
 
@@ -506,15 +559,20 @@ class TestGoogleHomeTokenManager:
         mock_session.__aexit__ = AsyncMock(return_value=False)
         mock_session_cls.return_value = mock_session
 
-        with patch.dict(os.environ, {
-            "VEHICLE_SERVICE_URL": "http://test:8100",
-            "VEHICLE_API_TOKEN": "",
-            "OAUTH_GOOGLE_HOME_CLIENT_ID": "gh",
-            "OAUTH_GOOGLE_HOME_CLIENT_SECRET": "secret",
-        }, clear=False):
+        with patch.dict(
+            os.environ,
+            {
+                "VEHICLE_SERVICE_URL": "http://test:8100",
+                "VEHICLE_API_TOKEN": "",
+                "OAUTH_GOOGLE_HOME_CLIENT_ID": "gh",
+                "OAUTH_GOOGLE_HOME_CLIENT_SECRET": "secret",
+            },
+            clear=False,
+        ):
             import importlib
 
             from extensions.google_home.src import vehicle_api as gh_api
+
             importlib.reload(gh_api)
             mgr = gh_api._token_manager
             assert mgr._use_oauth is True
@@ -687,7 +745,9 @@ class TestRegisterProvider:
 
     async def test_register_exception_returns_500(self, app_client):
         """Unexpected exception during registration returns 500."""
-        with patch("providers.tesla.teslapy_adapter.TeslaPyProvider", side_effect=RuntimeError("boom")):
+        with patch(
+            "providers.tesla.teslapy_adapter.TeslaPyProvider", side_effect=RuntimeError("boom")
+        ):
             resp = await app_client.post(
                 "/providers/register",
                 headers=WRITE_AUTH_HEADER,
@@ -1153,6 +1213,7 @@ class TestCryptoMissingFiles:
 
         key_path = tmp_path / "key.bin"
         from cryptography.fernet import Fernet
+
         key_path.write_bytes(Fernet.generate_key())
 
         with pytest.raises(FileNotFoundError, match="Env file not found"):
@@ -1236,10 +1297,7 @@ class TestLoggingInit:
             # At least one handler should be using ConsoleFormatter
             from uniclaw.logging.formatters import ConsoleFormatter
 
-            has_console = any(
-                isinstance(h.formatter, ConsoleFormatter)
-                for h in root.handlers
-            )
+            has_console = any(isinstance(h.formatter, ConsoleFormatter) for h in root.handlers)
             assert has_console
         finally:
             root.handlers = original_handlers

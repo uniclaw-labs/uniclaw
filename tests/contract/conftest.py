@@ -28,6 +28,7 @@ from tests.helpers.aiohttp_mocks import make_mock_session
 
 # ── Setup helpers (one per provider family) ───────────────────────────
 
+
 def _setup_custom_client(provider, mock_client: MagicMock) -> None:
     """Inject a mock client into a custom-HTTP-client provider."""
     provider._client = mock_client
@@ -132,37 +133,42 @@ def _setup_demo(provider) -> None:
 
 ALL_PROVIDERS: list[tuple[str, str, str, Callable]] = [
     # Custom HTTP client providers
-    ("ford",        "providers.ford.adapter",        "FordProvider",        _setup_mock_session_provider),
-    ("mercedes",    "providers.mercedes.adapter",     "MercedesProvider",    _setup_mock_session_provider),
-    ("volvo",       "providers.volvo.adapter",        "VolvoProvider",       _setup_mock_session_provider),
-    ("polestar",    "providers.polestar.adapter",     "PolestarProvider",    _setup_mock_session_provider),
-    ("toyota",      "providers.toyota.adapter",       "ToyotaProvider",      _setup_mock_session_provider),
-    ("nissan",      "providers.nissan.adapter",       "NissanProvider",      _setup_mock_session_provider),
-    ("honda",       "providers.honda.adapter",        "HondaProvider",       _setup_mock_session_provider),
-    ("onstar",      "providers.onstar.adapter",       "OnStarProvider",      _setup_mock_session_provider),
-    ("lucid",       "providers.lucid.adapter",        "LucidProvider",       _setup_mock_session_provider),
-    ("byd",         "providers.byd.adapter",          "BydProvider",         _setup_mock_session_provider),
-    ("nio",         "providers.nio.adapter",          "NioProvider",         _setup_mock_session_provider),
-    ("xpeng",       "providers.xpeng.adapter",        "XpengProvider",       _setup_mock_session_provider),
-    ("cupra",       "providers.cupra.adapter",        "CupraProvider",       _setup_mock_session_provider),
-    ("seat",        "providers.seat.adapter",         "SeatProvider",        _setup_mock_session_provider),
-    ("stellantis",  "providers.stellantis.adapter",   "StellantisProvider",  _setup_mock_session_provider),
-    ("rivian",      "providers.rivian.adapter",       "RivianProvider",      _setup_rivian),
-    ("mazda",       "providers.mazda.adapter",        "MazdaProvider",       _setup_mock_session_provider),
-    ("jlr",         "providers.jlr.adapter",          "JlrProvider",         _setup_mock_session_provider),
+    ("ford", "providers.ford.adapter", "FordProvider", _setup_mock_session_provider),
+    ("mercedes", "providers.mercedes.adapter", "MercedesProvider", _setup_mock_session_provider),
+    ("volvo", "providers.volvo.adapter", "VolvoProvider", _setup_mock_session_provider),
+    ("polestar", "providers.polestar.adapter", "PolestarProvider", _setup_mock_session_provider),
+    ("toyota", "providers.toyota.adapter", "ToyotaProvider", _setup_mock_session_provider),
+    ("nissan", "providers.nissan.adapter", "NissanProvider", _setup_mock_session_provider),
+    ("honda", "providers.honda.adapter", "HondaProvider", _setup_mock_session_provider),
+    ("onstar", "providers.onstar.adapter", "OnStarProvider", _setup_mock_session_provider),
+    ("lucid", "providers.lucid.adapter", "LucidProvider", _setup_mock_session_provider),
+    ("byd", "providers.byd.adapter", "BydProvider", _setup_mock_session_provider),
+    ("nio", "providers.nio.adapter", "NioProvider", _setup_mock_session_provider),
+    ("xpeng", "providers.xpeng.adapter", "XpengProvider", _setup_mock_session_provider),
+    ("cupra", "providers.cupra.adapter", "CupraProvider", _setup_mock_session_provider),
+    ("seat", "providers.seat.adapter", "SeatProvider", _setup_mock_session_provider),
+    (
+        "stellantis",
+        "providers.stellantis.adapter",
+        "StellantisProvider",
+        _setup_mock_session_provider,
+    ),
+    ("rivian", "providers.rivian.adapter", "RivianProvider", _setup_rivian),
+    ("mazda", "providers.mazda.adapter", "MazdaProvider", _setup_mock_session_provider),
+    ("jlr", "providers.jlr.adapter", "JlrProvider", _setup_mock_session_provider),
     # Library-backed providers
-    ("tesla_fleet", "providers.tesla.adapter",        "TeslaProvider",       _setup_tesla_fleet),
-    ("bmw",         "providers.bmw.adapter",          "BmwProvider",         _setup_lib_provider),
-    ("renault",     "providers.renault.adapter",      "RenaultProvider",     _setup_lib_provider),
-    ("skoda",       "providers.skoda.adapter",        "SkodaProvider",       _setup_lib_provider),
-    ("volkswagen",  "providers.volkswagen.adapter",   "VolkswagenProvider",  _setup_lib_provider),
-    ("porsche",     "providers.porsche.adapter",      "PorscheProvider",     _setup_lib_provider),
-    ("subaru",      "providers.subaru.adapter",       "SubaruProvider",      _setup_lib_provider),
-    ("audi",        "providers.audi.adapter",         "AudiProvider",        _setup_lib_provider),
+    ("tesla_fleet", "providers.tesla.adapter", "TeslaProvider", _setup_tesla_fleet),
+    ("bmw", "providers.bmw.adapter", "BmwProvider", _setup_lib_provider),
+    ("renault", "providers.renault.adapter", "RenaultProvider", _setup_lib_provider),
+    ("skoda", "providers.skoda.adapter", "SkodaProvider", _setup_lib_provider),
+    ("volkswagen", "providers.volkswagen.adapter", "VolkswagenProvider", _setup_lib_provider),
+    ("porsche", "providers.porsche.adapter", "PorscheProvider", _setup_lib_provider),
+    ("subaru", "providers.subaru.adapter", "SubaruProvider", _setup_lib_provider),
+    ("audi", "providers.audi.adapter", "AudiProvider", _setup_lib_provider),
     # Composite / special providers
-    ("kia",         "providers.kia.adapter",          "KiaProvider",         _setup_kia),
-    ("hyundai_kia", "providers.hyundai_kia.adapter",  "HyundaiKiaProvider",  _setup_hyundai_kia),
-    ("demo",        "providers.demo.provider",         "DemoProvider",        _setup_demo),
+    ("kia", "providers.kia.adapter", "KiaProvider", _setup_kia),
+    ("hyundai_kia", "providers.hyundai_kia.adapter", "HyundaiKiaProvider", _setup_hyundai_kia),
+    ("demo", "providers.demo.provider", "DemoProvider", _setup_demo),
 ]
 
 _PROVIDER_IDS = [p[0] for p in ALL_PROVIDERS]
@@ -171,6 +177,7 @@ _PROVIDER_IDS = [p[0] for p in ALL_PROVIDERS]
 def _build_provider(module_path: str, class_name: str, setup_fn: Callable) -> Any:
     """Import and instantiate a provider via __new__, then call setup_fn."""
     import importlib
+
     mod = importlib.import_module(module_path)
     cls = getattr(mod, class_name)
     instance = cls.__new__(cls)

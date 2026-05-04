@@ -145,9 +145,7 @@ class DemoProvider(VehicleProvider):
 
     async def get_vehicle_status(self, vehicle_id: str) -> dict:
         status = _DEMO_STATUS.get(vehicle_id, _DEMO_STATUS["demo-ev-001"]).copy()
-        status["last_synced"] = datetime.now(UTC).strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        )
+        status["last_synced"] = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         return status
 
     async def refresh_vehicle_data(self, vehicle_id: str) -> None:
@@ -183,9 +181,7 @@ class DemoProvider(VehicleProvider):
     async def stop_charge(self, vehicle_id: str) -> None:
         logger.info("[demo] stop_charge(%s)", vehicle_id)
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         logger.info("[demo] set_charge_limits(%s, ac=%d, dc=%d)", vehicle_id, ac, dc)
 
     async def check_action_status(self, vehicle_id: str) -> bool:

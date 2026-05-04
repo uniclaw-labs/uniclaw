@@ -15,6 +15,7 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
 
+
 class JlrProvider(VehicleProvider):
     """VehicleProvider implementation for Jaguar / Land Rover via jlrpy."""
 
@@ -56,9 +57,7 @@ class JlrProvider(VehicleProvider):
         try:
             from jlrpy import Connection
 
-            self._connection = await asyncio.to_thread(
-                Connection, self._username, self._password
-            )
+            self._connection = await asyncio.to_thread(Connection, self._username, self._password)
             self._authenticated = True
             self._login_error = None
             logger.info("JLR authentication successful")
@@ -82,9 +81,7 @@ class JlrProvider(VehicleProvider):
         try:
             from jlrpy import Connection
 
-            self._connection = await asyncio.to_thread(
-                Connection, self._username, self._password
-            )
+            self._connection = await asyncio.to_thread(Connection, self._username, self._password)
             self._authenticated = True
             logger.info("JLR session refreshed successfully")
             return True
@@ -114,9 +111,7 @@ class JlrProvider(VehicleProvider):
         if self._connection is None:
             raise AuthError("Not authenticated with JLR")
 
-        raw_vehicles = await asyncio.to_thread(
-            lambda: self._connection.vehicles
-        )
+        raw_vehicles = await asyncio.to_thread(lambda: self._connection.vehicles)
         vehicles: list[VehicleInfo] = []
         self._vehicle_cache.clear()
 
@@ -189,9 +184,7 @@ class JlrProvider(VehicleProvider):
             # jlrpy exposes climate as remote_engine_start with target temp
             # Convert Fahrenheit to Celsius for the JLR API
             temp_celsius = round((temp - 32) * 5 / 9, 1)
-            await asyncio.to_thread(
-                vehicle.remote_engine_start, temp_celsius
-            )
+            await asyncio.to_thread(vehicle.remote_engine_start, temp_celsius)
             logger.info(
                 "Started climate for %s (temp=%d F / %.1f C)",
                 vehicle_id,
@@ -204,13 +197,9 @@ class JlrProvider(VehicleProvider):
                 await asyncio.to_thread(vehicle.remote_engine_start)
                 logger.info("Started climate for %s (default temp)", vehicle_id)
             except Exception as exc:
-                raise VehicleApiError(
-                    f"Failed to start climate: {exc}"
-                ) from exc
+                raise VehicleApiError(f"Failed to start climate: {exc}") from exc
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to start climate: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to start climate: {exc}") from exc
 
     async def stop_climate(self, vehicle_id: str) -> None:
         """Stop climate via remote engine stop on JLR."""
@@ -219,9 +208,7 @@ class JlrProvider(VehicleProvider):
             await asyncio.to_thread(vehicle.remote_engine_stop)
             logger.info("Stopped climate for %s", vehicle_id)
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to stop climate: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to stop climate: {exc}") from exc
 
     async def start_charge(self, vehicle_id: str) -> None:
         """Start charging the vehicle."""
@@ -230,13 +217,9 @@ class JlrProvider(VehicleProvider):
             await asyncio.to_thread(vehicle.charging_start)
             logger.info("Started charging for %s", vehicle_id)
         except AttributeError:
-            raise VehicleApiError(
-                f"Charging not supported for vehicle {vehicle_id}"
-            )
+            raise VehicleApiError(f"Charging not supported for vehicle {vehicle_id}")
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to start charging: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to start charging: {exc}") from exc
 
     async def stop_charge(self, vehicle_id: str) -> None:
         """Stop charging the vehicle."""
@@ -245,34 +228,20 @@ class JlrProvider(VehicleProvider):
             await asyncio.to_thread(vehicle.charging_stop)
             logger.info("Stopped charging for %s", vehicle_id)
         except AttributeError:
-            raise VehicleApiError(
-                f"Charging not supported for vehicle {vehicle_id}"
-            )
+            raise VehicleApiError(f"Charging not supported for vehicle {vehicle_id}")
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to stop charging: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to stop charging: {exc}") from exc
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         """Set charge limits. JLR may not support granular charge limits."""
         vehicle = self._get_vehicle(vehicle_id)
         try:
-            await asyncio.to_thread(
-                vehicle.set_max_soc, ac
-            )
-            logger.info(
-                "Set charge limits for %s (ac=%d, dc=%d)", vehicle_id, ac, dc
-            )
+            await asyncio.to_thread(vehicle.set_max_soc, ac)
+            logger.info("Set charge limits for %s (ac=%d, dc=%d)", vehicle_id, ac, dc)
         except AttributeError:
-            raise VehicleApiError(
-                f"Charge limit setting not supported for vehicle {vehicle_id}"
-            )
+            raise VehicleApiError(f"Charge limit setting not supported for vehicle {vehicle_id}")
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to set charge limits: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to set charge limits: {exc}") from exc
 
     async def check_action_status(self, vehicle_id: str) -> bool:
         """Check if the last action completed. Returns True if done."""
@@ -296,9 +265,7 @@ class JlrProvider(VehicleProvider):
             raise AuthError("Not authenticated with JLR")
         vehicle = self._vehicle_cache.get(vehicle_id)
         if vehicle is None:
-            raise VehicleApiError(
-                f"Vehicle '{vehicle_id}' not found. Call get_vehicles() first."
-            )
+            raise VehicleApiError(f"Vehicle '{vehicle_id}' not found. Call get_vehicles() first.")
         return vehicle
 
     @staticmethod
@@ -371,13 +338,9 @@ class JlrProvider(VehicleProvider):
         is_plugged = _get_bool("EV_IS_PLUGGED_IN")
         charge_minutes = _get_int("EV_MINUTES_TO_FULLY_CHARGED")
         ev_range_km = _get_float("EV_RANGE_ON_BATTERY_KM")
-        ev_range_miles = (
-            round(ev_range_km * 0.621371, 1) if ev_range_km is not None else None
-        )
+        ev_range_miles = round(ev_range_km * 0.621371, 1) if ev_range_km is not None else None
         fuel_range_km = _get_float("DISTANCE_TO_EMPTY_FUEL")
-        fuel_range_miles = (
-            round(fuel_range_km * 0.621371, 1) if fuel_range_km is not None else None
-        )
+        fuel_range_miles = round(fuel_range_km * 0.621371, 1) if fuel_range_km is not None else None
         total_range = None
         if ev_range_miles is not None or fuel_range_miles is not None:
             total_range = (ev_range_miles or 0) + (fuel_range_miles or 0)
@@ -416,9 +379,7 @@ class JlrProvider(VehicleProvider):
         battery_12v = _get_int("BATTERY_VOLTAGE")
 
         # -- Tire --
-        tire_warn = _get_bool("TYRE_STATUS_REAR_RIGHT") or _get_bool(
-            "TYRE_PRESSURE_WARNING"
-        )
+        tire_warn = _get_bool("TYRE_STATUS_REAR_RIGHT") or _get_bool("TYRE_PRESSURE_WARNING")
 
         return {
             "battery_percent": battery_pct,
@@ -441,7 +402,5 @@ class JlrProvider(VehicleProvider):
             "battery_12v_percent": battery_12v,
             "tire_pressure_warning": tire_warn,
             "low_fuel_light": _get_bool("FUEL_LEVEL_PERC"),
-            "last_synced": datetime.now(UTC).strftime(
-                "%Y-%m-%dT%H:%M:%SZ"
-            ),
+            "last_synced": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }

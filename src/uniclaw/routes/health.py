@@ -21,12 +21,12 @@ async def health(request: Request):
 @limiter.limit("60/minute")
 async def readiness(request: Request):
     """Readiness probe: validates business-level health.
-    
+
     Checks:
     - Provider authentication status
     - Vehicle discovery
     - Channel connectivity (if enabled)
-    
+
     Returns 200 if all applicable checks pass, 503 if any fail.
     """
     report = run_readiness_checks(dict(os.environ))

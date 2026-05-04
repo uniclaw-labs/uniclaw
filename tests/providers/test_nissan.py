@@ -21,12 +21,27 @@ from uniclaw.provider import VehicleInfo
 # -- Shared helpers --------------------------------------------------------
 
 EXPECTED_STATUS_KEYS_LOCAL = {
-    "battery_percent", "is_charging", "is_plugged_in", "battery_preconditioning",
-    "charge_remaining_minutes", "charge_limits", "ev_range_miles",
-    "fuel_range_miles", "total_range_miles", "doors_locked", "doors",
-    "engine_on", "climate_on", "climate_temp", "defrost_on", "location",
-    "odometer", "battery_12v_percent", "tire_pressure_warning",
-    "low_fuel_light", "last_synced",
+    "battery_percent",
+    "is_charging",
+    "is_plugged_in",
+    "battery_preconditioning",
+    "charge_remaining_minutes",
+    "charge_limits",
+    "ev_range_miles",
+    "fuel_range_miles",
+    "total_range_miles",
+    "doors_locked",
+    "doors",
+    "engine_on",
+    "climate_on",
+    "climate_temp",
+    "defrost_on",
+    "location",
+    "odometer",
+    "battery_12v_percent",
+    "tire_pressure_warning",
+    "low_fuel_light",
+    "last_synced",
 }
 EXPECTED_DOOR_KEYS_LOCAL = {"front_left", "front_right", "back_left", "back_right", "trunk", "hood"}
 
@@ -66,7 +81,6 @@ def _make_custom_provider(cls, *, authenticated=True):
     obj._login_error = None
     obj._client = AsyncMock()
     return obj
-
 
 
 import ssl
@@ -121,6 +135,7 @@ def _make(cls, *, authenticated=True):
 
 # ── Client Tests ────────────────────────────────────────────────
 
+
 # Source: tests/test_custom_clients.py
 class TestNissanClient:
     """Nissan-specific tests: login, session refresh, polling, commands."""
@@ -129,16 +144,20 @@ class TestNissanClient:
     def client(self):
         with patch("providers.nissan.client._build_ssl_context", return_value=MagicMock()):
             from providers.nissan.client import NissanClient
+
             c = NissanClient("user", "pass", region="US")
             c._last_request_time = 0
             return c
 
     @pytest.mark.asyncio
     async def test_login_success(self, client):
-        session = make_mock_session(200, json_data={
-            "VehicleInfoList": {"vehicleInfo": [{"vin": "NIS1", "DCMID": "dcm-1"}]},
-            "custom_sessionid": "sess-1",
-        })
+        session = make_mock_session(
+            200,
+            json_data={
+                "VehicleInfoList": {"vehicleInfo": [{"vin": "NIS1", "DCMID": "dcm-1"}]},
+                "custom_sessionid": "sess-1",
+            },
+        )
         client._session = session
         await client.login()
         assert client.vin == "NIS1"
@@ -182,9 +201,9 @@ class TestNissanClient:
     @pytest.mark.asyncio
     async def test_get_battery_status(self, client):
         client._last_request_time = 0
-        session = make_mock_session(200, json_data={
-            "BatteryStatusRecords": {"BatteryStatus": {"SOC": {"Value": "80"}}}
-        })
+        session = make_mock_session(
+            200, json_data={"BatteryStatusRecords": {"BatteryStatus": {"SOC": {"Value": "80"}}}}
+        )
         client._session = session
         result = await client.get_battery_status()
         assert "BatteryStatus" in result
@@ -281,6 +300,7 @@ class TestNissanClient:
 class TestNissanClient_ClientDeep2:
     def _make(self):
         from providers.nissan.client import NissanClient
+
         c = _make_client(NissanClient)
         c.username = "user"
         c.password = "pass"
@@ -297,6 +317,7 @@ class TestNissanClient_ClientDeep2:
     # Lines 45-46: _build_ssl_context
     def test_build_ssl_context(self):
         from providers.nissan.client import _build_ssl_context
+
         ctx = _build_ssl_context()
         assert ctx is _mock_ssl
 
@@ -348,17 +369,19 @@ class TestNissanClient_ClientDeep2:
     @pytest.mark.asyncio
     async def test_login_single_vehicle_dict(self):
         c = self._make()
-        c._post = AsyncMock(return_value={
-            "VehicleInfoList": {
-                "vehicleInfo": {
-                    "vin": "TESTVIN123",
-                    "DCMID": "dcm",
-                    "UserVehicleBoundTime": "2024",
-                    "custom_sessionid": "sess",
-                }
-            },
-            "custom_sessionid": "sess",
-        })
+        c._post = AsyncMock(
+            return_value={
+                "VehicleInfoList": {
+                    "vehicleInfo": {
+                        "vin": "TESTVIN123",
+                        "DCMID": "dcm",
+                        "UserVehicleBoundTime": "2024",
+                        "custom_sessionid": "sess",
+                    }
+                },
+                "custom_sessionid": "sess",
+            }
+        )
         await c.login()
         assert c.vin == "TESTVIN123"
         assert len(c.vehicles) == 1
@@ -367,13 +390,15 @@ class TestNissanClient_ClientDeep2:
     @pytest.mark.asyncio
     async def test_login_custom_sessionid_from_primary(self):
         c = self._make()
-        c._post = AsyncMock(return_value={
-            "VehicleInfoList": {
-                "vehicleInfo": [
-                    {"vin": "VIN1", "DCMID": "d", "custom_sessionid": "sess_from_primary"}
-                ]
-            },
-        })
+        c._post = AsyncMock(
+            return_value={
+                "VehicleInfoList": {
+                    "vehicleInfo": [
+                        {"vin": "VIN1", "DCMID": "d", "custom_sessionid": "sess_from_primary"}
+                    ]
+                },
+            }
+        )
         await c.login()
         assert c.custom_sessionid == "sess_from_primary"
 
@@ -382,12 +407,12 @@ class TestNissanClient_ClientDeep2:
     async def test_get_vehicles_triggers_login(self):
         c = self._make()
         c.vehicles = []
-        c.login = AsyncMock(return_value={
-            "VehicleInfoList": {"vehicleInfo": [{"vin": "V1"}]}
-        })
+        c.login = AsyncMock(return_value={"VehicleInfoList": {"vehicleInfo": [{"vin": "V1"}]}})
+
         # After login, vehicles should be set
         async def fake_login():
             c.vehicles = [{"vin": "V1"}]
+
         c.login = AsyncMock(side_effect=fake_login)
         result = await c.get_vehicles()
         assert len(result) == 1
@@ -437,14 +462,12 @@ class TestNissanClient_ClientDeep2:
     async def test_check_action_status_error(self):
         c = self._make()
         c.last_result_key = "key1"
-        c.get_battery_status_check_result = AsyncMock(
-            side_effect=VehicleApiError("fail")
-        )
+        c.get_battery_status_check_result = AsyncMock(side_effect=VehicleApiError("fail"))
         assert await c.check_action_status() is False
 
 
-
 # ── Adapter: Lifecycle & Discovery ──────────────────────────────
+
 
 # Source: tests/test_providers_adapters.py
 class TestNissanProvider:
@@ -500,6 +523,7 @@ class TestNissanProvider:
 class TestNissanAdapter:
     def _make_provider(self):
         from providers.nissan.adapter import NissanProvider
+
         p = NissanProvider.__new__(NissanProvider)
         p._client = AsyncMock()
         p._client.region = "US"
@@ -511,6 +535,7 @@ class TestNissanAdapter:
 
     def test_parse_status_full(self):
         from providers.nissan.adapter import NissanProvider
+
         raw = {
             "BatteryStatus": {
                 "SOC": {"Value": 80},
@@ -534,12 +559,14 @@ class TestNissanAdapter:
 
     def test_parse_status_empty(self):
         from providers.nissan.adapter import NissanProvider
+
         result = NissanProvider._parse_status({})
         _assert_normalized(result)
         assert result["battery_percent"] is None
 
     def test_parse_status_no_charge_time(self):
         from providers.nissan.adapter import NissanProvider
+
         raw = {"TimeRequiredToFull": {}}
         result = NissanProvider._parse_status(raw)
         assert result["charge_remaining_minutes"] is None
@@ -547,6 +574,7 @@ class TestNissanAdapter:
     def test_parse_status_battery_no_soc(self):
         """Test when BatteryStatus is a dict but has no SOC."""
         from providers.nissan.adapter import NissanProvider
+
         raw = {"BatteryStatus": {"BatteryChargingStatus": "NOT_CHARGING"}}
         result = NissanProvider._parse_status(raw)
         assert result["battery_percent"] is None
@@ -622,17 +650,13 @@ class TestNissanProviderExtended:
 
     @pytest.mark.asyncio
     async def test_authenticate_auth_error_re_raised(self, provider):
-        provider._client.login = AsyncMock(
-            side_effect=AuthError("bad creds")
-        )
+        provider._client.login = AsyncMock(side_effect=AuthError("bad creds"))
         with pytest.raises(AuthError):
             await provider._do_authenticate()
 
     @pytest.mark.asyncio
     async def test_authenticate_generic_exception_wrapped(self, provider):
-        provider._client.login = AsyncMock(
-            side_effect=Exception("network error")
-        )
+        provider._client.login = AsyncMock(side_effect=Exception("network error"))
         with pytest.raises(AuthError, match="Nissan authentication failed"):
             await provider._do_authenticate()
 
@@ -695,9 +719,7 @@ class TestNissanProviderExtended:
 
     @pytest.mark.asyncio
     async def test_refresh_session_exception(self, provider):
-        provider._client.refresh_session = AsyncMock(
-            side_effect=Exception("error")
-        )
+        provider._client.refresh_session = AsyncMock(side_effect=Exception("error"))
         result = await provider.refresh_session()
         assert result is False
         assert provider.authenticated is False
@@ -782,9 +804,7 @@ class TestNissanProviderDeepCoverage:
     @pytest.mark.asyncio
     async def test_get_vehicle_status_exception(self, provider):
         """get_vehicle_status() wraps Exception in VehicleApiError."""
-        provider._client.get_battery_status = AsyncMock(
-            side_effect=Exception("API down")
-        )
+        provider._client.get_battery_status = AsyncMock(side_effect=Exception("API down"))
         with pytest.raises(VehicleApiError, match="Failed to get Nissan vehicle status"):
             await provider.get_vehicle_status("VIN1")
 
@@ -797,8 +817,8 @@ class TestNissanProviderDeepCoverage:
         assert provider._client.custom_sessionid is None
 
 
-
 # ── Adapter: Commands ───────────────────────────────────────────
+
 
 # Source: tests/test_adapter_commands.py
 class TestNissanProviderCommands:
@@ -807,6 +827,7 @@ class TestNissanProviderCommands:
     @pytest.fixture
     def provider(self):
         from providers.nissan.adapter import NissanProvider
+
         obj = NissanProvider.__new__(NissanProvider)
         obj._authenticated = True
         obj._login_error = None
@@ -874,27 +895,28 @@ class TestNissanProviderCommands:
             await provider.get_vehicle_status(VID)
 
 
-
 # ── Adapter: Status Parsing ─────────────────────────────────────
+
 
 # Source: tests/test_adapter_deep_final.py
 class TestNissanParseStatusDeep:
     def test_parse_and_helpers(self):
         from providers.nissan.adapter import NissanProvider
+
         _make_custom(NissanProvider)
         # Verify it has _parse_status
-        assert hasattr(NissanProvider, '_parse_status')
-
+        assert hasattr(NissanProvider, "_parse_status")
 
 
 # ── Adapter: Error Handling & Auth Guards ───────────────────────
 
+
 # Source: tests/test_adapter_auth_guards.py
 class TestNissanAuthGuardsAndPassthrough:
-
     @pytest.fixture
     def provider(self):
         from providers.nissan.adapter import NissanProvider
+
         p = _make(NissanProvider)
         p._client.region = "US"
         p._client.vin = "TEST"
@@ -905,17 +927,13 @@ class TestNissanAuthGuardsAndPassthrough:
 
     @pytest.mark.asyncio
     async def test_get_vehicle_status_auth_passthrough(self, provider):
-        provider._client.get_battery_status = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.get_battery_status = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.get_vehicle_status(VID)
 
     @pytest.mark.asyncio
     async def test_refresh_vehicle_data_auth_passthrough(self, provider):
-        provider._client.request_battery_status_update = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.request_battery_status_update = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.refresh_vehicle_data(VID)
 
@@ -933,25 +951,19 @@ class TestNissanAuthGuardsAndPassthrough:
 
     @pytest.mark.asyncio
     async def test_start_climate_auth_passthrough(self, provider):
-        provider._client.start_climate = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.start_climate = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.start_climate(VID)
 
     @pytest.mark.asyncio
     async def test_stop_climate_auth_passthrough(self, provider):
-        provider._client.stop_climate = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.stop_climate = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.stop_climate(VID)
 
     @pytest.mark.asyncio
     async def test_start_charge_auth_passthrough(self, provider):
-        provider._client.start_charge = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.start_charge = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.start_charge(VID)
 
@@ -1018,9 +1030,10 @@ class TestNissanHelperEdgeCases:
 
     def test_safe_float_error(self):
         from providers.nissan.adapter import _safe_float
+
         assert _safe_float("bad") is None
 
     def test_safe_int_error(self):
         from providers.nissan.adapter import _safe_int
-        assert _safe_int("bad") is None
 
+        assert _safe_int("bad") is None

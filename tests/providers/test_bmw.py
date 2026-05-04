@@ -66,9 +66,7 @@ class TestBmwAdapterLifecycle:
 
     @pytest.mark.asyncio
     async def test_authenticate_failure_raises_auth_error(self, provider):
-        provider._account.get_vehicles = AsyncMock(
-            side_effect=Exception("connection refused")
-        )
+        provider._account.get_vehicles = AsyncMock(side_effect=Exception("connection refused"))
         with pytest.raises(AuthError, match="BMW authentication failed"):
             await provider._do_authenticate()
         assert provider.authenticated is False
@@ -83,9 +81,7 @@ class TestBmwAdapterLifecycle:
 
     @pytest.mark.asyncio
     async def test_refresh_session_failure(self, provider):
-        provider._account.get_vehicles = AsyncMock(
-            side_effect=Exception("token expired")
-        )
+        provider._account.get_vehicles = AsyncMock(side_effect=Exception("token expired"))
         result = await provider.refresh_session()
         assert result is False
         assert provider.authenticated is False
@@ -314,34 +310,44 @@ class TestBmwAdapterCommands:
     @pytest.mark.asyncio
     async def test_unlock_success(self, provider):
         await provider.unlock(VID)
-        provider._account.vehicles[0].remote_services.trigger_remote_door_unlock.assert_awaited_once()
+        provider._account.vehicles[
+            0
+        ].remote_services.trigger_remote_door_unlock.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_start_climate_success(self, provider):
         await provider.start_climate(VID)
-        provider._account.vehicles[0].remote_services.trigger_remote_air_conditioning.assert_awaited_once()
+        provider._account.vehicles[
+            0
+        ].remote_services.trigger_remote_air_conditioning.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_stop_climate_success(self, provider):
         await provider.stop_climate(VID)
-        provider._account.vehicles[0].remote_services.trigger_remote_air_conditioning_stop.assert_awaited_once()
+        provider._account.vehicles[
+            0
+        ].remote_services.trigger_remote_air_conditioning_stop.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_start_charge_success(self, provider):
         await provider.start_charge(VID)
-        provider._account.vehicles[0].remote_services.trigger_remote_charge_start.assert_awaited_once()
+        provider._account.vehicles[
+            0
+        ].remote_services.trigger_remote_charge_start.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_stop_charge_success(self, provider):
         await provider.stop_charge(VID)
-        provider._account.vehicles[0].remote_services.trigger_remote_charge_stop.assert_awaited_once()
+        provider._account.vehicles[
+            0
+        ].remote_services.trigger_remote_charge_stop.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_set_charge_limits_success(self, provider):
         await provider.set_charge_limits(VID, ac=80, dc=90)
-        provider._account.vehicles[0].remote_services.trigger_remote_charging_profile.assert_awaited_once_with(
-            target_soc=80
-        )
+        provider._account.vehicles[
+            0
+        ].remote_services.trigger_remote_charging_profile.assert_awaited_once_with(target_soc=80)
 
     @pytest.mark.asyncio
     async def test_lock_vehicle_not_found(self, provider):
@@ -350,18 +356,23 @@ class TestBmwAdapterCommands:
 
     @pytest.mark.asyncio
     async def test_lock_wraps_generic_error(self, provider):
-        provider._account.vehicles[0].remote_services.trigger_remote_door_lock.side_effect = RuntimeError("boom")
+        provider._account.vehicles[
+            0
+        ].remote_services.trigger_remote_door_lock.side_effect = RuntimeError("boom")
         with pytest.raises(VehicleApiError, match="BMW lock failed"):
             await provider.lock(VID)
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("method,error_match", [
-        ("unlock", "BMW unlock failed"),
-        ("start_climate", "BMW start climate failed"),
-        ("stop_climate", "BMW stop climate failed"),
-        ("start_charge", "BMW start charge failed"),
-        ("stop_charge", "BMW stop charge failed"),
-    ])
+    @pytest.mark.parametrize(
+        "method,error_match",
+        [
+            ("unlock", "BMW unlock failed"),
+            ("start_climate", "BMW start climate failed"),
+            ("stop_climate", "BMW stop climate failed"),
+            ("start_charge", "BMW start charge failed"),
+            ("stop_charge", "BMW stop charge failed"),
+        ],
+    )
     async def test_command_generic_error(self, method, error_match):
         from providers.bmw.adapter import BmwProvider
 
@@ -821,7 +832,7 @@ class TestBmwAdapterErrorHandling:
         v = MagicMock()
         v.vin = VID
         obj._account.vehicles = [v]
-        with patch.object(BmwProvider, '_parse_status', side_effect=TypeError("bad")):
+        with patch.object(BmwProvider, "_parse_status", side_effect=TypeError("bad")):
             with pytest.raises(VehicleApiError, match="BMW failed to get vehicle status"):
                 await obj.get_vehicle_status(VID)
 

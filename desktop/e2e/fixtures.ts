@@ -66,7 +66,12 @@ const defaultHandler: InvokeHandler = (cmd, args) => {
     case "write_env_file":
       return undefined;
     case "read_env_values":
-      return {};
+      // Return mock OAuth desktop credentials so the wizard can acquire a token
+      // during the Tesla Personal provider setup step.
+      return {
+        OAUTH_DESKTOP_CLIENT_ID: "e2e-client-id",
+        OAUTH_DESKTOP_CLIENT_SECRET: "e2e-client-secret",
+      };
     case "generate_random_hex":
       return "a".repeat((args?.length as number) ?? 32);
     case "acquire_oauth_token":
@@ -89,12 +94,22 @@ const defaultHandler: InvokeHandler = (cmd, args) => {
 
 // ── Fixture ──────────────────────────────────────────────────────────
 
-async function injectTauriMock(page: Page, handler: InvokeHandler = defaultHandler) {
-  await page.addInitScript((handlerSource: string) => {
-    const fn = new Function(`return (${handlerSource})`)() as (cmd: string, args?: Record<string, unknown>) => unknown;
-    const storeByRid = new Map<number, Map<string, unknown>>();
-    const storeRidByPath = new Map<string, number>();
-    let nextRid = 1;
+async function injectTauriMock(page: Page, handler: InvokeHandler = defaultHandler, opts: { setupComplete?: boolean } = {}) {
+  await page.addInitScript(
+    ({ handlerSource, setupComplete }: { handlerSource: string; setupComplete: boolean }) => {
+      const fn = new Function(`return (${handlerSource})`)() as (cmd: string, args?: Record<string, unknown>) => unknown;
+      const storeByRid = new Map<number, Map<string, unknown>>();
+      const storeRidByPath = new Map<string, number>();
+      let nextRid = 1;
+
+      // Pre-populate store with setup_complete if requested
+      if (setupComplete) {
+        const rid = nextRid++;
+        storeRidByPath.set("app-state.json", rid);
+        const m = new Map<string, unknown>();
+        m.set("setup_complete", true);
+        storeByRid.set(rid, m);
+      }
 
     // Polyfill window.__TAURI_INTERNALS__ for the @tauri-apps/api invoke path
     (window as Record<string, unknown>).__TAURI_INTERNALS__ = {
@@ -184,7 +199,7 @@ async function injectTauriMock(page: Page, handler: InvokeHandler = defaultHandl
       set: () => Promise.resolve(),
       save: () => Promise.resolve(),
     };
-  }, handler.toString());
+  }, { handlerSource: handler.toString(), setupComplete: opts.setupComplete ?? false });
 }
 
 // ── API mock routes ───────────────────────────────────────────────────
@@ -231,12 +246,25 @@ const DEFAULT_API_ROUTES: ApiMockRoutes = {
   },
 };
 
-export const test = base.extend<{
+type TestFixtures = {
   mockPage: Page;
+  setupCompletePage: Page;
   withApiMock: (overrides?: Partial<ApiMockRoutes>) => Promise<Page>;
-}>({
+};
+
+export const test = base.extend<TestFixtures>({
   mockPage: async ({ page }, use) => {
     await injectTauriMock(page);
+    await use(page);
+  },
+
+  /**
+   * setupCompletePage — like mockPage but pre-populates the Tauri store with
+   * `setup_complete = true` so the app renders the Dashboard instead of the
+   * Setup Wizard.  Use this for Dashboard / post-setup tests.
+   */
+  setupCompletePage: async ({ page }, use) => {
+    await injectTauriMock(page, defaultHandler, { setupComplete: true });
     await use(page);
   },
 
@@ -249,7 +277,7 @@ export const test = base.extend<{
    * Usage:
    *   test("shows battery level from API", async ({ withApiMock }) => {
    *     const page = await withApiMock({
-   *       "GET /vehicles/*/status": { battery_percent: 91 },
+   *       "GET /vehicles/:id/status": { battery_percent: 91 },
    *     });
    *     await page.goto("/");
    *     await expect(page.getByText("91%")).toBeVisible();

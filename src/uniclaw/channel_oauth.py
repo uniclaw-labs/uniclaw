@@ -37,7 +37,9 @@ class ChannelOAuthClient:
 
     def get_authorization_url(self, redirect_uri: str, state: str) -> str:
         """Return the OAuth2 authorization URL to redirect the user to."""
-        raise NotImplementedError(f"Channel '{self.channel_id}' does not support OAuth2 authorization URL")
+        raise NotImplementedError(
+            f"Channel '{self.channel_id}' does not support OAuth2 authorization URL"
+        )
 
     async def exchange_code(self, code: str, redirect_uri: str) -> dict[str, str]:
         """Exchange an authorization code for tokens.
@@ -67,23 +69,28 @@ class SlackOAuth(ChannelOAuthClient):
     )
 
     def get_authorization_url(self, redirect_uri: str, state: str) -> str:
-        params = urllib.parse.urlencode({
-            "client_id": self.client_id,
-            "scope": self._SCOPES,
-            "redirect_uri": redirect_uri,
-            "state": state,
-        })
+        params = urllib.parse.urlencode(
+            {
+                "client_id": self.client_id,
+                "scope": self._SCOPES,
+                "redirect_uri": redirect_uri,
+                "state": state,
+            }
+        )
         return f"https://slack.com/oauth/v2/authorize?{params}"
 
     async def exchange_code(self, code: str, redirect_uri: str) -> dict[str, str]:
-        async with aiohttp.ClientSession(timeout=_TIMEOUT) as session, session.post(
-            "https://slack.com/api/oauth.v2.access",
-            data={
-                "code": code,
-                "redirect_uri": redirect_uri,
-            },
-            auth=aiohttp.BasicAuth(self.client_id, self.client_secret),
-        ) as resp:
+        async with (
+            aiohttp.ClientSession(timeout=_TIMEOUT) as session,
+            session.post(
+                "https://slack.com/api/oauth.v2.access",
+                data={
+                    "code": code,
+                    "redirect_uri": redirect_uri,
+                },
+                auth=aiohttp.BasicAuth(self.client_id, self.client_secret),
+            ) as resp,
+        ):
             resp.raise_for_status()
             data: dict[str, Any] = await resp.json()
 
@@ -118,11 +125,13 @@ class DiscordOAuth(ChannelOAuthClient):
         return False
 
     def get_authorization_url(self, redirect_uri: str, state: str) -> str:
-        params = urllib.parse.urlencode({
-            "client_id": self.client_id,
-            "scope": "bot",
-            "permissions": _DISCORD_PERMISSIONS,
-        })
+        params = urllib.parse.urlencode(
+            {
+                "client_id": self.client_id,
+                "scope": "bot",
+                "permissions": _DISCORD_PERMISSIONS,
+            }
+        )
         return f"https://discord.com/api/oauth2/authorize?{params}"
 
     async def exchange_code(self, code: str, redirect_uri: str) -> dict[str, str]:
@@ -148,25 +157,30 @@ class WhatsAppBusinessOAuth(ChannelOAuthClient):
     _SCOPES: str = "whatsapp_business_messaging,whatsapp_business_management"
 
     def get_authorization_url(self, redirect_uri: str, state: str) -> str:
-        params = urllib.parse.urlencode({
-            "client_id": self.app_id,
-            "redirect_uri": redirect_uri,
-            "scope": self._SCOPES,
-            "state": state,
-            "response_type": "code",
-        })
+        params = urllib.parse.urlencode(
+            {
+                "client_id": self.app_id,
+                "redirect_uri": redirect_uri,
+                "scope": self._SCOPES,
+                "state": state,
+                "response_type": "code",
+            }
+        )
         return f"https://www.facebook.com/v18.0/dialog/oauth?{params}"
 
     async def exchange_code(self, code: str, redirect_uri: str) -> dict[str, str]:
-        async with aiohttp.ClientSession(timeout=_TIMEOUT) as session, session.get(
-            "https://graph.facebook.com/v18.0/oauth/access_token",
-            params={
-                "client_id": self.app_id,
-                "client_secret": self.app_secret,
-                "redirect_uri": redirect_uri,
-                "code": code,
-            },
-        ) as resp:
+        async with (
+            aiohttp.ClientSession(timeout=_TIMEOUT) as session,
+            session.get(
+                "https://graph.facebook.com/v18.0/oauth/access_token",
+                params={
+                    "client_id": self.app_id,
+                    "client_secret": self.app_secret,
+                    "redirect_uri": redirect_uri,
+                    "code": code,
+                },
+            ) as resp,
+        ):
             resp.raise_for_status()
             data: dict[str, Any] = await resp.json()
 
@@ -202,10 +216,13 @@ class LarkOAuth(ChannelOAuthClient):
 
     async def exchange_code(self, code: str, redirect_uri: str) -> dict[str, str]:
         """Validate Lark App ID + App Secret by fetching a tenant access token."""
-        async with aiohttp.ClientSession(timeout=_TIMEOUT) as session, session.post(
-            "https://open.larksuite.com/open-apis/auth/v3/tenant_access_token/internal",
-            json={"app_id": self.app_id, "app_secret": self.app_secret},
-        ) as resp:
+        async with (
+            aiohttp.ClientSession(timeout=_TIMEOUT) as session,
+            session.post(
+                "https://open.larksuite.com/open-apis/auth/v3/tenant_access_token/internal",
+                json={"app_id": self.app_id, "app_secret": self.app_secret},
+            ) as resp,
+        ):
             resp.raise_for_status()
             data: dict[str, Any] = await resp.json()
 
@@ -245,39 +262,47 @@ def build_channel_oauth_registry(settings: Any) -> ChannelOAuthRegistry:
     slack_id = getattr(settings, "slack_client_id", "")
     slack_secret = settings.get_slack_client_secret() if slack_id else ""
     if slack_id and slack_secret:
-        registry.register(SlackOAuth(
-            channel_id="slack",
-            name="Slack",
-            client_id=slack_id,
-            client_secret=slack_secret,
-        ))
+        registry.register(
+            SlackOAuth(
+                channel_id="slack",
+                name="Slack",
+                client_id=slack_id,
+                client_secret=slack_secret,
+            )
+        )
 
     discord_id = getattr(settings, "discord_client_id", "")
     if discord_id:
-        registry.register(DiscordOAuth(
-            channel_id="discord",
-            name="Discord",
-            client_id=discord_id,
-        ))
+        registry.register(
+            DiscordOAuth(
+                channel_id="discord",
+                name="Discord",
+                client_id=discord_id,
+            )
+        )
 
     meta_id = getattr(settings, "meta_app_id", "")
     meta_secret = settings.get_meta_app_secret() if meta_id else ""
     if meta_id and meta_secret:
-        registry.register(WhatsAppBusinessOAuth(
-            channel_id="whatsapp_business",
-            name="WhatsApp Business",
-            app_id=meta_id,
-            app_secret=meta_secret,
-        ))
+        registry.register(
+            WhatsAppBusinessOAuth(
+                channel_id="whatsapp_business",
+                name="WhatsApp Business",
+                app_id=meta_id,
+                app_secret=meta_secret,
+            )
+        )
 
     lark_app_id = getattr(settings, "lark_app_id", "")
     lark_app_secret = settings.get_lark_app_secret() if lark_app_id else ""
     if lark_app_id and lark_app_secret:
-        registry.register(LarkOAuth(
-            channel_id="lark",
-            name="Lark/Feishu",
-            app_id=lark_app_id,
-            app_secret=lark_app_secret,
-        ))
+        registry.register(
+            LarkOAuth(
+                channel_id="lark",
+                name="Lark/Feishu",
+                app_id=lark_app_id,
+                app_secret=lark_app_secret,
+            )
+        )
 
     return registry

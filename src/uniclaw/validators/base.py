@@ -2,8 +2,6 @@
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from os import environ as env_dict
-from typing import Optional
 
 
 @dataclass
@@ -12,8 +10,8 @@ class CheckResult:
 
     name: str
     passed: bool
-    error: Optional[str] = None
-    details: Optional[str] = None
+    error: str | None = None
+    details: str | None = None
 
     def __repr__(self) -> str:
         status = "✓" if self.passed else "✗"
@@ -27,7 +25,7 @@ class CheckResult:
 
 class ReadinessCheck(ABC):
     """Abstract base for readiness validators.
-    
+
     Each check declares:
     - name: human-readable identifier
     - is_applicable(env): returns True only when relevant env vars are present

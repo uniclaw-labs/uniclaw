@@ -178,9 +178,7 @@ class CupraClient:
         if resp.status == 204:
             return {}  # No content — success for commands
         if resp.status >= 400:
-            raise VehicleApiError(
-                f"CUPRA API error (HTTP {resp.status}): {text[:500]}"
-            )
+            raise VehicleApiError(f"CUPRA API error (HTTP {resp.status}): {text[:500]}")
 
         if not text or text.strip() == "":
             return {}
@@ -188,9 +186,7 @@ class CupraClient:
         try:
             data = json.loads(text)
         except (json.JSONDecodeError, ValueError):
-            raise VehicleApiError(
-                f"Non-JSON response from CUPRA API: {text[:500]}"
-            )
+            raise VehicleApiError(f"Non-JSON response from CUPRA API: {text[:500]}")
 
         # Check for API-level errors
         if isinstance(data, dict):
@@ -288,9 +284,7 @@ class CupraClient:
                 text = await resp.text()
 
                 if resp.status == 401 or resp.status == 400:
-                    raise AuthError(
-                        f"CUPRA login failed (HTTP {resp.status}): invalid credentials"
-                    )
+                    raise AuthError(f"CUPRA login failed (HTTP {resp.status}): invalid credentials")
 
                 # Follow redirect chain to extract authorization code
                 redirect_url = resp.headers.get("Location", "")
@@ -314,8 +308,7 @@ class CupraClient:
                 fragment_params = parse_qs(parsed.fragment)
                 query_params = parse_qs(parsed.query)
                 auth_code = (
-                    fragment_params.get("code", [None])[0]
-                    or query_params.get("code", [None])[0]
+                    fragment_params.get("code", [None])[0] or query_params.get("code", [None])[0]
                 )
 
                 # Also extract id_token from fragment if present
@@ -349,9 +342,7 @@ class CupraClient:
 
         # Step 4: Exchange auth code for tokens
         if not auth_code:
-            raise AuthError(
-                "Failed to obtain authorization code from CUPRA identity"
-            )
+            raise AuthError("Failed to obtain authorization code from CUPRA identity")
 
         token_body = {
             "grant_type": "authorization_code",
@@ -527,9 +518,7 @@ class CupraClient:
 
     # ── Climate Control ─────────────────────────────────────────────
 
-    async def start_climate(
-        self, vin: str, temp: int = 72, defrost: bool = False
-    ) -> dict:
+    async def start_climate(self, vin: str, temp: int = 72, defrost: bool = False) -> dict:
         """Start remote climatisation.
 
         Endpoint: POST /vehicles/{vin}/requests/climatisation
@@ -582,9 +571,7 @@ class CupraClient:
         self.last_request_id = data.get("requestId") or data.get("id")
         return data
 
-    async def set_charge_limits(
-        self, vin: str, ac_limit: int = 90, dc_limit: int = 90
-    ) -> dict:
+    async def set_charge_limits(self, vin: str, ac_limit: int = 90, dc_limit: int = 90) -> dict:
         """Set charge limits.
 
         Endpoint: PUT /vehicles/{vin}/charging/settings
@@ -606,9 +593,7 @@ class CupraClient:
             return True
 
         try:
-            data = await self._get(
-                f"/vehicles/{vin}/requests/{self.last_request_id}/status"
-            )
+            data = await self._get(f"/vehicles/{vin}/requests/{self.last_request_id}/status")
             status = data.get("status", "").upper()
             return status in ("COMPLETED", "SUCCEEDED", "SUCCESSFUL", "FINISHED")
         except VehicleApiError:

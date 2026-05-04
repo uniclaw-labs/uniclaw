@@ -53,9 +53,7 @@ class VehicleRegistry:
     def list_providers(self) -> list[dict]:
         result = []
         for pid, provider in self._providers.items():
-            vehicle_count = sum(
-                1 for vid, p in self._vehicles.items() if p == pid
-            )
+            vehicle_count = sum(1 for vid, p in self._vehicles.items() if p == pid)
             result.append(
                 {
                     "id": pid,

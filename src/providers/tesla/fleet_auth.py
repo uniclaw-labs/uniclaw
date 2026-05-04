@@ -90,7 +90,7 @@ class FleetAPIAuthenticator:
         # becomes "example.com" as Tesla expects.
         for prefix in ("https://", "http://"):
             if domain.startswith(prefix):
-                domain = domain[len(prefix):]
+                domain = domain[len(prefix) :]
         domain = domain.rstrip("/")
 
         partner_token = await self.get_partner_token()
@@ -133,21 +133,21 @@ class FleetAPIAuthenticator:
         # PKCE: random 32-byte verifier → SHA-256 → base64url challenge
         verifier_bytes = base64.urlsafe_b64encode(secrets.token_bytes(32)).rstrip(b"=")
         challenge = (
-            base64.urlsafe_b64encode(hashlib.sha256(verifier_bytes).digest())
-            .rstrip(b"=")
-            .decode()
+            base64.urlsafe_b64encode(hashlib.sha256(verifier_bytes).digest()).rstrip(b"=").decode()
         )
         code_verifier = verifier_bytes.decode()
 
-        params = urlencode({
-            "client_id": self.client_id,
-            "redirect_uri": redirect_uri,
-            "response_type": "code",
-            "scope": _DEFAULT_SCOPE,
-            "state": state,
-            "code_challenge": challenge,
-            "code_challenge_method": "S256",
-        })
+        params = urlencode(
+            {
+                "client_id": self.client_id,
+                "redirect_uri": redirect_uri,
+                "response_type": "code",
+                "scope": _DEFAULT_SCOPE,
+                "state": state,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+            }
+        )
         return f"{_SSO_BASE}/oauth2/v3/authorize?{params}", state, code_verifier
 
     async def exchange_code_for_token(
@@ -209,9 +209,7 @@ class FleetAPIAuthenticator:
             )
 
         if resp.status_code != 200:
-            raise AuthError(
-                f"Tesla token refresh failed ({resp.status_code}): {resp.text[:400]}"
-            )
+            raise AuthError(f"Tesla token refresh failed ({resp.status_code}): {resp.text[:400]}")
 
         data = resp.json()
         if not data.get("access_token"):

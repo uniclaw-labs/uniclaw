@@ -109,6 +109,7 @@ class TestAlreadyAuthenticated:
             if "status" in path:
                 return status_resp
             return vehicles_resp
+
         return _api_get
 
     def test_skips_flow_when_tesla_vehicles_present(self, tmp_path):
@@ -116,10 +117,14 @@ class TestAlreadyAuthenticated:
         env_file.write_text("")
         mod = _load_script()
         with (
-            patch.object(mod, "api_get", self._make_api_get(
-                {"authenticated": True},
-                {"vehicles": [{"provider": "tesla_fleet", "id": "v1"}]},
-            )),
+            patch.object(
+                mod,
+                "api_get",
+                self._make_api_get(
+                    {"authenticated": True},
+                    {"vehicles": [{"provider": "tesla_fleet", "id": "v1"}]},
+                ),
+            ),
             patch.object(mod, "ENV_FILE", env_file),
         ):
             rc = mod.main()
@@ -130,6 +135,7 @@ class TestAlreadyAuthenticated:
         env_file = tmp_path / ".env"
         env_file.write_text("")
         mod = _load_script()
+
         # Simulate: api_get for status returns True, vehicles returns only kia
         def _api_get(path):
             if "status" in path:
@@ -163,7 +169,6 @@ class TestPortInUse:
             if "status" in path:
                 return {"authenticated": False}
             return {"vehicles": []}
-
 
         with (
             patch.object(mod, "api_get", _api_get),
@@ -227,7 +232,9 @@ class TestSuccessfulFlow:
             if "status" in path:
                 return {"authenticated": False}
             if "oauth/url" in path:
-                return {"authorization_url": "https://auth.tesla.com/oauth2/v3/authorize?client_id=x"}
+                return {
+                    "authorization_url": "https://auth.tesla.com/oauth2/v3/authorize?client_id=x"
+                }
             return {"vehicles": []}
 
         def _api_post(path, body):
@@ -235,23 +242,35 @@ class TestSuccessfulFlow:
             assert "code=" in body["callback_url"]
             return {"access_token": "acc_tok_123", "refresh_token": "ref_tok_456"}
 
-
         def _fake_socket_ctx():
             class FakeSrv:
                 def __enter__(self):
                     return self
+
                 def __exit__(self, *a):
                     return False
-                def setsockopt(self, *a): pass
-                def bind(self, *a): pass
-                def listen(self, *a): pass
-                def settimeout(self, *a): pass
+
+                def setsockopt(self, *a):
+                    pass
+
+                def bind(self, *a):
+                    pass
+
+                def listen(self, *a):
+                    pass
+
+                def settimeout(self, *a):
+                    pass
+
                 def accept(self):
                     conn = MagicMock()
-                    conn.recv.return_value = b"GET /callback?code=abc&state=xyz HTTP/1.1\r\nHost: localhost\r\n\r\n"
+                    conn.recv.return_value = (
+                        b"GET /callback?code=abc&state=xyz HTTP/1.1\r\nHost: localhost\r\n\r\n"
+                    )
                     conn.sendall = MagicMock()
                     conn.close = MagicMock()
                     return conn, ("127.0.0.1", 54321)
+
             return FakeSrv()
 
         with (

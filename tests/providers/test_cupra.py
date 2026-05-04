@@ -21,12 +21,27 @@ from uniclaw.errors import AuthError, VehicleApiError
 # -- Shared helpers --------------------------------------------------------
 
 EXPECTED_STATUS_KEYS_LOCAL = {
-    "battery_percent", "is_charging", "is_plugged_in", "battery_preconditioning",
-    "charge_remaining_minutes", "charge_limits", "ev_range_miles",
-    "fuel_range_miles", "total_range_miles", "doors_locked", "doors",
-    "engine_on", "climate_on", "climate_temp", "defrost_on", "location",
-    "odometer", "battery_12v_percent", "tire_pressure_warning",
-    "low_fuel_light", "last_synced",
+    "battery_percent",
+    "is_charging",
+    "is_plugged_in",
+    "battery_preconditioning",
+    "charge_remaining_minutes",
+    "charge_limits",
+    "ev_range_miles",
+    "fuel_range_miles",
+    "total_range_miles",
+    "doors_locked",
+    "doors",
+    "engine_on",
+    "climate_on",
+    "climate_temp",
+    "defrost_on",
+    "location",
+    "odometer",
+    "battery_12v_percent",
+    "tire_pressure_warning",
+    "low_fuel_light",
+    "last_synced",
 }
 EXPECTED_DOOR_KEYS_LOCAL = {"front_left", "front_right", "back_left", "back_right", "trunk", "hood"}
 
@@ -66,7 +81,6 @@ def _make_custom_provider(cls, *, authenticated=True):
     obj._login_error = None
     obj._client = AsyncMock()
     return obj
-
 
 
 import json
@@ -122,6 +136,7 @@ def _make(cls, *, authenticated=True):
 
 # ── Client Tests ────────────────────────────────────────────────
 
+
 # Source: tests/test_custom_clients.py
 class TestCupraClient:
     """CUPRA-specific tests: multi-step VW OAuth2, refresh, commands."""
@@ -130,6 +145,7 @@ class TestCupraClient:
     def client(self):
         with patch("providers.cupra.client._build_ssl_context", return_value=MagicMock()):
             from providers.cupra.client import CupraClient
+
             c = CupraClient("user", "pass")
             c._last_request_time = 0
             return c
@@ -138,10 +154,15 @@ class TestCupraClient:
     async def test_login_implicit_flow(self, client):
         """Login via implicit flow sets tokens directly."""
         from providers.cupra.client import REDIRECT_URI
+
         # Mock at a higher level: set tokens as the implicit flow would
         init_resp = MockResponse(200, text='<input name="csrf" value="csrf-val">')
         init_resp.url = "https://identity.vwgroup.io/oidc/v1/authorize"
-        login_resp = MockResponse(302, text="", headers={"Location": f"{REDIRECT_URI}#access_token=imp-tok&expires_in=3600"})
+        login_resp = MockResponse(
+            302,
+            text="",
+            headers={"Location": f"{REDIRECT_URI}#access_token=imp-tok&expires_in=3600"},
+        )
         # The redirect chain leads back to REDIRECT_URI with tokens
         redirect_resp = MockResponse(302, text="", headers={"Location": ""})
         session = make_multi_response_session([init_resp, login_resp, redirect_resp])
@@ -152,7 +173,7 @@ class TestCupraClient:
     @pytest.mark.asyncio
     async def test_login_failure_401(self, client):
         """Login raises AuthError on 401."""
-        init_resp = MockResponse(200, text='<html></html>')
+        init_resp = MockResponse(200, text="<html></html>")
         init_resp.url = "https://identity.vwgroup.io/oidc/v1/authorize"
         login_resp = MockResponse(401, text="Invalid")
         session = make_multi_response_session([init_resp, login_resp])
@@ -163,9 +184,10 @@ class TestCupraClient:
     @pytest.mark.asyncio
     async def test_refresh_access_token_success(self, client):
         client._refresh_token = "ref"
-        session = make_mock_session(200, json_data={
-            "access_token": "new-tok", "refresh_token": "new-ref", "expires_in": 3600
-        })
+        session = make_mock_session(
+            200,
+            json_data={"access_token": "new-tok", "refresh_token": "new-ref", "expires_in": 3600},
+        )
         client._session = session
         await client._refresh_access_token()
         assert client._access_token == "new-tok"
@@ -298,14 +320,18 @@ class TestCupraClient:
     @pytest.mark.asyncio
     async def test_handle_response_api_error_in_body(self, client):
         """API-level error key triggers VehicleApiError."""
-        resp = MockResponse(200, json_data={"error": "some_error", "error_description": "bad stuff"})
+        resp = MockResponse(
+            200, json_data={"error": "some_error", "error_description": "bad stuff"}
+        )
         with pytest.raises(VehicleApiError, match="bad stuff"):
             await client._handle_response(resp)
 
     @pytest.mark.asyncio
     async def test_handle_response_auth_error_in_body(self, client):
         """API-level auth error triggers AuthError."""
-        resp = MockResponse(200, json_data={"error": "token_expired", "error_description": "auth token expired"})
+        resp = MockResponse(
+            200, json_data={"error": "token_expired", "error_description": "auth token expired"}
+        )
         with pytest.raises(AuthError, match="auth"):
             await client._handle_response(resp)
 
@@ -316,6 +342,7 @@ class TestCupraClient_ClientDeep1:
 
     def _make(self):
         from providers.cupra.client import _DEFAULT_CLIENT_ID, CupraClient
+
         c = _make_client(CupraClient)
         c.username = "user"
         c.password = "pass"
@@ -328,6 +355,7 @@ class TestCupraClient_ClientDeep1:
     # -- Lines 51-52: _build_ssl_context
     def test_build_ssl_context(self):
         from providers.cupra.client import _build_ssl_context
+
         ctx = _build_ssl_context()
         # With patch, returns our mock
         assert ctx is _mock_ssl
@@ -428,7 +456,9 @@ class TestCupraClient_ClientDeep1:
         # Step 1: GET authorize returns form HTML
         step1 = MockResponse(200, text=form_html, headers={"Location": ""})
         # Step 2: POST login returns redirect with code in fragment
-        redirect_uri = "cupra://identity-kit/login#code=AUTH_CODE&id_token=IDT&access_token=AT&expires_in=3600"
+        redirect_uri = (
+            "cupra://identity-kit/login#code=AUTH_CODE&id_token=IDT&access_token=AT&expires_in=3600"
+        )
         step2 = MockResponse(302, text="", headers={"Location": redirect_uri})
 
         session = make_multi_response_session([step1, step2])
@@ -530,12 +560,17 @@ class TestCupraClient_ClientDeep1:
         final_uri = "cupra://identity-kit/login?code=FINAL_CODE"
         step4 = MockResponse(302, text="", headers={"Location": final_uri})
         # Step 5: Token exchange returns tokens
-        token_resp = MockResponse(200, text=json.dumps({
-            "access_token": "FINAL_AT",
-            "refresh_token": "FINAL_RT",
-            "id_token": "FINAL_IDT",
-            "expires_in": 3600,
-        }))
+        token_resp = MockResponse(
+            200,
+            text=json.dumps(
+                {
+                    "access_token": "FINAL_AT",
+                    "refresh_token": "FINAL_RT",
+                    "id_token": "FINAL_IDT",
+                    "expires_in": 3600,
+                }
+            ),
+        )
 
         session = make_multi_response_session([step1, step2, step3, step4, token_resp])
         c._session = session
@@ -554,7 +589,9 @@ class TestCupraClient_ClientDeep1:
         c._refresh_token = None
 
         step1 = MockResponse(200, text="<html></html>")
-        step2 = MockResponse(302, text="", headers={"Location": "https://redirect.example.com/step"})
+        step2 = MockResponse(
+            302, text="", headers={"Location": "https://redirect.example.com/step"}
+        )
 
         call_count = 0
 
@@ -901,8 +938,8 @@ class TestCupraClient_ClientDeep1:
             await c.login()
 
 
-
 # ── Adapter: Lifecycle & Discovery ──────────────────────────────
+
 
 # Source: tests/test_providers_adapters.py
 class TestCupraProvider:
@@ -953,6 +990,7 @@ class TestCupraProvider:
 class TestCupraAdapter:
     def _make_provider(self):
         from providers.cupra.adapter import CupraProvider
+
         p = CupraProvider.__new__(CupraProvider)
         p._client = AsyncMock()
         p._client._access_token = "tok"
@@ -963,6 +1001,7 @@ class TestCupraAdapter:
 
     def test_parse_status_full(self):
         from providers.cupra.adapter import CupraProvider
+
         status = {
             "vehicleStatus": {
                 "batteryStatus": {
@@ -1016,23 +1055,27 @@ class TestCupraAdapter:
 
     def test_parse_status_empty(self):
         from providers.cupra.adapter import CupraProvider
+
         result = CupraProvider._parse_status({}, {})
         _assert_normalized(result)
 
     def test_parse_status_lock_status_string(self):
         from providers.cupra.adapter import CupraProvider
+
         status = {"vehicleStatus": {"lockStatus": "LOCKED"}}
         result = CupraProvider._parse_status(status, {})
         assert result["doors_locked"] is True
 
     def test_parse_status_lock_status_other(self):
         from providers.cupra.adapter import CupraProvider
+
         status = {"vehicleStatus": {"lockStatus": 123}}
         result = CupraProvider._parse_status(status, {})
         assert result["doors_locked"] is False
 
     def test_parse_status_doors_not_dict(self):
         from providers.cupra.adapter import CupraProvider
+
         status = {"vehicleStatus": {"doorStatus": "unknown"}}
         result = CupraProvider._parse_status(status, {})
         assert result["doors"]["front_left"] == 0
@@ -1040,6 +1083,7 @@ class TestCupraAdapter:
     def test_parse_status_temp_celsius(self):
         """Test temperature < 100 means actual Celsius."""
         from providers.cupra.adapter import CupraProvider
+
         status = {"vehicleStatus": {"climatisationStatus": {"targetTemperature": 22}}}
         result = CupraProvider._parse_status(status, {})
         # 22C -> ~72F
@@ -1047,12 +1091,14 @@ class TestCupraAdapter:
 
     def test_parse_status_tire_warning_string(self):
         from providers.cupra.adapter import CupraProvider
+
         status = {"vehicleStatus": {"tirePressure": {"fl": "LOW"}}}
         result = CupraProvider._parse_status(status, {})
         assert result["tire_pressure_warning"] is True
 
     def test_parse_status_ev_only_range(self):
         from providers.cupra.adapter import CupraProvider
+
         status = {"vehicleStatus": {"batteryStatus": {"cruisingRangeElectric_km": 200}}}
         result = CupraProvider._parse_status(status, {})
         assert result["ev_range_miles"] is not None
@@ -1060,6 +1106,7 @@ class TestCupraAdapter:
 
     def test_parse_status_fuel_only_range(self):
         from providers.cupra.adapter import CupraProvider
+
         status = {"vehicleStatus": {"fuelRange_km": 300}}
         result = CupraProvider._parse_status(status, {})
         assert result["fuel_range_miles"] is not None
@@ -1142,17 +1189,13 @@ class TestCupraProviderExtended:
 
     @pytest.mark.asyncio
     async def test_authenticate_auth_error_re_raised(self, provider):
-        provider._client.login = AsyncMock(
-            side_effect=AuthError("bad creds")
-        )
+        provider._client.login = AsyncMock(side_effect=AuthError("bad creds"))
         with pytest.raises(AuthError, match="bad creds"):
             await provider._do_authenticate()
 
     @pytest.mark.asyncio
     async def test_authenticate_generic_exception_wrapped(self, provider):
-        provider._client.login = AsyncMock(
-            side_effect=Exception("network error")
-        )
+        provider._client.login = AsyncMock(side_effect=Exception("network error"))
         with pytest.raises(AuthError, match="CUPRA authentication failed"):
             await provider._do_authenticate()
 
@@ -1199,9 +1242,7 @@ class TestCupraProviderExtended:
                 }
             }
         )
-        provider._client.get_vehicle_position = AsyncMock(
-            return_value={"lat": 48.2, "lng": 16.3}
-        )
+        provider._client.get_vehicle_position = AsyncMock(return_value={"lat": 48.2, "lng": 16.3})
         status = await provider.get_vehicle_status("VIN123")
         _assert_normalized_status(status)
         assert status["battery_percent"] == 65
@@ -1228,9 +1269,7 @@ class TestCupraProviderExtended:
 
     @pytest.mark.asyncio
     async def test_refresh_session_exception(self, provider):
-        provider._client.refresh_session = AsyncMock(
-            side_effect=Exception("error")
-        )
+        provider._client.refresh_session = AsyncMock(side_effect=Exception("error"))
         result = await provider.refresh_session()
         assert result is False
         assert provider.authenticated is False
@@ -1249,8 +1288,8 @@ class TestCupraProviderExtended:
         assert provider._client._access_token is None
 
 
-
 # ── Adapter: Commands ───────────────────────────────────────────
+
 
 # Source: tests/test_adapter_commands.py
 class TestCupraProviderCommands:
@@ -1259,6 +1298,7 @@ class TestCupraProviderCommands:
     @pytest.fixture
     def provider(self):
         from providers.cupra.adapter import CupraProvider
+
         return _make_custom_provider(CupraProvider)
 
     @pytest.mark.asyncio
@@ -1280,9 +1320,7 @@ class TestCupraProviderCommands:
     @pytest.mark.asyncio
     async def test_start_climate_success(self, provider):
         await provider.start_climate(VID, temp=70, defrost=True)
-        provider._client.start_climate.assert_awaited_once_with(
-            VID, temp=70, defrost=True
-        )
+        provider._client.start_climate.assert_awaited_once_with(VID, temp=70, defrost=True)
 
     @pytest.mark.asyncio
     async def test_stop_climate_success(self, provider):
@@ -1302,9 +1340,7 @@ class TestCupraProviderCommands:
     @pytest.mark.asyncio
     async def test_set_charge_limits_success(self, provider):
         await provider.set_charge_limits(VID, ac=80, dc=90)
-        provider._client.set_charge_limits.assert_awaited_once_with(
-            VID, ac_limit=80, dc_limit=90
-        )
+        provider._client.set_charge_limits.assert_awaited_once_with(VID, ac_limit=80, dc_limit=90)
 
     @pytest.mark.asyncio
     async def test_lock_wraps_generic_error(self, provider):
@@ -1449,9 +1485,19 @@ class TestCupraAdapterCommands:
 
         raw_status = {
             "vehicleStatus": {
-                "batteryStatus": {"currentSOC_pct": 75, "chargingState": "CHARGING", "plugState": "CONNECTED"},
-                "doorStatus": {"frontLeft": "CLOSED", "frontRight": "CLOSED", "rearLeft": "CLOSED",
-                               "rearRight": "CLOSED", "trunk": "CLOSED", "hood": "CLOSED"},
+                "batteryStatus": {
+                    "currentSOC_pct": 75,
+                    "chargingState": "CHARGING",
+                    "plugState": "CONNECTED",
+                },
+                "doorStatus": {
+                    "frontLeft": "CLOSED",
+                    "frontRight": "CLOSED",
+                    "rearLeft": "CLOSED",
+                    "rearRight": "CLOSED",
+                    "trunk": "CLOSED",
+                    "hood": "CLOSED",
+                },
                 "lockStatus": {"lockState": "LOCKED"},
                 "climatisationStatus": {"climatisationState": "OFF"},
                 "carCapturedTimestamp": "2026-02-20T12:00:00Z",
@@ -1470,26 +1516,27 @@ class TestCupraAdapterCommands:
         _assert_normalized_status(status)
 
 
-
 # ── Adapter: Status Parsing ─────────────────────────────────────
+
 
 # Source: tests/test_adapter_deep_final.py
 class TestCupraParseStatusDeep:
     def test_parse_and_helpers(self):
         from providers.cupra.adapter import CupraProvider
-        _make_custom(CupraProvider)
-        assert hasattr(CupraProvider, '_parse_status')
 
+        _make_custom(CupraProvider)
+        assert hasattr(CupraProvider, "_parse_status")
 
 
 # ── Adapter: Error Handling & Auth Guards ───────────────────────
 
+
 # Source: tests/test_adapter_auth_guards.py
 class TestCupraAuthGuardsAndPassthrough:
-
     @pytest.fixture
     def provider(self):
         from providers.cupra.adapter import CupraProvider
+
         p = _make(CupraProvider)
         p._client._access_token = "tok"
         p._client._token_expiry = 0
@@ -1499,26 +1546,20 @@ class TestCupraAuthGuardsAndPassthrough:
     @pytest.mark.asyncio
     async def test_get_vehicle_status_position_fails(self, provider):
         provider._client.get_vehicle_status = AsyncMock(return_value={})
-        provider._client.get_vehicle_position = AsyncMock(
-            side_effect=RuntimeError("no pos")
-        )
+        provider._client.get_vehicle_position = AsyncMock(side_effect=RuntimeError("no pos"))
         result = await provider.get_vehicle_status(VID)
         assert isinstance(result, dict)
 
     # AuthError passthrough
     @pytest.mark.asyncio
     async def test_get_vehicle_status_auth_passthrough(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.get_vehicle_status(VID)
 
     @pytest.mark.asyncio
     async def test_refresh_vehicle_data_auth_passthrough(self, provider):
-        provider._client.request_vehicle_data_sync = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.request_vehicle_data_sync = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.refresh_vehicle_data(VID)
 
@@ -1536,41 +1577,31 @@ class TestCupraAuthGuardsAndPassthrough:
 
     @pytest.mark.asyncio
     async def test_start_climate_auth_passthrough(self, provider):
-        provider._client.start_climate = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.start_climate = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.start_climate(VID)
 
     @pytest.mark.asyncio
     async def test_stop_climate_auth_passthrough(self, provider):
-        provider._client.stop_climate = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.stop_climate = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.stop_climate(VID)
 
     @pytest.mark.asyncio
     async def test_start_charge_auth_passthrough(self, provider):
-        provider._client.start_charge = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.start_charge = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.start_charge(VID)
 
     @pytest.mark.asyncio
     async def test_stop_charge_auth_passthrough(self, provider):
-        provider._client.stop_charge = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.stop_charge = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.stop_charge(VID)
 
     @pytest.mark.asyncio
     async def test_set_charge_limits_auth_passthrough(self, provider):
-        provider._client.set_charge_limits = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.set_charge_limits = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.set_charge_limits(VID, 80, 90)
 
@@ -1593,21 +1624,25 @@ class TestCupraHelperEdgeCases:
 
     def test_safe_int_error(self):
         from providers.cupra.adapter import _safe_int
+
         assert _safe_int("bad") is None
 
     def test_safe_float_error(self):
         from providers.cupra.adapter import _safe_float
+
         assert _safe_float("bad") is None
 
     def test_door_state_bool_true(self):
         from providers.cupra.adapter import _door_state
+
         assert _door_state(True) == 1
 
     def test_door_state_int_nonzero(self):
         from providers.cupra.adapter import _door_state
+
         assert _door_state(1) == 1
 
     def test_door_state_int_zero(self):
         from providers.cupra.adapter import _door_state
-        assert _door_state(0) == 0
 
+        assert _door_state(0) == 0

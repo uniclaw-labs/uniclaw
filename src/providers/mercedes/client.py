@@ -98,16 +98,12 @@ class MercedesClient:
             data = json.loads(text)
         except (json.JSONDecodeError, ValueError):
             if resp.status >= 400:
-                raise VehicleApiError(
-                    f"Mercedes API error (HTTP {resp.status}): {text[:500]}"
-                )
+                raise VehicleApiError(f"Mercedes API error (HTTP {resp.status}): {text[:500]}")
             return {}
 
         if resp.status >= 400:
             error_msg = data.get("reason", data.get("error_description", str(data)))
-            raise VehicleApiError(
-                f"Mercedes API error (HTTP {resp.status}): {error_msg}"
-            )
+            raise VehicleApiError(f"Mercedes API error (HTTP {resp.status}): {error_msg}")
 
         return data
 
@@ -221,8 +217,7 @@ class MercedesClient:
         """Ensure we have a valid token, refreshing if needed."""
         if not self.is_token_valid and not await self.refresh_auth():
             raise AuthError(
-                "Mercedes session expired and refresh failed. "
-                "Re-authorization required."
+                "Mercedes session expired and refresh failed. Re-authorization required."
             )
 
     # ── API Requests ────────────────────────────────────────────────
@@ -231,9 +226,7 @@ class MercedesClient:
         await self._ensure_auth()
         session = await self._ensure_session()
         logger.debug("GET %s", url)
-        async with session.get(
-            url, headers=self._auth_headers(), ssl=self._ssl
-        ) as resp:
+        async with session.get(url, headers=self._auth_headers(), ssl=self._ssl) as resp:
             return await self._handle_response(resp)
 
     async def _post(self, url: str, body: dict | None = None) -> dict:
@@ -260,33 +253,23 @@ class MercedesClient:
 
     async def get_electric_vehicle_status(self, vin: str) -> dict:
         """Get EV-specific status (battery, charging, range)."""
-        return await self._get(
-            f"{MB_VEHICLE_API}/{vin}/containers/electricvehicle"
-        )
+        return await self._get(f"{MB_VEHICLE_API}/{vin}/containers/electricvehicle")
 
     async def get_fuel_status(self, vin: str) -> dict:
         """Get fuel status (range, fuel level)."""
-        return await self._get(
-            f"{MB_VEHICLE_API}/{vin}/containers/fuelstatus"
-        )
+        return await self._get(f"{MB_VEHICLE_API}/{vin}/containers/fuelstatus")
 
     async def get_vehicle_lock_status(self, vin: str) -> dict:
         """Get vehicle lock and door status."""
-        return await self._get(
-            f"{MB_VEHICLE_API}/{vin}/containers/vehiclelock"
-        )
+        return await self._get(f"{MB_VEHICLE_API}/{vin}/containers/vehiclelock")
 
     async def get_vehicle_location(self, vin: str) -> dict:
         """Get vehicle location."""
-        return await self._get(
-            f"{MB_VEHICLE_API}/{vin}/containers/vehiclelocation"
-        )
+        return await self._get(f"{MB_VEHICLE_API}/{vin}/containers/vehiclelocation")
 
     async def get_pay_as_you_drive(self, vin: str) -> dict:
         """Get pay-as-you-drive (odometer) data."""
-        return await self._get(
-            f"{MB_VEHICLE_API}/{vin}/containers/payasyoudrive"
-        )
+        return await self._get(f"{MB_VEHICLE_API}/{vin}/containers/payasyoudrive")
 
     async def get_vehicle_status(self, vin: str) -> dict:
         """Get combined vehicle status from multiple containers."""
@@ -349,9 +332,7 @@ class MercedesClient:
         logger.info("Mercedes precondition stop sent for %s", vin)
         return data
 
-    async def configure_precondition(
-        self, vin: str, temp_celsius: float = 22.0
-    ) -> dict:
+    async def configure_precondition(self, vin: str, temp_celsius: float = 22.0) -> dict:
         """Configure pre-conditioning temperature."""
         body = {
             "precondTemperature": {

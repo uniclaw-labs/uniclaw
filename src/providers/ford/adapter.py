@@ -1,6 +1,5 @@
 """Ford provider -- wraps FordPassClient into VehicleProvider."""
 
-
 from providers._utils import safe_float as _safe_float
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
@@ -9,6 +8,7 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 from .client import FordPassClient
 
 logger = get_logger(__name__)
+
 
 class FordProvider(VehicleProvider):
     """VehicleProvider implementation for Ford (FordPass)."""
@@ -204,9 +204,7 @@ class FordProvider(VehicleProvider):
         except Exception as e:
             raise VehicleApiError(f"Ford stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         try:
             await self._client.set_charge_limits(vehicle_id, ac_limit=ac, dc_limit=dc)
         except VehicleApiError:
@@ -248,7 +246,11 @@ class FordProvider(VehicleProvider):
                 battery_percent = None
 
         charging_status = _safe_get(vs, "chargingStatus", "value")
-        is_charging = charging_status in ("ChargingAC", "ChargingDC", "Charging") if charging_status else False
+        is_charging = (
+            charging_status in ("ChargingAC", "ChargingDC", "Charging")
+            if charging_status
+            else False
+        )
 
         plug_status = _safe_get(vs, "plugStatus", "value")
         is_plugged_in = plug_status == "Connected" if plug_status else False
@@ -309,7 +311,9 @@ class FordProvider(VehicleProvider):
 
         # Low fuel
         fuel = vs.get("fuel", {})
-        _safe_get(fuel, "fuelLevel") is not None and _safe_float(_safe_get(fuel, "fuelLevel")) is not None
+        _safe_get(fuel, "fuelLevel") is not None and _safe_float(
+            _safe_get(fuel, "fuelLevel")
+        ) is not None
         fuel_level = _safe_float(_safe_get(fuel, "fuelLevel"))
         low_fuel_light = fuel_level is not None and fuel_level < 10
 
@@ -349,7 +353,9 @@ class FordProvider(VehicleProvider):
             "last_synced": vs.get("lastRefresh", vs.get("serverTime")),
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _safe_get(data: dict, *keys):
     """Safely traverse nested dicts."""
@@ -361,6 +367,7 @@ def _safe_get(data: dict, *keys):
         if data is None:
             return None
     return data
+
 
 def _door_open(value) -> int:
     """Convert Ford door status string to 0 (closed) / 1 (open)."""

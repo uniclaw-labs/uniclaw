@@ -48,8 +48,10 @@ PROVIDERS_WRITE_AUTH_HEADER = _make_providers_write_header()
 
 # -- App state access ---------------------------------------------------------
 
+
 def _app():
     import uniclaw.main as main_mod
+
     return main_mod.app
 
 
@@ -188,10 +190,12 @@ class TestTeslaFleetOAuthCallback:
         _app().state.tesla_fleet_code_verifier = "verifier"
 
         mock_auth = MagicMock()
-        mock_auth.exchange_code_for_token = AsyncMock(return_value={
-            "access_token": "acc_123",
-            "refresh_token": "ref_456",
-        })
+        mock_auth.exchange_code_for_token = AsyncMock(
+            return_value={
+                "access_token": "acc_123",
+                "refresh_token": "ref_456",
+            }
+        )
         mock_provider = MagicMock()
         mock_provider.authenticate = AsyncMock(return_value=True)
 
@@ -201,7 +205,9 @@ class TestTeslaFleetOAuthCallback:
         ):
             resp = await client.post(
                 "/providers/tesla_fleet/auth/oauth/callback",
-                json={"callback_url": "http://localhost:8085/callback?code=auth_code&state=good_state"},
+                json={
+                    "callback_url": "http://localhost:8085/callback?code=auth_code&state=good_state"
+                },
                 headers=PROVIDERS_WRITE_AUTH_HEADER,
             )
 
@@ -219,9 +225,12 @@ class TestTeslaFleetOAuthCallback:
         _app().state.tesla_fleet_code_verifier = "v"
 
         mock_auth = MagicMock()
-        mock_auth.exchange_code_for_token = AsyncMock(return_value={
-            "access_token": "a", "refresh_token": "r",
-        })
+        mock_auth.exchange_code_for_token = AsyncMock(
+            return_value={
+                "access_token": "a",
+                "refresh_token": "r",
+            }
+        )
         mock_provider = MagicMock()
         mock_provider.authenticate = AsyncMock(return_value=True)
 

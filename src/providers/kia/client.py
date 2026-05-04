@@ -107,9 +107,7 @@ class KiaClient:
             await self._session.close()
 
     def _headers(self, vehicle_key: str | None = None) -> dict[str, str]:
-        utc_offset = round(
-            datetime.now(UTC).astimezone().utcoffset().total_seconds() / 3600
-        )
+        utc_offset = round(datetime.now(UTC).astimezone().utcoffset().total_seconds() / 3600)
         client_uuid = str(uuid.uuid5(uuid.NAMESPACE_DNS, self.device_id))
         headers = {
             "content-type": "application/json;charset=utf-8",
@@ -153,9 +151,7 @@ class KiaClient:
             headers.update(extra_headers)
         url = API_URL_BASE + endpoint
         logger.debug("POST %s", url)
-        async with session.post(
-            url, json=body or {}, headers=headers, ssl=self._ssl
-        ) as resp:
+        async with session.post(url, json=body or {}, headers=headers, ssl=self._ssl) as resp:
             return await self._handle_response(resp)
 
     async def _get(
@@ -184,7 +180,9 @@ class KiaClient:
         try:
             data = json.loads(text)
         except (json.JSONDecodeError, ValueError):
-            logger.error("Non-JSON response (ct=%s): %s", resp_headers.get("content-type"), text[:500])
+            logger.error(
+                "Non-JSON response (ct=%s): %s", resp_headers.get("content-type"), text[:500]
+            )
             raise AuthError(f"Non-JSON response (status {resp.status})")
 
         # Attach response headers so callers can read sid, rmtoken, xid
@@ -279,9 +277,7 @@ class KiaClient:
         headers = self._otp_headers()
         url = API_URL_BASE + "cmm/sendOTP"
         logger.debug("POST %s (OTP send)", url)
-        async with session.post(
-            url, json={}, headers=headers, ssl=self._ssl
-        ) as resp:
+        async with session.post(url, json={}, headers=headers, ssl=self._ssl) as resp:
             data = await self._handle_response(resp)
         return data.get("payload", {})
 
@@ -292,9 +288,7 @@ class KiaClient:
         url = API_URL_BASE + "cmm/verifyOTP"
         body = {"otp": otp_code}
         logger.info("POST %s (OTP verify)", url)
-        async with session.post(
-            url, json=body, headers=headers, ssl=self._ssl
-        ) as resp:
+        async with session.post(url, json=body, headers=headers, ssl=self._ssl) as resp:
             data = await self._handle_response(resp)
 
         resp_headers = data.get("_resp_headers", {})
@@ -321,9 +315,7 @@ class KiaClient:
         headers["rmtoken"] = rmtoken
         url = API_URL_BASE + "prof/authUser"
         logger.debug("POST %s (complete login with OTP)", url)
-        async with session.post(
-            url, json=body, headers=headers, ssl=self._ssl
-        ) as resp:
+        async with session.post(url, json=body, headers=headers, ssl=self._ssl) as resp:
             data = await self._handle_response(resp)
 
         resp_headers = data.get("_resp_headers", {})
@@ -415,9 +407,7 @@ class KiaClient:
     async def request_vehicle_data_sync(self, vehicle_id: str) -> dict:
         """Force the vehicle to upload fresh data (wakes the car)."""
         vk = self.find_vehicle_key(vehicle_id)
-        data = await self._post(
-            "rems/rvs", {"requestType": 0}, vehicle_key=vk
-        )
+        data = await self._post("rems/rvs", {"requestType": 0}, vehicle_key=vk)
         payload = data.get("payload", {})
         self.last_action = payload
         return payload
@@ -486,9 +476,7 @@ class KiaClient:
                 "rearRightSeat": _seat_payload(right_rear_seat),
             }
 
-        data = await self._post(
-            "rems/start", {"remoteClimate": remote_climate}, vehicle_key=vk
-        )
+        data = await self._post("rems/start", {"remoteClimate": remote_climate}, vehicle_key=vk)
         payload = data.get("payload", {})
         self.last_action = payload
         return payload
@@ -504,9 +492,7 @@ class KiaClient:
 
     async def start_charge(self, vehicle_id: str) -> dict:
         vk = self.find_vehicle_key(vehicle_id)
-        data = await self._post(
-            "evc/charge", {"chargeRatio": 100}, vehicle_key=vk
-        )
+        data = await self._post("evc/charge", {"chargeRatio": 100}, vehicle_key=vk)
         payload = data.get("payload", {})
         self.last_action = payload
         return payload
@@ -560,6 +546,7 @@ class KiaClient:
         plaintext = json.dumps(data)
         if encryption_key:
             from cryptography.fernet import Fernet
+
             payload = Fernet(encryption_key).encrypt(plaintext.encode()).decode()
             # Wrap in a single-key JSON so load_session can detect encryption
             content = json.dumps({"enc": payload})
@@ -572,7 +559,8 @@ class KiaClient:
             logger.warning(
                 "Could not set file permissions on %s: %s "
                 "(session file may be readable by other users)",
-                path, e,
+                path,
+                e,
             )
         logger.info("Session saved to %s (encrypted=%s)", path, bool(encryption_key))
 
@@ -594,6 +582,7 @@ class KiaClient:
             if "enc" in raw:
                 if encryption_key:
                     from cryptography.fernet import Fernet
+
                     try:
                         plaintext = Fernet(encryption_key).decrypt(raw["enc"].encode()).decode()
                         raw = json.loads(plaintext)
@@ -601,7 +590,9 @@ class KiaClient:
                         logger.warning("Could not decrypt session file %s: %s — ignoring", path, e)
                         raw = {}
                 else:
-                    logger.warning("Session file %s is encrypted but no key provided — ignoring", path)
+                    logger.warning(
+                        "Session file %s is encrypted but no key provided — ignoring", path
+                    )
                     raw = {}
             device_id = raw.get("device_id")
             refresh_token = raw.get("refresh_token")

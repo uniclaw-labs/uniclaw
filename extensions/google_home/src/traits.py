@@ -72,15 +72,15 @@ async def handle_query(device_id: str) -> dict:
         # EnergyStorage trait
         battery = status.get("battery_percent")
         if battery is not None:
-            result["descriptiveCapacityRemaining"] = "FULL" if battery > 80 else "MEDIUM" if battery > 30 else "LOW"
+            result["descriptiveCapacityRemaining"] = (
+                "FULL" if battery > 80 else "MEDIUM" if battery > 30 else "LOW"
+            )
             result["capacityRemaining"] = [
                 {"rawValue": battery, "unit": "PERCENTAGE"},
             ]
             ev_range = status.get("ev_range_miles")
             if ev_range:
-                result["capacityRemaining"].append(
-                    {"rawValue": ev_range, "unit": "MILES"}
-                )
+                result["capacityRemaining"].append({"rawValue": ev_range, "unit": "MILES"})
             result["isCharging"] = bool(status.get("is_charging"))
             result["isPluggedIn"] = bool(status.get("is_plugged_in"))
 

@@ -113,9 +113,7 @@ class LucidClient:
 
         if resp.status >= 400:
             logger.error("Lucid API error %d: %s", resp.status, text[:500])
-            raise VehicleApiError(
-                f"Lucid API error (HTTP {resp.status}): {text[:200]}"
-            )
+            raise VehicleApiError(f"Lucid API error (HTTP {resp.status}): {text[:200]}")
 
         if not text or not text.strip():
             return {}

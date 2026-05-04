@@ -32,13 +32,19 @@ async def oauth_token(
     if grant_type != "client_credentials":
         return JSONResponse(
             status_code=400,
-            content={"error": "unsupported_grant_type", "error_description": "Only client_credentials is supported"},
+            content={
+                "error": "unsupported_grant_type",
+                "error_description": "Only client_credentials is supported",
+            },
         )
 
     if oauth_client_registry is None:
         return JSONResponse(
             status_code=503,
-            content={"error": "server_error", "error_description": "OAuth2 not configured on this server"},
+            content={
+                "error": "server_error",
+                "error_description": "OAuth2 not configured on this server",
+            },
         )
 
     client = oauth_client_registry.get(client_id)
@@ -56,7 +62,10 @@ async def oauth_token(
         if invalid:
             return JSONResponse(
                 status_code=400,
-                content={"error": "invalid_scope", "error_description": f"Scope(s) not allowed: {' '.join(invalid)}"},
+                content={
+                    "error": "invalid_scope",
+                    "error_description": f"Scope(s) not allowed: {' '.join(invalid)}",
+                },
             )
         granted_scopes = requested
     else:
@@ -67,15 +76,20 @@ async def oauth_token(
     except Exception:
         return JSONResponse(
             status_code=503,
-            content={"error": "server_error", "error_description": "OAuth2 JWT secret not configured"},
+            content={
+                "error": "server_error",
+                "error_description": "OAuth2 JWT secret not configured",
+            },
         )
 
     token = create_access_token(client_id, granted_scopes, jwt_secret)
     logger.info("OAuth2 token issued to client '%s' with scopes: %s", client_id, granted_scopes)
 
-    return JSONResponse(content={
-        "access_token": token,
-        "token_type": "Bearer",
-        "expires_in": TOKEN_EXPIRY_SECONDS,
-        "scope": " ".join(granted_scopes),
-    })
+    return JSONResponse(
+        content={
+            "access_token": token,
+            "token_type": "Bearer",
+            "expires_in": TOKEN_EXPIRY_SECONDS,
+            "scope": " ".join(granted_scopes),
+        }
+    )

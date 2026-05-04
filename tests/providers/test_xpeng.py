@@ -20,12 +20,27 @@ from uniclaw.errors import AuthError, VehicleApiError
 # -- Shared helpers --------------------------------------------------------
 
 EXPECTED_STATUS_KEYS_LOCAL = {
-    "battery_percent", "is_charging", "is_plugged_in", "battery_preconditioning",
-    "charge_remaining_minutes", "charge_limits", "ev_range_miles",
-    "fuel_range_miles", "total_range_miles", "doors_locked", "doors",
-    "engine_on", "climate_on", "climate_temp", "defrost_on", "location",
-    "odometer", "battery_12v_percent", "tire_pressure_warning",
-    "low_fuel_light", "last_synced",
+    "battery_percent",
+    "is_charging",
+    "is_plugged_in",
+    "battery_preconditioning",
+    "charge_remaining_minutes",
+    "charge_limits",
+    "ev_range_miles",
+    "fuel_range_miles",
+    "total_range_miles",
+    "doors_locked",
+    "doors",
+    "engine_on",
+    "climate_on",
+    "climate_temp",
+    "defrost_on",
+    "location",
+    "odometer",
+    "battery_12v_percent",
+    "tire_pressure_warning",
+    "low_fuel_light",
+    "last_synced",
 }
 EXPECTED_DOOR_KEYS_LOCAL = {"front_left", "front_right", "back_left", "back_right", "trunk", "hood"}
 
@@ -67,7 +82,6 @@ def _make_custom_provider(cls, *, authenticated=True):
     return obj
 
 
-
 import ssl
 import time
 
@@ -97,7 +111,6 @@ def _make_custom(cls, **extra):
     return obj
 
 
-
 # Patch SSL globally so no real SSL context is created
 _mock_ssl = MagicMock(spec=ssl.SSLContext)
 
@@ -119,6 +132,7 @@ def _make(cls, *, authenticated=True):
 
 # ── Client Tests ────────────────────────────────────────────────
 
+
 # Source: tests/test_custom_clients.py
 class TestXpengClient:
     """XPeng-specific tests: auth, refresh, commands."""
@@ -127,14 +141,23 @@ class TestXpengClient:
     def client(self):
         with patch("providers.xpeng.client._build_ssl_context", return_value=MagicMock()):
             from providers.xpeng.client import XpengClient
+
             return XpengClient("user", "pass")
 
     @pytest.mark.asyncio
     async def test_authenticate_success(self, client):
-        session = make_mock_session(200, json_data={
-            "code": 0,
-            "data": {"access_token": "xp-tok", "refresh_token": "xp-ref", "user_id": "uid", "expires_in": 7200}
-        })
+        session = make_mock_session(
+            200,
+            json_data={
+                "code": 0,
+                "data": {
+                    "access_token": "xp-tok",
+                    "refresh_token": "xp-ref",
+                    "user_id": "uid",
+                    "expires_in": 7200,
+                },
+            },
+        )
         client._session = session
         result = await client.authenticate()
         assert result is True
@@ -150,10 +173,9 @@ class TestXpengClient:
     @pytest.mark.asyncio
     async def test_refresh_session_success(self, client):
         client._refresh_token = "ref"
-        session = make_mock_session(200, json_data={
-            "code": 0,
-            "data": {"access_token": "new-tok", "expires_in": 7200}
-        })
+        session = make_mock_session(
+            200, json_data={"code": 0, "data": {"access_token": "new-tok", "expires_in": 7200}}
+        )
         client._session = session
         result = await client.refresh_session()
         assert result is True
@@ -165,7 +187,9 @@ class TestXpengClient:
         assert result is False
 
     def test_extract_tokens_success(self, client):
-        client._extract_tokens({"access_token": "at", "refresh_token": "rt", "user_id": "uid", "expires_in": 7200})
+        client._extract_tokens(
+            {"access_token": "at", "refresh_token": "rt", "user_id": "uid", "expires_in": 7200}
+        )
         assert client._access_token == "at"
 
     def test_extract_tokens_no_token_raises(self, client):
@@ -183,7 +207,9 @@ class TestXpengClient:
     async def test_get_vehicles(self, client):
         client._access_token = "tok"
         client._token_expiry = time.time() + 3600
-        session = make_mock_session(200, json_data={"code": 0, "data": {"vehicleList": [{"vin": "XP1"}]}})
+        session = make_mock_session(
+            200, json_data={"code": 0, "data": {"vehicleList": [{"vin": "XP1"}]}}
+        )
         client._session = session
         vehicles = await client.get_vehicles()
         assert len(vehicles) == 1
@@ -270,6 +296,7 @@ class TestXpengClient:
 class TestXpengClient_ClientDeep2:
     def _make(self):
         from providers.xpeng.client import XpengClient
+
         c = _make_client(XpengClient)
         c.username = "user"
         c.password = "pass"
@@ -282,6 +309,7 @@ class TestXpengClient_ClientDeep2:
     # Lines 38-39: _build_ssl_context
     def test_build_ssl_context(self):
         from providers.xpeng.client import _build_ssl_context
+
         ctx = _build_ssl_context()
         assert ctx is _mock_ssl
 
@@ -400,8 +428,8 @@ class TestXpengClient_ClientDeep2:
         assert await c.check_action_status("VIN1") is True
 
 
-
 # ── Adapter: Lifecycle & Discovery ──────────────────────────────
+
 
 # Source: tests/test_providers_adapters.py
 class TestXpengProvider:
@@ -465,9 +493,7 @@ class TestXpengProvider:
                 "odometer": 5000,
             }
         )
-        provider._client.get_battery_status = AsyncMock(
-            return_value={"soc": 90, "range": 400}
-        )
+        provider._client.get_battery_status = AsyncMock(return_value={"soc": 90, "range": 400})
         provider._client.get_vehicle_location = AsyncMock(
             return_value={"latitude": 31.2, "longitude": 121.5}
         )
@@ -510,6 +536,7 @@ class TestXpengProvider:
 class TestXpengAdapter:
     def _make_provider(self):
         from providers.xpeng.adapter import XpengProvider
+
         p = XpengProvider.__new__(XpengProvider)
         p._client = AsyncMock()
         p._authenticated = True
@@ -518,6 +545,7 @@ class TestXpengAdapter:
 
     def test_parse_status_full(self):
         from providers.xpeng.adapter import XpengProvider
+
         status = {
             "doors": {
                 "frontLeft": "OPEN",
@@ -567,12 +595,14 @@ class TestXpengAdapter:
 
     def test_parse_status_empty(self):
         from providers.xpeng.adapter import XpengProvider
+
         result = XpengProvider._parse_status({}, {}, {})
         _assert_normalized(result)
 
     def test_parse_status_battery_from_status(self):
         """Test fallback to status when battery dict is empty."""
         from providers.xpeng.adapter import XpengProvider
+
         status = {
             "soc": 60,
             "range": 150,
@@ -585,30 +615,35 @@ class TestXpengAdapter:
 
     def test_parse_status_charge_data_not_dict(self):
         from providers.xpeng.adapter import XpengProvider
+
         status = {"chargeState": "something"}
         result = XpengProvider._parse_status(status, {}, {})
         _assert_normalized(result)
 
     def test_parse_status_location_not_dict(self):
         from providers.xpeng.adapter import XpengProvider
+
         status = {"location": "invalid"}
         result = XpengProvider._parse_status(status, {}, {})
         assert result["location"]["lat"] is None
 
     def test_parse_status_bad_odometer(self):
         from providers.xpeng.adapter import XpengProvider
+
         status = {"odometer": "invalid"}
         result = XpengProvider._parse_status(status, {}, {})
         assert result["odometer"] is None
 
     def test_parse_status_bad_climate_temp(self):
         from providers.xpeng.adapter import XpengProvider
+
         status = {"climate": {"active": True, "targetTemp": "invalid"}}
         result = XpengProvider._parse_status(status, {}, {})
         assert result["climate_temp"] is None
 
     def test_bool_to_int(self):
         from providers.xpeng.adapter import _bool_to_int
+
         assert _bool_to_int(None) == 0
         assert _bool_to_int(True) == 1
         assert _bool_to_int(False) == 0
@@ -618,6 +653,7 @@ class TestXpengAdapter:
 
     def test_safe_int(self):
         from providers.xpeng.adapter import _safe_int
+
         assert _safe_int(None) is None
         assert _safe_int(80) == 80
         assert _safe_int("bad") is None
@@ -697,17 +733,13 @@ class TestXpengProviderExtended:
 
     @pytest.mark.asyncio
     async def test_authenticate_auth_error_re_raised(self, provider):
-        provider._client.authenticate = AsyncMock(
-            side_effect=AuthError("bad creds")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=AuthError("bad creds"))
         with pytest.raises(AuthError, match="bad creds"):
             await provider._do_authenticate()
 
     @pytest.mark.asyncio
     async def test_authenticate_generic_exception_wrapped(self, provider):
-        provider._client.authenticate = AsyncMock(
-            side_effect=Exception("network error")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=Exception("network error"))
         with pytest.raises(AuthError, match="XPeng authentication failed"):
             await provider._do_authenticate()
 
@@ -727,9 +759,7 @@ class TestXpengProviderExtended:
 
     @pytest.mark.asyncio
     async def test_refresh_session_exception(self, provider):
-        provider._client.refresh_session = AsyncMock(
-            side_effect=Exception("error")
-        )
+        provider._client.refresh_session = AsyncMock(side_effect=Exception("error"))
         result = await provider.refresh_session()
         assert result is False
         assert provider.authenticated is False
@@ -752,8 +782,8 @@ class TestXpengProviderExtended:
             await provider.get_vehicle_status("VIN123")
 
 
-
 # ── Adapter: Commands ───────────────────────────────────────────
+
 
 # Source: tests/test_adapter_commands.py
 class TestXpengProviderCommands:
@@ -762,6 +792,7 @@ class TestXpengProviderCommands:
     @pytest.fixture
     def provider(self):
         from providers.xpeng.adapter import XpengProvider
+
         return _make_custom_provider(XpengProvider)
 
     @pytest.mark.asyncio
@@ -784,7 +815,9 @@ class TestXpengProviderCommands:
     async def test_start_climate_success(self, provider):
         await provider.start_climate(VID, temp=72, defrost=True)
         provider._client.start_climate.assert_awaited_once_with(
-            vehicle_id=VID, temp_f=72, defrost=True,
+            vehicle_id=VID,
+            temp_f=72,
+            defrost=True,
         )
 
     @pytest.mark.asyncio
@@ -806,7 +839,9 @@ class TestXpengProviderCommands:
     async def test_set_charge_limits_success(self, provider):
         await provider.set_charge_limits(VID, ac=80, dc=90)
         provider._client.set_charge_limits.assert_awaited_once_with(
-            vehicle_id=VID, ac_limit=80, dc_limit=90,
+            vehicle_id=VID,
+            ac_limit=80,
+            dc_limit=90,
         )
 
     @pytest.mark.asyncio
@@ -824,34 +859,33 @@ class TestXpengProviderCommands:
         assert isinstance(result, dict)
 
 
-
 # ── Adapter: Status Parsing ─────────────────────────────────────
+
 
 # Source: tests/test_adapter_deep_final.py
 class TestXpengParseStatusDeep:
     def test_parse_and_helpers(self):
         from providers.xpeng.adapter import XpengProvider
-        _make_custom(XpengProvider)
-        assert hasattr(XpengProvider, '_parse_status')
 
+        _make_custom(XpengProvider)
+        assert hasattr(XpengProvider, "_parse_status")
 
 
 # ── Adapter: Error Handling & Auth Guards ───────────────────────
 
+
 # Source: tests/test_adapter_auth_guards.py
 class TestXpengAuthGuardsAndPassthrough:
-
     @pytest.fixture
     def provider(self):
         from providers.xpeng.adapter import XpengProvider
+
         return _make(XpengProvider)
 
     # Lines 109-110: get_vehicles exception wrapping
     @pytest.mark.asyncio
     async def test_get_vehicles_exception(self, provider):
-        provider._client.get_vehicles = AsyncMock(
-            side_effect=RuntimeError("net err")
-        )
+        provider._client.get_vehicles = AsyncMock(side_effect=RuntimeError("net err"))
         with pytest.raises(VehicleApiError, match="XPeng failed to fetch"):
             await provider.get_vehicles()
 
@@ -859,29 +893,21 @@ class TestXpengAuthGuardsAndPassthrough:
     @pytest.mark.asyncio
     async def test_get_vehicle_status_inner_failures(self, provider):
         provider._client.get_vehicle_status = AsyncMock(return_value={})
-        provider._client.get_battery_status = AsyncMock(
-            side_effect=RuntimeError("no bat")
-        )
-        provider._client.get_vehicle_location = AsyncMock(
-            side_effect=RuntimeError("no loc")
-        )
+        provider._client.get_battery_status = AsyncMock(side_effect=RuntimeError("no bat"))
+        provider._client.get_vehicle_location = AsyncMock(side_effect=RuntimeError("no loc"))
         result = await provider.get_vehicle_status(VID)
         assert isinstance(result, dict)
 
     # Line 150: (AuthError, VehicleApiError) passthrough
     @pytest.mark.asyncio
     async def test_get_vehicle_status_auth_passthrough(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.get_vehicle_status(VID)
 
     @pytest.mark.asyncio
     async def test_get_vehicle_status_vapi_passthrough(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=VehicleApiError("api err")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=VehicleApiError("api err"))
         with pytest.raises(VehicleApiError, match="api err"):
             await provider.get_vehicle_status(VID)
 
@@ -939,4 +965,3 @@ class TestXpengAuthGuardsAndPassthrough:
         with patch("asyncio.create_task") as mock_ct:
             await provider.start_keepalive()
             mock_ct.assert_called_once()
-

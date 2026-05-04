@@ -55,13 +55,10 @@ class TestRotateKeyMain:
                 patch.dict("sys.modules", {}),
                 patch("uniclaw.rotate_key.Path", side_effect=path_factory),
             ):
-
                 with patch("uniclaw.crypto.rotate_key", mock_rotate):
                     from uniclaw import rotate_key as mod
 
-                    with patch.object(
-                        mod, "Path", side_effect=path_factory
-                    ):
+                    with patch.object(mod, "Path", side_effect=path_factory):
                         # Patch the lazy imports inside main()
                         with patch("uniclaw.crypto.rotate_key", mock_rotate):
                             mod.main()

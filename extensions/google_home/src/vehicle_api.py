@@ -109,7 +109,9 @@ class VehicleApiClient:
     async def _post(self, path: str, body: dict | None = None) -> dict:
         session = await self._ensure_session()
         headers = await self._get_headers()
-        async with session.post(f"{VEHICLE_SERVICE_URL}{path}", json=body or {}, headers=headers) as resp:
+        async with session.post(
+            f"{VEHICLE_SERVICE_URL}{path}", json=body or {}, headers=headers
+        ) as resp:
             resp.raise_for_status()
             return await resp.json()
 

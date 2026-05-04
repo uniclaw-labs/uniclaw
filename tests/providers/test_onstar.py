@@ -21,12 +21,27 @@ from uniclaw.provider import VehicleInfo
 # -- Shared helpers --------------------------------------------------------
 
 EXPECTED_STATUS_KEYS_LOCAL = {
-    "battery_percent", "is_charging", "is_plugged_in", "battery_preconditioning",
-    "charge_remaining_minutes", "charge_limits", "ev_range_miles",
-    "fuel_range_miles", "total_range_miles", "doors_locked", "doors",
-    "engine_on", "climate_on", "climate_temp", "defrost_on", "location",
-    "odometer", "battery_12v_percent", "tire_pressure_warning",
-    "low_fuel_light", "last_synced",
+    "battery_percent",
+    "is_charging",
+    "is_plugged_in",
+    "battery_preconditioning",
+    "charge_remaining_minutes",
+    "charge_limits",
+    "ev_range_miles",
+    "fuel_range_miles",
+    "total_range_miles",
+    "doors_locked",
+    "doors",
+    "engine_on",
+    "climate_on",
+    "climate_temp",
+    "defrost_on",
+    "location",
+    "odometer",
+    "battery_12v_percent",
+    "tire_pressure_warning",
+    "low_fuel_light",
+    "last_synced",
 }
 EXPECTED_DOOR_KEYS_LOCAL = {"front_left", "front_right", "back_left", "back_right", "trunk", "hood"}
 
@@ -66,7 +81,6 @@ def _make_custom_provider(cls, *, authenticated=True):
     obj._login_error = None
     obj._client = AsyncMock()
     return obj
-
 
 
 import ssl
@@ -121,6 +135,7 @@ def _make(cls, *, authenticated=True):
 
 # ── Client Tests ────────────────────────────────────────────────
 
+
 # Source: tests/test_custom_clients.py
 class TestOnStarClient:
     """OnStar-specific tests including PIN headers."""
@@ -129,6 +144,7 @@ class TestOnStarClient:
     def client(self):
         with patch("providers.onstar.client._build_ssl_context", return_value=MagicMock()):
             from providers.onstar.client import OnStarClient
+
             return OnStarClient("user", "pass", pin="1234")
 
     def test_pin_stored(self, client):
@@ -136,9 +152,9 @@ class TestOnStarClient:
 
     @pytest.mark.asyncio
     async def test_authenticate_success(self, client):
-        session = make_mock_session(200, json_data={
-            "access_token": "os-tok", "refresh_token": "os-ref", "expires_in": 3600
-        })
+        session = make_mock_session(
+            200, json_data={"access_token": "os-tok", "refresh_token": "os-ref", "expires_in": 3600}
+        )
         client._session = session
         result = await client.authenticate()
         assert result is True
@@ -160,14 +176,16 @@ class TestOnStarClientExtended:
     def client(self):
         with patch("providers.onstar.client._build_ssl_context", return_value=MagicMock()):
             from providers.onstar.client import OnStarClient
+
             return OnStarClient("user", "pass", pin="1234")
 
     @pytest.mark.asyncio
     async def test_refresh_auth_success(self, client):
         client._refresh_token = "ref"
-        session = make_mock_session(200, json_data={
-            "access_token": "new-tok", "refresh_token": "new-ref", "expires_in": 3600
-        })
+        session = make_mock_session(
+            200,
+            json_data={"access_token": "new-tok", "refresh_token": "new-ref", "expires_in": 3600},
+        )
         client._session = session
         result = await client.refresh_auth()
         assert result is True
@@ -233,7 +251,9 @@ class TestOnStarClientExtended:
         client._ensure_auth = AsyncMock()
         session = make_mock_session(200, json_data={"commandResponse": {"requestId": "r1"}})
         client._session = session
-        result = await client._post("account/vehicles/VIN1/requests", body={"lockDoorRequest": {}}, use_pin=True)
+        result = await client._post(
+            "account/vehicles/VIN1/requests", body={"lockDoorRequest": {}}, use_pin=True
+        )
         assert "commandResponse" in result
 
     @pytest.mark.asyncio
@@ -346,6 +366,7 @@ class TestOnStarClientExtended:
 class TestOnStarClient_ClientDeep2:
     def _make(self):
         from providers.onstar.client import OnStarClient
+
         c = _make_client(OnStarClient)
         c.username = "user"
         c.password = "pass"
@@ -357,6 +378,7 @@ class TestOnStarClient_ClientDeep2:
     # Lines 34-35: _build_ssl_context
     def test_build_ssl_context(self):
         from providers.onstar.client import _build_ssl_context
+
         ctx = _build_ssl_context()
         assert ctx is _mock_ssl
 
@@ -435,8 +457,8 @@ class TestOnStarClient_ClientDeep2:
         assert await c.check_command_status("V1") is True
 
 
-
 # ── Adapter: Lifecycle & Discovery ──────────────────────────────
+
 
 # Source: tests/test_providers_adapters.py
 class TestOnStarProvider:
@@ -486,6 +508,7 @@ class TestOnStarProvider:
 class TestOnStarAdapter:
     def _make_provider(self):
         from providers.onstar.adapter import OnStarProvider
+
         p = OnStarProvider.__new__(OnStarProvider)
         p._client = AsyncMock()
         p._authenticated = True
@@ -494,6 +517,7 @@ class TestOnStarAdapter:
 
     def test_parse_status_full(self):
         from providers.onstar.adapter import OnStarProvider
+
         raw = {
             "diagnosticResponse": [
                 {
@@ -510,7 +534,11 @@ class TestOnStarAdapter:
                         {"name": "TIRE PRESSURE RR", "value": "32", "unit": "psi"},
                         {"name": "FUEL LEVEL", "value": "5", "unit": "%"},
                         {"name": "OIL LIFE", "value": "70", "unit": "%"},
-                        {"name": "EV ESTIMATED CHARGE END", "value": "2025-01-01T12:00:00", "unit": ""},
+                        {
+                            "name": "EV ESTIMATED CHARGE END",
+                            "value": "2025-01-01T12:00:00",
+                            "unit": "",
+                        },
                     ]
                 }
             ],
@@ -536,10 +564,9 @@ class TestOnStarAdapter:
     def test_parse_status_diag_non_list_element(self):
         """Test the branch where diagnosticElement is not a list."""
         from providers.onstar.adapter import OnStarProvider
+
         raw = {
-            "diagnosticResponse": [
-                {"name": "FUEL RANGE", "value": "100"}
-            ],
+            "diagnosticResponse": [{"name": "FUEL RANGE", "value": "100"}],
             "vehicleStatus": {},
         }
         result = OnStarProvider._parse_status(raw)
@@ -547,6 +574,7 @@ class TestOnStarAdapter:
 
     def test_parse_status_empty(self):
         from providers.onstar.adapter import OnStarProvider
+
         result = OnStarProvider._parse_status({})
         _assert_normalized(result)
         assert result["battery_percent"] is None
@@ -556,6 +584,7 @@ class TestOnStarAdapter:
     def test_parse_status_fuel_tank_info(self):
         """Test FUEL TANK INFO fallback when FUEL RANGE is None."""
         from providers.onstar.adapter import OnStarProvider
+
         raw = {
             "diagnostics": [
                 {
@@ -572,6 +601,7 @@ class TestOnStarAdapter:
 
     def test_parse_status_ev_only_range(self):
         from providers.onstar.adapter import OnStarProvider
+
         raw = {
             "diagnosticResponse": [
                 {
@@ -588,6 +618,7 @@ class TestOnStarAdapter:
 
     def test_parse_status_fuel_only_range(self):
         from providers.onstar.adapter import OnStarProvider
+
         raw = {
             "diagnosticResponse": [
                 {
@@ -680,18 +711,14 @@ class TestOnStarProviderExtended:
 
     @pytest.mark.asyncio
     async def test_authenticate_auth_error_returns_false(self, provider):
-        provider._client.authenticate = AsyncMock(
-            side_effect=AuthError("bad creds")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=AuthError("bad creds"))
         result = await provider.authenticate()
         assert result is False
         assert provider.login_error == "bad creds"
 
     @pytest.mark.asyncio
     async def test_authenticate_generic_exception_returns_false(self, provider):
-        provider._client.authenticate = AsyncMock(
-            side_effect=Exception("network error")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=Exception("network error"))
         result = await provider.authenticate()
         assert result is False
         assert provider.login_error is not None
@@ -701,7 +728,13 @@ class TestOnStarProviderExtended:
         provider._authenticated = True
         provider._client.get_vehicles = AsyncMock(
             return_value=[
-                {"vin": "1G1YY22G965104321", "nickname": "My Bolt", "make": "Chevrolet", "model": "Bolt", "year": "2024"}
+                {
+                    "vin": "1G1YY22G965104321",
+                    "nickname": "My Bolt",
+                    "make": "Chevrolet",
+                    "model": "Bolt",
+                    "year": "2024",
+                }
             ]
         )
         vehicles = await provider.get_vehicles()
@@ -713,9 +746,7 @@ class TestOnStarProviderExtended:
     @pytest.mark.asyncio
     async def test_get_vehicles_exception_raises_vehicle_api_error(self, provider):
         provider._authenticated = True
-        provider._client.get_vehicles = AsyncMock(
-            side_effect=Exception("API failure")
-        )
+        provider._client.get_vehicles = AsyncMock(side_effect=Exception("API failure"))
         with pytest.raises(VehicleApiError, match="OnStar failed to fetch vehicles"):
             await provider.get_vehicles()
 
@@ -747,9 +778,7 @@ class TestOnStarProviderExtended:
     @pytest.mark.asyncio
     async def test_get_vehicle_status_exception(self, provider):
         provider._authenticated = True
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=Exception("API down")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=Exception("API down"))
         with pytest.raises(VehicleApiError, match="OnStar failed to get status"):
             await provider.get_vehicle_status("VIN123")
 
@@ -770,9 +799,7 @@ class TestOnStarProviderExtended:
 
     @pytest.mark.asyncio
     async def test_refresh_session_failure(self, provider):
-        provider._client.refresh_auth = AsyncMock(
-            side_effect=Exception("network error")
-        )
+        provider._client.refresh_auth = AsyncMock(side_effect=Exception("network error"))
         result = await provider.refresh_session()
         assert result is False
         assert provider.authenticated is False
@@ -792,8 +819,8 @@ class TestOnStarProviderExtended:
         assert provider.login_error is None
 
 
-
 # ── Adapter: Commands ───────────────────────────────────────────
+
 
 # Source: tests/test_adapter_commands.py
 class TestOnStarProviderCommands:
@@ -802,6 +829,7 @@ class TestOnStarProviderCommands:
     @pytest.fixture
     def provider(self):
         from providers.onstar.adapter import OnStarProvider
+
         return _make_custom_provider(OnStarProvider)
 
     @pytest.mark.asyncio
@@ -816,9 +844,14 @@ class TestOnStarProviderCommands:
 
     @pytest.mark.asyncio
     async def test_start_climate_success(self, provider):
-        await provider.start_climate(VID, temp=72, defrost=True, heating=True, steering_wheel_heat=1)
+        await provider.start_climate(
+            VID, temp=72, defrost=True, heating=True, steering_wheel_heat=1
+        )
         provider._client.start_climate.assert_awaited_once_with(
-            vin=VID, temp_f=72, defrost=True, heated_steering=True,
+            vin=VID,
+            temp_f=72,
+            defrost=True,
+            heated_steering=True,
             heated_rear_window=True,
         )
 
@@ -855,29 +888,32 @@ class TestOnStarProviderCommands:
         assert isinstance(result, dict)
 
 
-
 # ── Adapter: Status Parsing ─────────────────────────────────────
+
 
 # Source: tests/test_adapter_deep_final.py
 class TestOnStarParseStatusDeep:
     def test_full(self):
         from providers.onstar.adapter import OnStarProvider
+
         raw = {
             "diagnosticResponse": [
-                {"diagnosticElement": [
-                    {"name": "EV BATTERY LEVEL", "value": "80", "unit": "%"},
-                    {"name": "EV CHARGE STATE", "value": "CHARGING"},
-                    {"name": "EV PLUG STATE", "value": "PLUGGED"},
-                    {"name": "EV RANGE", "value": "200"},
-                    {"name": "FUEL RANGE", "value": "300"},
-                    {"name": "ODOMETER", "value": "50000"},
-                    {"name": "TIRE PRESSURE LF", "value": "25"},
-                    {"name": "TIRE PRESSURE RF", "value": "32"},
-                    {"name": "TIRE PRESSURE LR", "value": "32"},
-                    {"name": "TIRE PRESSURE RR", "value": "32"},
-                    {"name": "FUEL LEVEL", "value": "5"},
-                    {"name": "OIL LIFE", "value": "80"},
-                ]},
+                {
+                    "diagnosticElement": [
+                        {"name": "EV BATTERY LEVEL", "value": "80", "unit": "%"},
+                        {"name": "EV CHARGE STATE", "value": "CHARGING"},
+                        {"name": "EV PLUG STATE", "value": "PLUGGED"},
+                        {"name": "EV RANGE", "value": "200"},
+                        {"name": "FUEL RANGE", "value": "300"},
+                        {"name": "ODOMETER", "value": "50000"},
+                        {"name": "TIRE PRESSURE LF", "value": "25"},
+                        {"name": "TIRE PRESSURE RF", "value": "32"},
+                        {"name": "TIRE PRESSURE LR", "value": "32"},
+                        {"name": "TIRE PRESSURE RR", "value": "32"},
+                        {"name": "FUEL LEVEL", "value": "5"},
+                        {"name": "OIL LIFE", "value": "80"},
+                    ]
+                },
             ],
             "vehicleStatus": {
                 "lockStatus": "LOCKED",
@@ -893,6 +929,7 @@ class TestOnStarParseStatusDeep:
 
     def test_non_list_diag_element(self):
         from providers.onstar.adapter import OnStarProvider
+
         raw = {
             "diagnosticResponse": [
                 {"name": "something", "value": "val"},
@@ -904,6 +941,7 @@ class TestOnStarParseStatusDeep:
 
     def test_fuel_tank_info_fallback(self):
         from providers.onstar.adapter import OnStarProvider
+
         raw = {"diagnostics": [], "vehicleStatus": {}}
         result = OnStarProvider._parse_status(raw)
         assert result["fuel_range_miles"] is None
@@ -929,30 +967,26 @@ class TestOnStarStatusParseDiagFallback:
         assert isinstance(result, dict)
 
 
-
 # ── Adapter: Error Handling & Auth Guards ───────────────────────
+
 
 # Source: tests/test_adapter_auth_guards.py
 class TestOnStarVehicleApiErrorPassthrough:
-
     @pytest.fixture
     def provider(self):
         from providers.onstar.adapter import OnStarProvider
+
         return _make(OnStarProvider)
 
     @pytest.mark.asyncio
     async def test_get_vehicle_status_passthrough(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=VehicleApiError("status err")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=VehicleApiError("status err"))
         with pytest.raises(VehicleApiError, match="status err"):
             await provider.get_vehicle_status(VID)
 
     @pytest.mark.asyncio
     async def test_refresh_vehicle_data_passthrough(self, provider):
-        provider._client.request_diagnostics = AsyncMock(
-            side_effect=VehicleApiError("diag err")
-        )
+        provider._client.request_diagnostics = AsyncMock(side_effect=VehicleApiError("diag err"))
         with pytest.raises(VehicleApiError, match="diag err"):
             await provider.refresh_vehicle_data(VID)
 
@@ -964,49 +998,37 @@ class TestOnStarVehicleApiErrorPassthrough:
 
     @pytest.mark.asyncio
     async def test_unlock_passthrough(self, provider):
-        provider._client.unlock = AsyncMock(
-            side_effect=VehicleApiError("unlock")
-        )
+        provider._client.unlock = AsyncMock(side_effect=VehicleApiError("unlock"))
         with pytest.raises(VehicleApiError, match="unlock"):
             await provider.unlock(VID)
 
     @pytest.mark.asyncio
     async def test_start_climate_passthrough(self, provider):
-        provider._client.start_climate = AsyncMock(
-            side_effect=VehicleApiError("clim")
-        )
+        provider._client.start_climate = AsyncMock(side_effect=VehicleApiError("clim"))
         with pytest.raises(VehicleApiError, match="clim"):
             await provider.start_climate(VID)
 
     @pytest.mark.asyncio
     async def test_stop_climate_passthrough(self, provider):
-        provider._client.stop_climate = AsyncMock(
-            side_effect=VehicleApiError("stop clim")
-        )
+        provider._client.stop_climate = AsyncMock(side_effect=VehicleApiError("stop clim"))
         with pytest.raises(VehicleApiError, match="stop clim"):
             await provider.stop_climate(VID)
 
     @pytest.mark.asyncio
     async def test_start_charge_passthrough(self, provider):
-        provider._client.start_charge = AsyncMock(
-            side_effect=VehicleApiError("charge")
-        )
+        provider._client.start_charge = AsyncMock(side_effect=VehicleApiError("charge"))
         with pytest.raises(VehicleApiError, match="charge"):
             await provider.start_charge(VID)
 
     @pytest.mark.asyncio
     async def test_stop_charge_passthrough(self, provider):
-        provider._client.stop_charge = AsyncMock(
-            side_effect=VehicleApiError("stop charge")
-        )
+        provider._client.stop_charge = AsyncMock(side_effect=VehicleApiError("stop charge"))
         with pytest.raises(VehicleApiError, match="stop charge"):
             await provider.stop_charge(VID)
 
     @pytest.mark.asyncio
     async def test_set_charge_limits_passthrough(self, provider):
-        provider._client.set_charge_mode = AsyncMock(
-            side_effect=VehicleApiError("mode err")
-        )
+        provider._client.set_charge_mode = AsyncMock(side_effect=VehicleApiError("mode err"))
         with pytest.raises(VehicleApiError, match="mode err"):
             await provider.set_charge_limits(VID, 80, 90)
 
@@ -1026,4 +1048,3 @@ class TestOnStarSafeFloatError:
 
         assert _safe_float("not_a_number") is None
         assert _safe_float(None) is None
-

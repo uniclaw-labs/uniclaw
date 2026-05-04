@@ -1,6 +1,5 @@
 """Lucid Motors provider — wraps LucidClient into VehicleProvider."""
 
-
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
@@ -8,6 +7,7 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 from .client import LucidClient
 
 logger = get_logger(__name__)
+
 
 class LucidProvider(VehicleProvider):
     """VehicleProvider implementation for Lucid Motors."""
@@ -104,9 +104,7 @@ class LucidProvider(VehicleProvider):
         try:
             raw = await self._client.get_vehicles()
         except Exception as e:
-            raise VehicleApiError(
-                f"Lucid failed to fetch vehicles: {e}"
-            ) from e
+            raise VehicleApiError(f"Lucid failed to fetch vehicles: {e}") from e
 
         vehicles = []
         for v in raw:
@@ -141,9 +139,7 @@ class LucidProvider(VehicleProvider):
         except (AuthError, VehicleApiError):
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Lucid failed to get vehicle status: {e}"
-            ) from e
+            raise VehicleApiError(f"Lucid failed to get vehicle status: {e}") from e
 
     async def refresh_vehicle_data(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -152,9 +148,7 @@ class LucidProvider(VehicleProvider):
             await self._client.refresh_vehicle_data(vehicle_id)
             logger.info("Lucid wake/refresh requested for %s", vehicle_id)
         except Exception as e:
-            raise VehicleApiError(
-                f"Lucid failed to refresh vehicle data: {e}"
-            ) from e
+            raise VehicleApiError(f"Lucid failed to refresh vehicle data: {e}") from e
 
     async def lock(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -197,9 +191,7 @@ class LucidProvider(VehicleProvider):
             )
             logger.info("Lucid climate start command sent for %s", vehicle_id)
         except Exception as e:
-            raise VehicleApiError(
-                f"Lucid start climate failed: {e}"
-            ) from e
+            raise VehicleApiError(f"Lucid start climate failed: {e}") from e
 
     async def stop_climate(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -208,9 +200,7 @@ class LucidProvider(VehicleProvider):
             await self._client.stop_climate(vehicle_id)
             logger.info("Lucid climate stop command sent for %s", vehicle_id)
         except Exception as e:
-            raise VehicleApiError(
-                f"Lucid stop climate failed: {e}"
-            ) from e
+            raise VehicleApiError(f"Lucid stop climate failed: {e}") from e
 
     async def start_charge(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -219,9 +209,7 @@ class LucidProvider(VehicleProvider):
             await self._client.start_charge(vehicle_id)
             logger.info("Lucid charge start command sent for %s", vehicle_id)
         except Exception as e:
-            raise VehicleApiError(
-                f"Lucid start charge failed: {e}"
-            ) from e
+            raise VehicleApiError(f"Lucid start charge failed: {e}") from e
 
     async def stop_charge(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -230,27 +218,21 @@ class LucidProvider(VehicleProvider):
             await self._client.stop_charge(vehicle_id)
             logger.info("Lucid charge stop command sent for %s", vehicle_id)
         except Exception as e:
-            raise VehicleApiError(
-                f"Lucid stop charge failed: {e}"
-            ) from e
+            raise VehicleApiError(f"Lucid stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         if not self._authenticated:
             raise AuthError("Not authenticated with Lucid Motors")
         try:
-            await self._client.set_charge_limits(
-                vehicle_id=vehicle_id, ac_limit=ac, dc_limit=dc
-            )
+            await self._client.set_charge_limits(vehicle_id=vehicle_id, ac_limit=ac, dc_limit=dc)
             logger.info(
                 "Lucid charge limits set for %s: ac=%d, dc=%d",
-                vehicle_id, ac, dc,
+                vehicle_id,
+                ac,
+                dc,
             )
         except Exception as e:
-            raise VehicleApiError(
-                f"Lucid set charge limits failed: {e}"
-            ) from e
+            raise VehicleApiError(f"Lucid set charge limits failed: {e}") from e
 
     async def check_action_status(self, vehicle_id: str) -> bool:
         try:
@@ -297,7 +279,10 @@ class LucidProvider(VehicleProvider):
             is_charging = str(charge_state).lower() in ("charging", "active")
             plug_state = charging.get("plug_state", charging.get("plug", ""))
             is_plugged = str(plug_state).lower() in (
-                "connected", "plugged_in", "plugged", "locked",
+                "connected",
+                "plugged_in",
+                "plugged",
+                "locked",
             )
             charge_minutes = charging.get("minutes_remaining", charging.get("time_remaining"))
 
@@ -319,15 +304,26 @@ class LucidProvider(VehicleProvider):
             doors_locked = doors_data.get("locked", doors_locked)
 
         door_map = {
-            "front_left": 0, "front_right": 0,
-            "back_left": 0, "back_right": 0,
-            "trunk": 0, "hood": 0,
+            "front_left": 0,
+            "front_right": 0,
+            "back_left": 0,
+            "back_right": 0,
+            "trunk": 0,
+            "hood": 0,
         }
         if isinstance(doors_data, dict):
-            door_map["front_left"] = _bool_to_int(doors_data.get("front_left_open", doors_data.get("driver_front")))
-            door_map["front_right"] = _bool_to_int(doors_data.get("front_right_open", doors_data.get("passenger_front")))
-            door_map["back_left"] = _bool_to_int(doors_data.get("rear_left_open", doors_data.get("driver_rear")))
-            door_map["back_right"] = _bool_to_int(doors_data.get("rear_right_open", doors_data.get("passenger_rear")))
+            door_map["front_left"] = _bool_to_int(
+                doors_data.get("front_left_open", doors_data.get("driver_front"))
+            )
+            door_map["front_right"] = _bool_to_int(
+                doors_data.get("front_right_open", doors_data.get("passenger_front"))
+            )
+            door_map["back_left"] = _bool_to_int(
+                doors_data.get("rear_left_open", doors_data.get("driver_rear"))
+            )
+            door_map["back_right"] = _bool_to_int(
+                doors_data.get("rear_right_open", doors_data.get("passenger_rear"))
+            )
             door_map["trunk"] = _bool_to_int(doors_data.get("trunk_open", doors_data.get("trunk")))
             door_map["hood"] = _bool_to_int(doors_data.get("frunk_open", doors_data.get("hood")))
 
@@ -356,9 +352,7 @@ class LucidProvider(VehicleProvider):
             "battery_percent": battery_pct,
             "is_charging": is_charging,
             "is_plugged_in": is_plugged,
-            "battery_preconditioning": merged.get(
-                "battery_preconditioning", False
-            ),
+            "battery_preconditioning": merged.get("battery_preconditioning", False),
             "charge_remaining_minutes": charge_minutes,
             "charge_limits": {"ac": ac_limit, "dc": dc_limit},
             "ev_range_miles": ev_range,
@@ -378,7 +372,9 @@ class LucidProvider(VehicleProvider):
             "last_synced": merged.get("last_updated", merged.get("timestamp")),
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _bool_to_int(value) -> int:
     """Convert a boolean or truthy value to 0/1 (open/closed)."""

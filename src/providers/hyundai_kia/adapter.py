@@ -31,6 +31,7 @@ _BRAND_NAMES = {
     BRAND_GENESIS: "genesis",
 }
 
+
 class HyundaiKiaProvider(VehicleProvider):
     """VehicleProvider implementation for Hyundai / Kia / Genesis.
 
@@ -93,30 +94,20 @@ class HyundaiKiaProvider(VehicleProvider):
                 pin=self._pin,
             )
             await asyncio.to_thread(self._vm.check_and_refresh_token)
-            await asyncio.to_thread(
-                self._vm.update_all_vehicles_with_cached_state
-            )
+            await asyncio.to_thread(self._vm.update_all_vehicles_with_cached_state)
             self._authenticated = True
             self._login_error = None
-            logger.info(
-                "%s authentication successful", self._brand_name.title()
-            )
+            logger.info("%s authentication successful", self._brand_name.title())
             return True
         except ImportError:
-            self._login_error = (
-                "hyundai-kia-connect-api package is not installed"
-            )
+            self._login_error = "hyundai-kia-connect-api package is not installed"
             logger.error(self._login_error)
             raise VehicleApiError(self._login_error)
         except Exception as exc:
             self._authenticated = False
             self._login_error = str(exc)
-            logger.error(
-                "%s authentication failed: %s", self._brand_name.title(), exc
-            )
-            raise AuthError(
-                f"{self._brand_name.title()} authentication failed: {exc}"
-            ) from exc
+            logger.error("%s authentication failed: %s", self._brand_name.title(), exc)
+            raise AuthError(f"{self._brand_name.title()} authentication failed: {exc}") from exc
 
     def submit_otp(self, code: str) -> None:
         """Not applicable — no OTP flow."""
@@ -128,19 +119,13 @@ class HyundaiKiaProvider(VehicleProvider):
             return False
         try:
             await asyncio.to_thread(self._vm.check_and_refresh_token)
-            await asyncio.to_thread(
-                self._vm.update_all_vehicles_with_cached_state
-            )
+            await asyncio.to_thread(self._vm.update_all_vehicles_with_cached_state)
             self._authenticated = True
-            logger.info(
-                "%s session refreshed successfully", self._brand_name.title()
-            )
+            logger.info("%s session refreshed successfully", self._brand_name.title())
             return True
         except Exception as exc:
             self._authenticated = False
-            logger.error(
-                "%s session refresh failed: %s", self._brand_name.title(), exc
-            )
+            logger.error("%s session refresh failed: %s", self._brand_name.title(), exc)
             return False
 
     def invalidate(self) -> None:
@@ -161,9 +146,7 @@ class HyundaiKiaProvider(VehicleProvider):
     async def get_vehicles(self) -> list[VehicleInfo]:
         """Return all vehicles from the Hyundai/Kia/Genesis account."""
         if self._vm is None:
-            raise AuthError(
-                f"Not authenticated with {self._brand_name.title()}"
-            )
+            raise AuthError(f"Not authenticated with {self._brand_name.title()}")
 
         await asyncio.to_thread(self._vm.check_and_refresh_token)
         vehicles: list[VehicleInfo] = []
@@ -197,18 +180,12 @@ class HyundaiKiaProvider(VehicleProvider):
     async def refresh_vehicle_data(self, vehicle_id: str) -> None:
         """Force a fresh data pull from the vehicle."""
         if self._vm is None:
-            raise AuthError(
-                f"Not authenticated with {self._brand_name.title()}"
-            )
+            raise AuthError(f"Not authenticated with {self._brand_name.title()}")
         try:
-            await asyncio.to_thread(
-                self._vm.force_refresh_vehicle_state, vehicle_id
-            )
+            await asyncio.to_thread(self._vm.force_refresh_vehicle_state, vehicle_id)
             logger.info("Refreshed vehicle data for %s", vehicle_id)
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to refresh vehicle data: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to refresh vehicle data: {exc}") from exc
 
     async def lock(self, vehicle_id: str) -> None:
         """Lock the vehicle."""
@@ -217,9 +194,7 @@ class HyundaiKiaProvider(VehicleProvider):
             await asyncio.to_thread(self._vm.lock, vehicle_id)
             logger.info("Locked vehicle %s", vehicle_id)
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to lock vehicle: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to lock vehicle: {exc}") from exc
 
     async def unlock(self, vehicle_id: str) -> None:
         """Unlock the vehicle."""
@@ -228,9 +203,7 @@ class HyundaiKiaProvider(VehicleProvider):
             await asyncio.to_thread(self._vm.unlock, vehicle_id)
             logger.info("Unlocked vehicle %s", vehicle_id)
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to unlock vehicle: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to unlock vehicle: {exc}") from exc
 
     async def start_climate(
         self,
@@ -259,9 +232,7 @@ class HyundaiKiaProvider(VehicleProvider):
             }
             if duration is not None:
                 kwargs["duration"] = duration
-            await asyncio.to_thread(
-                lambda: self._vm.start_climate(**kwargs)
-            )
+            await asyncio.to_thread(lambda: self._vm.start_climate(**kwargs))
             logger.info(
                 "Started climate for %s (temp=%d F / %.1f C, defrost=%s)",
                 vehicle_id,
@@ -270,9 +241,7 @@ class HyundaiKiaProvider(VehicleProvider):
                 defrost,
             )
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to start climate: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to start climate: {exc}") from exc
 
     async def stop_climate(self, vehicle_id: str) -> None:
         """Stop climate control on the vehicle."""
@@ -281,9 +250,7 @@ class HyundaiKiaProvider(VehicleProvider):
             await asyncio.to_thread(self._vm.stop_climate, vehicle_id)
             logger.info("Stopped climate for %s", vehicle_id)
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to stop climate: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to stop climate: {exc}") from exc
 
     async def start_charge(self, vehicle_id: str) -> None:
         """Start charging the vehicle."""
@@ -292,9 +259,7 @@ class HyundaiKiaProvider(VehicleProvider):
             await asyncio.to_thread(self._vm.start_charge, vehicle_id)
             logger.info("Started charging for %s", vehicle_id)
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to start charging: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to start charging: {exc}") from exc
 
     async def stop_charge(self, vehicle_id: str) -> None:
         """Stop charging the vehicle."""
@@ -303,19 +268,13 @@ class HyundaiKiaProvider(VehicleProvider):
             await asyncio.to_thread(self._vm.stop_charge, vehicle_id)
             logger.info("Stopped charging for %s", vehicle_id)
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to stop charging: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to stop charging: {exc}") from exc
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         """Set AC and DC charge limits."""
         self._ensure_vm()
         try:
-            await asyncio.to_thread(
-                self._vm.set_charge_limits, vehicle_id, ac, dc
-            )
+            await asyncio.to_thread(self._vm.set_charge_limits, vehicle_id, ac, dc)
             logger.info(
                 "Set charge limits for %s (ac=%d, dc=%d)",
                 vehicle_id,
@@ -323,21 +282,15 @@ class HyundaiKiaProvider(VehicleProvider):
                 dc,
             )
         except AttributeError:
-            raise VehicleApiError(
-                f"Charge limit setting not supported for vehicle {vehicle_id}"
-            )
+            raise VehicleApiError(f"Charge limit setting not supported for vehicle {vehicle_id}")
         except Exception as exc:
-            raise VehicleApiError(
-                f"Failed to set charge limits: {exc}"
-            ) from exc
+            raise VehicleApiError(f"Failed to set charge limits: {exc}") from exc
 
     async def check_action_status(self, vehicle_id: str) -> bool:
         """Check if the last action completed. Returns True if done."""
         self._ensure_vm()
         try:
-            await asyncio.to_thread(
-                self._vm.check_and_refresh_token
-            )
+            await asyncio.to_thread(self._vm.check_and_refresh_token)
             return True
         except Exception:
             return False
@@ -355,9 +308,7 @@ class HyundaiKiaProvider(VehicleProvider):
     def _ensure_vm(self) -> None:
         """Ensure VehicleManager is initialized."""
         if self._vm is None:
-            raise AuthError(
-                f"Not authenticated with {self._brand_name.title()}"
-            )
+            raise AuthError(f"Not authenticated with {self._brand_name.title()}")
 
     def _get_vehicle(self, vehicle_id: str):
         """Look up a vehicle by ID from the VehicleManager cache."""
@@ -365,8 +316,7 @@ class HyundaiKiaProvider(VehicleProvider):
         vehicle = self._vm.vehicles.get(vehicle_id)
         if vehicle is None:
             raise VehicleApiError(
-                f"Vehicle '{vehicle_id}' not found in "
-                f"{self._brand_name.title()} account"
+                f"Vehicle '{vehicle_id}' not found in {self._brand_name.title()} account"
             )
         return vehicle
 
@@ -446,9 +396,7 @@ class HyundaiKiaProvider(VehicleProvider):
         battery_12v = _safe("car_battery_percentage")
 
         # -- Tire / Fuel Warnings --
-        tire_warn = _safe("tire_pressure_all_warning") or _safe(
-            "tire_pressure_rear_left_warning"
-        )
+        tire_warn = _safe("tire_pressure_all_warning") or _safe("tire_pressure_rear_left_warning")
         low_fuel = _safe("low_fuel_light")
 
         # -- Sync time --
@@ -459,9 +407,7 @@ class HyundaiKiaProvider(VehicleProvider):
             else:
                 last_synced = str(last_synced)
         else:
-            last_synced = datetime.now(UTC).strftime(
-                "%Y-%m-%dT%H:%M:%SZ"
-            )
+            last_synced = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
         # Convert climate temp if present (API returns Celsius string)
         climate_temp_str = None
@@ -496,7 +442,9 @@ class HyundaiKiaProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
+
 # ── Module-Level Helpers ───────────────────────────────────────────
+
 
 def _to_float(val, default=None) -> float | None:
     """Safely convert a value to float."""
@@ -506,6 +454,7 @@ def _to_float(val, default=None) -> float | None:
         return float(val)
     except (ValueError, TypeError):
         return default
+
 
 def _bool_to_int(val) -> int | None:
     """Convert a boolean to 0/1 integer, matching the Kia adapter's door format."""

@@ -42,9 +42,7 @@ class TestSubaruAdapterLifecycle:
     def provider(self):
         from providers.subaru.adapter import SubaruProvider
 
-        p = SubaruProvider(
-            username="user", password="pass", device_id="dev123", pin="1234"
-        )
+        p = SubaruProvider(username="user", password="pass", device_id="dev123", pin="1234")
         yield p
 
     def test_provider_type(self, provider):
@@ -155,7 +153,9 @@ class TestSubaruAdapterLifecycle:
         provider._login_error = None
         provider._controller = None
 
-        with patch.object(type(provider), 'authenticate', new_callable=AsyncMock, return_value=True):
+        with patch.object(
+            type(provider), "authenticate", new_callable=AsyncMock, return_value=True
+        ):
             result = await provider.refresh_session()
             assert result is True
 
@@ -199,11 +199,13 @@ class TestSubaruAdapterVehicleDiscovery:
         obj._login_error = None
         obj._controller = AsyncMock()
         obj._controller.get_vehicles = MagicMock(return_value=["VIN1"])
-        obj._controller.get_data = AsyncMock(return_value={
-            "vehicle_name": "My Subaru",
-            "model_name": "Outback",
-            "model_year": "2024",
-        })
+        obj._controller.get_data = AsyncMock(
+            return_value={
+                "vehicle_name": "My Subaru",
+                "model_name": "Outback",
+                "model_year": "2024",
+            }
+        )
 
         vehicles = await obj.get_vehicles()
         assert len(vehicles) == 1
@@ -262,8 +264,13 @@ class TestSubaruAdapterCommands:
         obj = self._make_provider()
         obj._controller.remote_start = AsyncMock()
         await obj.start_climate(
-            VID, temp=72, defrost=True, duration=10,
-            steering_wheel_heat=1, driver_seat=3, passenger_seat=1,
+            VID,
+            temp=72,
+            defrost=True,
+            duration=10,
+            steering_wheel_heat=1,
+            driver_seat=3,
+            passenger_seat=1,
         )
         obj._controller.remote_start.assert_awaited_once()
 
@@ -554,9 +561,11 @@ class TestSubaruAdapterGapFill:
         obj._authenticated = True
         obj._login_error = None
         obj._controller = AsyncMock()
-        obj._controller.get_data = AsyncMock(return_value={
-            "ev_status": {"ev_battery_level": 80},
-        })
+        obj._controller.get_data = AsyncMock(
+            return_value={
+                "ev_status": {"ev_battery_level": 80},
+            }
+        )
 
         result = await obj.get_vehicle_status(VID)
         assert_normalized_status(result)
@@ -614,9 +623,7 @@ class TestSubaruAdapterGapFill:
         obj._authenticated = True
         obj._login_error = None
         obj._controller = AsyncMock()
-        obj._controller.remote_start = AsyncMock(
-            side_effect=VehicleApiError("already running")
-        )
+        obj._controller.remote_start = AsyncMock(side_effect=VehicleApiError("already running"))
 
         with pytest.raises(VehicleApiError, match="already running"):
             await obj.start_climate(VID)

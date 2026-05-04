@@ -155,6 +155,7 @@ class TestEncryptMain:
         mock_load_key.return_value = b"existing-key-bytes"
 
         with patch("uniclaw.encrypt.Path") as mock_path_cls:
+
             def path_factory(p):
                 if p == "/app/.env":
                     m = MagicMock()
@@ -194,6 +195,7 @@ class TestEncryptMain:
         # No key file => generate_key will be called
 
         with patch("uniclaw.encrypt.Path") as mock_path_cls:
+
             def path_factory(p):
                 if p == "/app/.env":
                     m = MagicMock()
@@ -238,6 +240,7 @@ class TestEncryptMain:
         key_dir.mkdir()
 
         with patch("uniclaw.encrypt.Path") as mock_path_cls:
+
             def path_factory(p):
                 if p == "/app/.env":
                     m = MagicMock()
@@ -276,6 +279,7 @@ class TestEncryptMain:
         key_dir.mkdir()
 
         with patch("uniclaw.encrypt.Path") as mock_path_cls:
+
             def path_factory(p):
                 if p == "/app/.env":
                     m = MagicMock()
@@ -318,6 +322,7 @@ class TestEncryptMain:
         key_dir.mkdir()
 
         with patch("uniclaw.encrypt.Path") as mock_path_cls:
+
             def path_factory(p):
                 if p == "/app/.env":
                     m = MagicMock()
@@ -356,6 +361,7 @@ class TestEncryptMain:
         key_dir.mkdir()
 
         with patch("uniclaw.encrypt.Path") as mock_path_cls:
+
             def path_factory(p):
                 if p == "/app/.env":
                     m = MagicMock()
@@ -393,6 +399,7 @@ class TestEncryptMain:
         key_dir.mkdir()
 
         with patch("uniclaw.encrypt.Path") as mock_path_cls:
+
             def path_factory(p):
                 if p == "/app/.env":
                     m = MagicMock()
@@ -431,6 +438,7 @@ class TestEncryptMain:
         key_dir.mkdir()
 
         with patch("uniclaw.encrypt.Path") as mock_path_cls:
+
             def path_factory(p):
                 if p == "/app/.env":
                     m = MagicMock()
@@ -468,6 +476,7 @@ class TestEncryptMain:
         key_dir.mkdir()
 
         with patch("uniclaw.encrypt.Path") as mock_path_cls:
+
             def path_factory(p):
                 if p == "/app/.env":
                     m = MagicMock()

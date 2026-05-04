@@ -412,9 +412,10 @@ configure_tesla_fleet() {
   local _pub="./secrets/tesla_public.pem"
   mkdir -p ./secrets 2>/dev/null || true
   if [[ ! -f "$_priv" ]]; then
-    openssl ecparam -name prime256v1 -genkey -noout -out "$_priv" 2>/dev/null \
-      && openssl ec -in "$_priv" -pubout -out "$_pub" 2>/dev/null \
-      && chmod 600 "$_priv" || true
+    if openssl ecparam -name prime256v1 -genkey -noout -out "$_priv" 2>/dev/null \
+        && openssl ec -in "$_priv" -pubout -out "$_pub" 2>/dev/null; then
+      chmod 600 "$_priv"
+    fi
   fi
   if [[ -f "$_pub" ]]; then
     printf "\n  ${YELLOW}${BOLD}Deploy this public key to your Cloudflare Worker at:${NC}\n"

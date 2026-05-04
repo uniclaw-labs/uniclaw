@@ -22,4 +22,7 @@ useDefault = true
     '''(^|\/)\.env\.example$''',
     '''(^|\/)README\.md$''',
     '''(^|\/)SETUP\.md$''',
+    # Contributor guides: contain ❌ WRONG examples showing what NOT to hardcode
+    '''(^|\/)CLAUDE\.md$''',
+    '''(^|\/)AGENTS\.md$''',
   ]

@@ -94,9 +94,7 @@ class FordPassClient:
             data = json.loads(text)
         except (json.JSONDecodeError, ValueError):
             if resp.status >= 400:
-                raise VehicleApiError(
-                    f"Ford API error (HTTP {resp.status}): {text[:500]}"
-                )
+                raise VehicleApiError(f"Ford API error (HTTP {resp.status}): {text[:500]}")
             return {}
 
         if resp.status >= 400:
@@ -138,9 +136,7 @@ class FordPassClient:
             ) as resp:
                 if resp.status != 200:
                     text = await resp.text()
-                    raise AuthError(
-                        f"Ford SSO login failed (HTTP {resp.status}): {text[:500]}"
-                    )
+                    raise AuthError(f"Ford SSO login failed (HTTP {resp.status}): {text[:500]}")
                 token_data = await resp.json()
         except aiohttp.ClientError as e:
             raise AuthError(f"Ford SSO connection error: {e}") from e
@@ -259,9 +255,7 @@ class FordPassClient:
         await self._ensure_auth()
         session = await self._ensure_session()
         logger.debug("GET %s", url)
-        async with session.get(
-            url, headers=self._auth_headers(), ssl=self._ssl
-        ) as resp:
+        async with session.get(url, headers=self._auth_headers(), ssl=self._ssl) as resp:
             return await self._handle_response(resp)
 
     async def _put(self, url: str, body: dict | None = None) -> dict:
@@ -286,9 +280,7 @@ class FordPassClient:
         await self._ensure_auth()
         session = await self._ensure_session()
         logger.debug("DELETE %s", url)
-        async with session.delete(
-            url, headers=self._auth_headers(), ssl=self._ssl
-        ) as resp:
+        async with session.delete(url, headers=self._auth_headers(), ssl=self._ssl) as resp:
             return await self._handle_response(resp)
 
     # ── Vehicle Discovery ───────────────────────────────────────────
@@ -307,9 +299,7 @@ class FordPassClient:
 
     async def get_vehicle_status(self, vin: str) -> dict:
         """Get cached vehicle status."""
-        data = await self._get(
-            f"{BASE_URL}/api/vehicles/v5/{vin}/status"
-        )
+        data = await self._get(f"{BASE_URL}/api/vehicles/v5/{vin}/status")
         return data
 
     async def request_refresh(self, vin: str) -> None:
@@ -409,9 +399,7 @@ class FordPassClient:
         logger.info("Ford charge stop command sent for %s", vin)
         return data
 
-    async def set_charge_limits(
-        self, vin: str, ac_limit: int = 90, dc_limit: int = 90
-    ) -> dict:
+    async def set_charge_limits(self, vin: str, ac_limit: int = 90, dc_limit: int = 90) -> dict:
         """Set charge target levels."""
         body = {
             "chargeTargets": {

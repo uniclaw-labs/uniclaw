@@ -571,6 +571,7 @@ class TestGoogleHomeFulfillment:
         os.environ["DEV_MODE"] = "true"
         try:
             import extensions.google_home.src.main as gh_main_mod
+
             importlib.reload(gh_main_mod)
             app = gh_main_mod.app
 
@@ -598,10 +599,13 @@ class TestGoogleHomeFulfillment:
         mock_api.list_vehicles = AsyncMock(return_value=_sample_vehicles())
 
         with patch.object(gh_main, "api_client", mock_api):
-            resp = await gh_client.post("/fulfillment/dev", json={
-                "requestId": "req-sync-1",
-                "inputs": [{"intent": "action.devices.SYNC"}],
-            })
+            resp = await gh_client.post(
+                "/fulfillment/dev",
+                json={
+                    "requestId": "req-sync-1",
+                    "inputs": [{"intent": "action.devices.SYNC"}],
+                },
+            )
 
         assert resp.status_code == 200
         data = resp.json()
@@ -622,10 +626,13 @@ class TestGoogleHomeFulfillment:
         mock_api.list_vehicles = AsyncMock(side_effect=Exception("API down"))
 
         with patch.object(gh_main, "api_client", mock_api):
-            resp = await gh_client.post("/fulfillment/dev", json={
-                "requestId": "req-sync-err",
-                "inputs": [{"intent": "action.devices.SYNC"}],
-            })
+            resp = await gh_client.post(
+                "/fulfillment/dev",
+                json={
+                    "requestId": "req-sync-err",
+                    "inputs": [{"intent": "action.devices.SYNC"}],
+                },
+            )
 
         assert resp.status_code == 200
         data = resp.json()
@@ -641,17 +648,24 @@ class TestGoogleHomeFulfillment:
         mock_traits_api = AsyncMock()
         mock_traits_api.get_status = AsyncMock(return_value=_sample_status())
 
-        with patch.object(gh_main, "api_client", mock_main_api), \
-             patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment/dev", json={
-                "requestId": "req-query-1",
-                "inputs": [{
-                    "intent": "action.devices.QUERY",
-                    "payload": {
-                        "devices": [{"id": "v1"}],
-                    },
-                }],
-            })
+        with (
+            patch.object(gh_main, "api_client", mock_main_api),
+            patch.object(traits, "api_client", mock_traits_api),
+        ):
+            resp = await gh_client.post(
+                "/fulfillment/dev",
+                json={
+                    "requestId": "req-query-1",
+                    "inputs": [
+                        {
+                            "intent": "action.devices.QUERY",
+                            "payload": {
+                                "devices": [{"id": "v1"}],
+                            },
+                        }
+                    ],
+                },
+            )
 
         assert resp.status_code == 200
         data = resp.json()
@@ -682,17 +696,24 @@ class TestGoogleHomeFulfillment:
         mock_traits_api = AsyncMock()
         mock_traits_api.get_status = AsyncMock(side_effect=[status_v1, status_v2])
 
-        with patch.object(gh_main, "api_client", AsyncMock()), \
-             patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment/dev", json={
-                "requestId": "req-query-2",
-                "inputs": [{
-                    "intent": "action.devices.QUERY",
-                    "payload": {
-                        "devices": [{"id": "v1"}, {"id": "v2"}],
-                    },
-                }],
-            })
+        with (
+            patch.object(gh_main, "api_client", AsyncMock()),
+            patch.object(traits, "api_client", mock_traits_api),
+        ):
+            resp = await gh_client.post(
+                "/fulfillment/dev",
+                json={
+                    "requestId": "req-query-2",
+                    "inputs": [
+                        {
+                            "intent": "action.devices.QUERY",
+                            "payload": {
+                                "devices": [{"id": "v1"}, {"id": "v2"}],
+                            },
+                        }
+                    ],
+                },
+            )
 
         assert resp.status_code == 200
         data = resp.json()
@@ -707,23 +728,34 @@ class TestGoogleHomeFulfillment:
         mock_traits_api = AsyncMock()
         mock_traits_api.lock = AsyncMock(return_value={"status": "ok"})
 
-        with patch.object(gh_main, "api_client", AsyncMock()), \
-             patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment/dev", json={
-                "requestId": "req-exec-1",
-                "inputs": [{
-                    "intent": "action.devices.EXECUTE",
-                    "payload": {
-                        "commands": [{
-                            "devices": [{"id": "v1"}],
-                            "execution": [{
-                                "command": "action.devices.commands.LockUnlock",
-                                "params": {"lock": True},
-                            }],
-                        }],
-                    },
-                }],
-            })
+        with (
+            patch.object(gh_main, "api_client", AsyncMock()),
+            patch.object(traits, "api_client", mock_traits_api),
+        ):
+            resp = await gh_client.post(
+                "/fulfillment/dev",
+                json={
+                    "requestId": "req-exec-1",
+                    "inputs": [
+                        {
+                            "intent": "action.devices.EXECUTE",
+                            "payload": {
+                                "commands": [
+                                    {
+                                        "devices": [{"id": "v1"}],
+                                        "execution": [
+                                            {
+                                                "command": "action.devices.commands.LockUnlock",
+                                                "params": {"lock": True},
+                                            }
+                                        ],
+                                    }
+                                ],
+                            },
+                        }
+                    ],
+                },
+            )
 
         assert resp.status_code == 200
         data = resp.json()
@@ -743,23 +775,34 @@ class TestGoogleHomeFulfillment:
         mock_traits_api = AsyncMock()
         mock_traits_api.unlock = AsyncMock(return_value={"status": "ok"})
 
-        with patch.object(gh_main, "api_client", AsyncMock()), \
-             patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment/dev", json={
-                "requestId": "req-exec-2",
-                "inputs": [{
-                    "intent": "action.devices.EXECUTE",
-                    "payload": {
-                        "commands": [{
-                            "devices": [{"id": "v1"}],
-                            "execution": [{
-                                "command": "action.devices.commands.LockUnlock",
-                                "params": {"lock": False},
-                            }],
-                        }],
-                    },
-                }],
-            })
+        with (
+            patch.object(gh_main, "api_client", AsyncMock()),
+            patch.object(traits, "api_client", mock_traits_api),
+        ):
+            resp = await gh_client.post(
+                "/fulfillment/dev",
+                json={
+                    "requestId": "req-exec-2",
+                    "inputs": [
+                        {
+                            "intent": "action.devices.EXECUTE",
+                            "payload": {
+                                "commands": [
+                                    {
+                                        "devices": [{"id": "v1"}],
+                                        "execution": [
+                                            {
+                                                "command": "action.devices.commands.LockUnlock",
+                                                "params": {"lock": False},
+                                            }
+                                        ],
+                                    }
+                                ],
+                            },
+                        }
+                    ],
+                },
+            )
 
         assert resp.status_code == 200
         commands = resp.json()["payload"]["commands"]
@@ -775,23 +818,34 @@ class TestGoogleHomeFulfillment:
         mock_traits_api = AsyncMock()
         mock_traits_api.start_climate = AsyncMock(return_value={"status": "ok"})
 
-        with patch.object(gh_main, "api_client", AsyncMock()), \
-             patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment/dev", json={
-                "requestId": "req-exec-3",
-                "inputs": [{
-                    "intent": "action.devices.EXECUTE",
-                    "payload": {
-                        "commands": [{
-                            "devices": [{"id": "v1"}],
-                            "execution": [{
-                                "command": "action.devices.commands.OnOff",
-                                "params": {"on": True},
-                            }],
-                        }],
-                    },
-                }],
-            })
+        with (
+            patch.object(gh_main, "api_client", AsyncMock()),
+            patch.object(traits, "api_client", mock_traits_api),
+        ):
+            resp = await gh_client.post(
+                "/fulfillment/dev",
+                json={
+                    "requestId": "req-exec-3",
+                    "inputs": [
+                        {
+                            "intent": "action.devices.EXECUTE",
+                            "payload": {
+                                "commands": [
+                                    {
+                                        "devices": [{"id": "v1"}],
+                                        "execution": [
+                                            {
+                                                "command": "action.devices.commands.OnOff",
+                                                "params": {"on": True},
+                                            }
+                                        ],
+                                    }
+                                ],
+                            },
+                        }
+                    ],
+                },
+            )
 
         assert resp.status_code == 200
         commands = resp.json()["payload"]["commands"]
@@ -807,23 +861,34 @@ class TestGoogleHomeFulfillment:
         mock_traits_api = AsyncMock()
         mock_traits_api.start_climate = AsyncMock(return_value={"status": "ok"})
 
-        with patch.object(gh_main, "api_client", AsyncMock()), \
-             patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment/dev", json={
-                "requestId": "req-exec-4",
-                "inputs": [{
-                    "intent": "action.devices.EXECUTE",
-                    "payload": {
-                        "commands": [{
-                            "devices": [{"id": "v1"}],
-                            "execution": [{
-                                "command": "action.devices.commands.ThermostatTemperatureSetpoint",
-                                "params": {"thermostatTemperatureSetpoint": 25},
-                            }],
-                        }],
-                    },
-                }],
-            })
+        with (
+            patch.object(gh_main, "api_client", AsyncMock()),
+            patch.object(traits, "api_client", mock_traits_api),
+        ):
+            resp = await gh_client.post(
+                "/fulfillment/dev",
+                json={
+                    "requestId": "req-exec-4",
+                    "inputs": [
+                        {
+                            "intent": "action.devices.EXECUTE",
+                            "payload": {
+                                "commands": [
+                                    {
+                                        "devices": [{"id": "v1"}],
+                                        "execution": [
+                                            {
+                                                "command": "action.devices.commands.ThermostatTemperatureSetpoint",
+                                                "params": {"thermostatTemperatureSetpoint": 25},
+                                            }
+                                        ],
+                                    }
+                                ],
+                            },
+                        }
+                    ],
+                },
+            )
 
         assert resp.status_code == 200
         commands = resp.json()["payload"]["commands"]
@@ -841,23 +906,34 @@ class TestGoogleHomeFulfillment:
         mock_traits_api = AsyncMock()
         mock_traits_api.stop_climate = AsyncMock(return_value={"status": "ok"})
 
-        with patch.object(gh_main, "api_client", AsyncMock()), \
-             patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment/dev", json={
-                "requestId": "req-exec-5",
-                "inputs": [{
-                    "intent": "action.devices.EXECUTE",
-                    "payload": {
-                        "commands": [{
-                            "devices": [{"id": "v1"}],
-                            "execution": [{
-                                "command": "action.devices.commands.ThermostatSetMode",
-                                "params": {"thermostatMode": "off"},
-                            }],
-                        }],
-                    },
-                }],
-            })
+        with (
+            patch.object(gh_main, "api_client", AsyncMock()),
+            patch.object(traits, "api_client", mock_traits_api),
+        ):
+            resp = await gh_client.post(
+                "/fulfillment/dev",
+                json={
+                    "requestId": "req-exec-5",
+                    "inputs": [
+                        {
+                            "intent": "action.devices.EXECUTE",
+                            "payload": {
+                                "commands": [
+                                    {
+                                        "devices": [{"id": "v1"}],
+                                        "execution": [
+                                            {
+                                                "command": "action.devices.commands.ThermostatSetMode",
+                                                "params": {"thermostatMode": "off"},
+                                            }
+                                        ],
+                                    }
+                                ],
+                            },
+                        }
+                    ],
+                },
+            )
 
         assert resp.status_code == 200
         commands = resp.json()["payload"]["commands"]
@@ -874,23 +950,34 @@ class TestGoogleHomeFulfillment:
         mock_traits_api = AsyncMock()
         mock_traits_api.start_charge = AsyncMock(return_value={"status": "ok"})
 
-        with patch.object(gh_main, "api_client", AsyncMock()), \
-             patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment/dev", json={
-                "requestId": "req-exec-6",
-                "inputs": [{
-                    "intent": "action.devices.EXECUTE",
-                    "payload": {
-                        "commands": [{
-                            "devices": [{"id": "v1"}],
-                            "execution": [{
-                                "command": "action.devices.commands.Charge",
-                                "params": {"charge": True},
-                            }],
-                        }],
-                    },
-                }],
-            })
+        with (
+            patch.object(gh_main, "api_client", AsyncMock()),
+            patch.object(traits, "api_client", mock_traits_api),
+        ):
+            resp = await gh_client.post(
+                "/fulfillment/dev",
+                json={
+                    "requestId": "req-exec-6",
+                    "inputs": [
+                        {
+                            "intent": "action.devices.EXECUTE",
+                            "payload": {
+                                "commands": [
+                                    {
+                                        "devices": [{"id": "v1"}],
+                                        "execution": [
+                                            {
+                                                "command": "action.devices.commands.Charge",
+                                                "params": {"charge": True},
+                                            }
+                                        ],
+                                    }
+                                ],
+                            },
+                        }
+                    ],
+                },
+            )
 
         assert resp.status_code == 200
         commands = resp.json()["payload"]["commands"]
@@ -900,10 +987,13 @@ class TestGoogleHomeFulfillment:
 
     async def test_disconnect_intent(self, gh_client):
         """DISCONNECT intent should return an empty response."""
-        resp = await gh_client.post("/fulfillment/dev", json={
-            "requestId": "req-disc-1",
-            "inputs": [{"intent": "action.devices.DISCONNECT"}],
-        })
+        resp = await gh_client.post(
+            "/fulfillment/dev",
+            json={
+                "requestId": "req-disc-1",
+                "inputs": [{"intent": "action.devices.DISCONNECT"}],
+            },
+        )
 
         assert resp.status_code == 200
         data = resp.json()
@@ -913,10 +1003,13 @@ class TestGoogleHomeFulfillment:
 
     async def test_unknown_intent(self, gh_client):
         """Unknown intent should return a protocolError."""
-        resp = await gh_client.post("/fulfillment/dev", json={
-            "requestId": "req-unknown-1",
-            "inputs": [{"intent": "action.devices.SOME_UNKNOWN"}],
-        })
+        resp = await gh_client.post(
+            "/fulfillment/dev",
+            json={
+                "requestId": "req-unknown-1",
+                "inputs": [{"intent": "action.devices.SOME_UNKNOWN"}],
+            },
+        )
 
         assert resp.status_code == 200
         data = resp.json()
@@ -925,10 +1018,13 @@ class TestGoogleHomeFulfillment:
 
     async def test_empty_inputs(self, gh_client):
         """Empty inputs array should return a transientError."""
-        resp = await gh_client.post("/fulfillment/dev", json={
-            "requestId": "req-empty-1",
-            "inputs": [],
-        })
+        resp = await gh_client.post(
+            "/fulfillment/dev",
+            json={
+                "requestId": "req-empty-1",
+                "inputs": [],
+            },
+        )
 
         assert resp.status_code == 200
         data = resp.json()
@@ -943,23 +1039,34 @@ class TestGoogleHomeFulfillment:
         mock_traits_api = AsyncMock()
         mock_traits_api.lock = AsyncMock(return_value={"status": "ok"})
 
-        with patch.object(gh_main, "api_client", AsyncMock()), \
-             patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment/dev", json={
-                "requestId": "req-exec-multi",
-                "inputs": [{
-                    "intent": "action.devices.EXECUTE",
-                    "payload": {
-                        "commands": [{
-                            "devices": [{"id": "v1"}, {"id": "v2"}],
-                            "execution": [{
-                                "command": "action.devices.commands.LockUnlock",
-                                "params": {"lock": True},
-                            }],
-                        }],
-                    },
-                }],
-            })
+        with (
+            patch.object(gh_main, "api_client", AsyncMock()),
+            patch.object(traits, "api_client", mock_traits_api),
+        ):
+            resp = await gh_client.post(
+                "/fulfillment/dev",
+                json={
+                    "requestId": "req-exec-multi",
+                    "inputs": [
+                        {
+                            "intent": "action.devices.EXECUTE",
+                            "payload": {
+                                "commands": [
+                                    {
+                                        "devices": [{"id": "v1"}, {"id": "v2"}],
+                                        "execution": [
+                                            {
+                                                "command": "action.devices.commands.LockUnlock",
+                                                "params": {"lock": True},
+                                            }
+                                        ],
+                                    }
+                                ],
+                            },
+                        }
+                    ],
+                },
+            )
 
         assert resp.status_code == 200
         commands = resp.json()["payload"]["commands"]
@@ -979,23 +1086,34 @@ class TestGoogleHomeFulfillment:
         mock_traits_api = AsyncMock()
         mock_traits_api.lock = AsyncMock(side_effect=Exception("Network error"))
 
-        with patch.object(gh_main, "api_client", AsyncMock()), \
-             patch.object(traits, "api_client", mock_traits_api):
-            resp = await gh_client.post("/fulfillment/dev", json={
-                "requestId": "req-exec-err",
-                "inputs": [{
-                    "intent": "action.devices.EXECUTE",
-                    "payload": {
-                        "commands": [{
-                            "devices": [{"id": "v1"}],
-                            "execution": [{
-                                "command": "action.devices.commands.LockUnlock",
-                                "params": {"lock": True},
-                            }],
-                        }],
-                    },
-                }],
-            })
+        with (
+            patch.object(gh_main, "api_client", AsyncMock()),
+            patch.object(traits, "api_client", mock_traits_api),
+        ):
+            resp = await gh_client.post(
+                "/fulfillment/dev",
+                json={
+                    "requestId": "req-exec-err",
+                    "inputs": [
+                        {
+                            "intent": "action.devices.EXECUTE",
+                            "payload": {
+                                "commands": [
+                                    {
+                                        "devices": [{"id": "v1"}],
+                                        "execution": [
+                                            {
+                                                "command": "action.devices.commands.LockUnlock",
+                                                "params": {"lock": True},
+                                            }
+                                        ],
+                                    }
+                                ],
+                            },
+                        }
+                    ],
+                },
+            )
 
         assert resp.status_code == 200
         commands = resp.json()["payload"]["commands"]
@@ -1131,6 +1249,7 @@ class TestGoogleHomeFulfillmentAuth:
 
         try:
             import extensions.google_home.src.main as gh_main_mod
+
             importlib.reload(gh_main_mod)
             app = gh_main_mod.app
 
@@ -1156,8 +1275,10 @@ class TestGoogleHomeFulfillmentAuth:
         mock_api = AsyncMock()
         mock_api.list_vehicles = AsyncMock(return_value=[])
 
-        with patch.object(gh_main, "api_client", mock_api), \
-             patch.object(gh_main, "GOOGLE_HOME_TOKEN", "test-gh-token"):
+        with (
+            patch.object(gh_main, "api_client", mock_api),
+            patch.object(gh_main, "GOOGLE_HOME_TOKEN", "test-gh-token"),
+        ):
             resp = await client.post(
                 "/fulfillment",
                 json={
@@ -1339,7 +1460,13 @@ class TestGoogleHomeTraitsGaps:
         """When vehicle has a name, it should take precedence over model."""
         from extensions.google_home.src.traits import vehicle_to_device
 
-        vehicle = {"id": "v-named", "name": "My Ride", "model": "Ioniq", "provider": "hyundai", "year": "2025"}
+        vehicle = {
+            "id": "v-named",
+            "name": "My Ride",
+            "model": "Ioniq",
+            "provider": "hyundai",
+            "year": "2025",
+        }
         device = vehicle_to_device(vehicle)
 
         assert device["name"]["name"] == "My Ride"
@@ -1363,10 +1490,7 @@ class TestGoogleHomeTraitsGaps:
 
 def _cleanup_modules(*prefixes):
     """Remove all modules whose name starts with any of *prefixes*."""
-    to_remove = [
-        k for k in sys.modules
-        if any(k == p or k.startswith(p + ".") for p in prefixes)
-    ]
+    to_remove = [k for k in sys.modules if any(k == p or k.startswith(p + ".") for p in prefixes)]
     for k in to_remove:
         del sys.modules[k]
 
@@ -1395,10 +1519,12 @@ class TestGoogleHomeExtensionGaps:
     async def test_google_home_vehicle_api_validate_id_invalid(self):
         """Line 64 -- _validate_id raises ValueError for invalid ID."""
         from extensions.google_home.src.vehicle_api import VehicleApiClient
+
         with pytest.raises(ValueError, match="Invalid vehicle ID"):
             VehicleApiClient._validate_id("")
 
     async def test_google_home_vehicle_api_validate_id_valid(self):
         """Line 64 -- _validate_id returns ID for valid input."""
         from extensions.google_home.src.vehicle_api import VehicleApiClient
+
         assert VehicleApiClient._validate_id("test-id_123") == "test-id_123"

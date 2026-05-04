@@ -19,6 +19,7 @@ pytestmark = pytest.mark.asyncio
 # Helpers
 # =========================================================================
 
+
 def _make_mock_provider(
     *,
     provider_type: str = "mock",
@@ -36,9 +37,13 @@ def _make_mock_provider(
     p.login_error = login_error
     p.authenticate = AsyncMock(return_value=authenticated)
     p.start_keepalive = AsyncMock()
-    p.get_vehicles = AsyncMock(return_value=[
-        VehicleInfo(id="mock-v1", name="Mock Car", model="M1", year="2025", provider_type=provider_type),
-    ])
+    p.get_vehicles = AsyncMock(
+        return_value=[
+            VehicleInfo(
+                id="mock-v1", name="Mock Car", model="M1", year="2025", provider_type=provider_type
+            ),
+        ]
+    )
     p.close = AsyncMock()
     return p
 
@@ -58,12 +63,18 @@ class TestVehicleRegistry:
         reg._vehicles["demo-ev-001"] = "demo"
         reg._vehicles["demo-sedan-002"] = "demo"
         reg._vehicle_info["demo-ev-001"] = VehicleInfo(
-            id="demo-ev-001", name="Demo EV", model="Model X",
-            year="2025", provider_type="demo",
+            id="demo-ev-001",
+            name="Demo EV",
+            model="Model X",
+            year="2025",
+            provider_type="demo",
         )
         reg._vehicle_info["demo-sedan-002"] = VehicleInfo(
-            id="demo-sedan-002", name="Demo Sedan", model="Accord",
-            year="2024", provider_type="demo",
+            id="demo-sedan-002",
+            name="Demo Sedan",
+            model="Accord",
+            year="2024",
+            provider_type="demo",
         )
         return reg
 
@@ -182,7 +193,9 @@ class TestRegistryAuthenticateAll:
 
     async def test_authenticate_all_otp_pending(self):
         reg = VehicleRegistry()
-        provider = _make_mock_provider(authenticated=False, otp_pending=True, otp_destination="EMAIL")
+        provider = _make_mock_provider(
+            authenticated=False, otp_pending=True, otp_destination="EMAIL"
+        )
         provider.authenticate = AsyncMock(return_value=False)
         reg.register_provider("otp-provider", provider)
 
@@ -194,7 +207,9 @@ class TestRegistryAuthenticateAll:
 
     async def test_authenticate_all_auth_failure(self):
         reg = VehicleRegistry()
-        provider = _make_mock_provider(authenticated=False, otp_pending=False, login_error="bad creds")
+        provider = _make_mock_provider(
+            authenticated=False, otp_pending=False, login_error="bad creds"
+        )
         provider.authenticate = AsyncMock(return_value=False)
         reg.register_provider("fail-provider", provider)
 

@@ -1,11 +1,11 @@
 """BMW Connected Drive provider — wraps bimmer_connected into VehicleProvider."""
 
-
 from uniclaw.errors import AuthError, VehicleApiError
 from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
+
 
 class BmwProvider(VehicleProvider):
     """VehicleProvider implementation for BMW Connected Drive."""
@@ -216,17 +216,11 @@ class BmwProvider(VehicleProvider):
         except Exception as e:
             raise VehicleApiError(f"BMW stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         try:
             vehicle = self._find_vehicle(vehicle_id)
-            await vehicle.remote_services.trigger_remote_charging_profile(
-                target_soc=ac
-            )
-            logger.info(
-                "BMW charge limits set for %s: ac=%d, dc=%d", vehicle_id, ac, dc
-            )
+            await vehicle.remote_services.trigger_remote_charging_profile(target_soc=ac)
+            logger.info("BMW charge limits set for %s: ac=%d, dc=%d", vehicle_id, ac, dc)
         except VehicleApiError:
             raise
         except Exception as e:
@@ -270,20 +264,18 @@ class BmwProvider(VehicleProvider):
             charging_status = getattr(fuel_battery, "charging_status", None)
             if charging_status is not None:
                 is_charging = str(charging_status).upper() in (
-                    "CHARGING", "PLUGGED_IN_CHARGING",
+                    "CHARGING",
+                    "PLUGGED_IN_CHARGING",
                 )
                 is_plugged_in = str(charging_status).upper() not in (
-                    "UNPLUGGED", "NOT_CHARGING",
+                    "UNPLUGGED",
+                    "NOT_CHARGING",
                 )
-            charge_remaining_minutes = getattr(
-                fuel_battery, "charging_time_remaining", None
-            )
+            charge_remaining_minutes = getattr(fuel_battery, "charging_time_remaining", None)
             if charge_remaining_minutes is not None:
                 # bimmer_connected returns a timedelta — convert to minutes
                 if hasattr(charge_remaining_minutes, "total_seconds"):
-                    charge_remaining_minutes = int(
-                        charge_remaining_minutes.total_seconds() / 60
-                    )
+                    charge_remaining_minutes = int(charge_remaining_minutes.total_seconds() / 60)
 
             ev_range_obj = getattr(fuel_battery, "remaining_range_electric", None)
             if ev_range_obj is not None:
@@ -314,7 +306,8 @@ class BmwProvider(VehicleProvider):
             door_lock_state = getattr(doors_windows, "door_lock_state", None)
             if door_lock_state is not None:
                 doors_locked = str(door_lock_state).upper() in (
-                    "LOCKED", "SECURED",
+                    "LOCKED",
+                    "SECURED",
                 )
             # Map individual door states (open=1, closed=0)
             for _attr, _key in [
@@ -396,7 +389,9 @@ class BmwProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _to_miles(value) -> float | None:
     """Convert a bimmer_connected distance value to miles.

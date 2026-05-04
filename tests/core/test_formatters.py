@@ -31,6 +31,7 @@ class TestJSONFormatter:
             raise ValueError("test error")
         except ValueError:
             import sys
+
             exc_info = sys.exc_info()
 
         record = logging.LogRecord(
@@ -100,7 +101,7 @@ class TestConsoleFormatter:
         assert "Started" in output
         # Should contain ANSI color codes
         assert "\033[32m" in output  # green for INFO
-        assert "\033[0m" in output   # reset
+        assert "\033[0m" in output  # reset
 
     def test_error_level_format(self):
         fmt = ConsoleFormatter()

@@ -86,6 +86,7 @@ async def test_startup_registers_provider(env_key, env_val, reg_id, ptype):
     # Clear all *_ENCRYPTED Settings fields so values from .env don't
     # trigger decryption errors (no encryption key file available in tests).
     from uniclaw.config import Settings as _S
+
     for field_name in _S.model_fields:
         if field_name.endswith("_encrypted"):
             env_patch[field_name.upper()] = ""
@@ -93,6 +94,7 @@ async def test_startup_registers_provider(env_key, env_val, reg_id, ptype):
     with patch.dict(os.environ, env_patch, clear=False):
         # Rebuild settings from fresh env
         from uniclaw.config import Settings
+
         test_settings = Settings()
         main_mod.settings = test_settings
         main_mod.registry = None
@@ -122,6 +124,7 @@ class TestStartupNoCredentials:
         # Clear all *_ENCRYPTED Settings fields so values from .env
         # don't trigger decryption errors (no encryption key in tests).
         from uniclaw.config import Settings as _S
+
         env_patch = {}
         for field_name in _S.model_fields:
             if field_name.endswith("_encrypted"):

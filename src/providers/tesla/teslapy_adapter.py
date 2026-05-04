@@ -105,7 +105,8 @@ class TeslaPyProvider(VehicleProvider):
                 self._login_error = str(e)
                 logger.info(
                     "OAuth2 requires browser interaction. "
-                    "Please authenticate through the desktop app. Error: %s", e
+                    "Please authenticate through the desktop app. Error: %s",
+                    e,
                 )
                 raise AuthError(
                     "Tesla OAuth2 requires browser-based authentication. "
@@ -355,7 +356,9 @@ class TeslaPyProvider(VehicleProvider):
 
         return None
 
-    def _sum_series_metric(self, series: list[dict[str, Any]], aliases: tuple[str, ...]) -> float | None:
+    def _sum_series_metric(
+        self, series: list[dict[str, Any]], aliases: tuple[str, ...]
+    ) -> float | None:
         total = 0.0
         found = False
         for row in series:
@@ -375,68 +378,68 @@ class TeslaPyProvider(VehicleProvider):
         totals = {
             "generated_kwh": self._normalize_energy_value_kwh(
                 self._first_numeric(
-                history,
-                (
-                    "solar_generated_kwh",
-                    "generated_kwh",
-                    "solar_generation_kwh",
-                    "solar_energy_kwh",
-                ),
-            )
+                    history,
+                    (
+                        "solar_generated_kwh",
+                        "generated_kwh",
+                        "solar_generation_kwh",
+                        "solar_energy_kwh",
+                    ),
+                )
             ),
             "home_used_kwh": self._normalize_energy_value_kwh(
                 self._first_numeric(
-                history,
-                (
-                    "home_consumed_kwh",
-                    "consumed_kwh",
-                    "load_consumed_kwh",
-                    "site_consumed_kwh",
-                    "usage_kwh",
-                ),
-            )
+                    history,
+                    (
+                        "home_consumed_kwh",
+                        "consumed_kwh",
+                        "load_consumed_kwh",
+                        "site_consumed_kwh",
+                        "usage_kwh",
+                    ),
+                )
             ),
             "battery_charged_kwh": self._normalize_energy_value_kwh(
                 self._first_numeric(
-                history,
-                (
-                    "battery_charged_kwh",
-                    "battery_charge_kwh",
-                    "charged_kwh",
-                ),
-            )
+                    history,
+                    (
+                        "battery_charged_kwh",
+                        "battery_charge_kwh",
+                        "charged_kwh",
+                    ),
+                )
             ),
             "battery_discharged_kwh": self._normalize_energy_value_kwh(
                 self._first_numeric(
-                history,
-                (
-                    "battery_discharged_kwh",
-                    "battery_discharge_kwh",
-                    "discharged_kwh",
-                ),
-            )
+                    history,
+                    (
+                        "battery_discharged_kwh",
+                        "battery_discharge_kwh",
+                        "discharged_kwh",
+                    ),
+                )
             ),
             "grid_imported_kwh": self._normalize_energy_value_kwh(
                 self._first_numeric(
-                history,
-                (
-                    "grid_imported_kwh",
-                    "grid_import_kwh",
-                    "imported_kwh",
-                    "import_kwh",
-                ),
-            )
+                    history,
+                    (
+                        "grid_imported_kwh",
+                        "grid_import_kwh",
+                        "imported_kwh",
+                        "import_kwh",
+                    ),
+                )
             ),
             "grid_exported_kwh": self._normalize_energy_value_kwh(
                 self._first_numeric(
-                history,
-                (
-                    "grid_exported_kwh",
-                    "grid_export_kwh",
-                    "exported_kwh",
-                    "export_kwh",
-                ),
-            )
+                    history,
+                    (
+                        "grid_exported_kwh",
+                        "grid_export_kwh",
+                        "exported_kwh",
+                        "export_kwh",
+                    ),
+                )
             ),
         }
 
@@ -450,69 +453,71 @@ class TeslaPyProvider(VehicleProvider):
         return {
             "generated_kwh": self._normalize_energy_value_kwh(
                 self._sum_series_metric(
-                series,
-                (
-                    "solar_energy_exported",
-                    "solar_generated_kwh",
-                    "solar_generation_kwh",
-                    "generated_kwh",
-                ),
-            )
+                    series,
+                    (
+                        "solar_energy_exported",
+                        "solar_generated_kwh",
+                        "solar_generation_kwh",
+                        "generated_kwh",
+                    ),
+                )
             ),
             "home_used_kwh": self._normalize_energy_value_kwh(
                 self._sum_series_metric(
-                series,
-                (
-                    "consumer_energy_imported",
-                    "home_consumed_kwh",
-                    "load_consumed_kwh",
-                    "consumed_kwh",
-                ),
-            )
+                    series,
+                    (
+                        "consumer_energy_imported",
+                        "home_consumed_kwh",
+                        "load_consumed_kwh",
+                        "consumed_kwh",
+                    ),
+                )
             ),
             "battery_charged_kwh": self._normalize_energy_value_kwh(
                 self._sum_series_metric(
-                series,
-                (
-                    "battery_energy_imported",
-                    "battery_charged_kwh",
-                    "battery_charge_kwh",
-                ),
-            )
+                    series,
+                    (
+                        "battery_energy_imported",
+                        "battery_charged_kwh",
+                        "battery_charge_kwh",
+                    ),
+                )
             ),
             "battery_discharged_kwh": self._normalize_energy_value_kwh(
                 self._sum_series_metric(
-                series,
-                (
-                    "battery_energy_exported",
-                    "battery_discharged_kwh",
-                    "battery_discharge_kwh",
-                ),
-            )
+                    series,
+                    (
+                        "battery_energy_exported",
+                        "battery_discharged_kwh",
+                        "battery_discharge_kwh",
+                    ),
+                )
             ),
             "grid_imported_kwh": self._normalize_energy_value_kwh(
                 self._sum_series_metric(
-                series,
-                (
-                    "grid_energy_imported",
-                    "grid_imported_kwh",
-                    "grid_import_kwh",
-                ),
-            )
+                    series,
+                    (
+                        "grid_energy_imported",
+                        "grid_imported_kwh",
+                        "grid_import_kwh",
+                    ),
+                )
             ),
             "grid_exported_kwh": self._normalize_energy_value_kwh(
                 self._sum_series_metric(
-                series,
-                (
-                    "grid_energy_exported",
-                    "grid_exported_kwh",
-                    "grid_export_kwh",
-                ),
-            )
+                    series,
+                    (
+                        "grid_energy_exported",
+                        "grid_exported_kwh",
+                        "grid_export_kwh",
+                    ),
+                )
             ),
         }
 
-    def _fetch_powerwall_period_history(self, battery: Any, period: str) -> dict[str, float | None] | None:
+    def _fetch_powerwall_period_history(
+        self, battery: Any, period: str
+    ) -> dict[str, float | None] | None:
         for method_name in ("get_calendar_history_data", "get_history_data"):
             method = getattr(battery, method_name, None)
             if not callable(method):
@@ -533,7 +538,9 @@ class TeslaPyProvider(VehicleProvider):
 
         return None
 
-    def _normalize_powerwall_energy(self, payload: dict[str, Any], battery: Any | None = None) -> dict[str, Any]:
+    def _normalize_powerwall_energy(
+        self, payload: dict[str, Any], battery: Any | None = None
+    ) -> dict[str, Any]:
         periods: dict[str, dict[str, float | None]] = {}
         period_map: dict[str, tuple[str, ...]] = {
             "today": ("today", "day", "daily"),
@@ -647,45 +654,47 @@ class TeslaPyProvider(VehicleProvider):
 
         return {"periods": periods}
 
-    def _normalize_powerwall_metrics(self, payload: dict[str, Any], battery: Any | None = None) -> dict[str, Any]:
+    def _normalize_powerwall_metrics(
+        self, payload: dict[str, Any], battery: Any | None = None
+    ) -> dict[str, Any]:
         home_load_kw = self._normalize_power_value_kw(
             self._first_numeric(
-            payload,
-            (
-                "load_power",
-                "site_load_power",
-                "home_load_power",
-            ),
-        )
+                payload,
+                (
+                    "load_power",
+                    "site_load_power",
+                    "home_load_power",
+                ),
+            )
         )
         solar_kw = self._normalize_power_value_kw(
             self._first_numeric(
-            payload,
-            (
-                "solar_power",
-                "site_solar_power",
-                "solar_generation_power",
-            ),
-        )
+                payload,
+                (
+                    "solar_power",
+                    "site_solar_power",
+                    "solar_generation_power",
+                ),
+            )
         )
         battery_kw = self._normalize_power_value_kw(
             self._first_numeric(
-            payload,
-            (
-                "battery_power",
-                "site_battery_power",
-            ),
-        )
+                payload,
+                (
+                    "battery_power",
+                    "site_battery_power",
+                ),
+            )
         )
         grid_kw = self._normalize_power_value_kw(
             self._first_numeric(
-            payload,
-            (
-                "grid_power",
-                "site_grid_power",
-                "grid_services_power",
-            ),
-        )
+                payload,
+                (
+                    "grid_power",
+                    "site_grid_power",
+                    "grid_services_power",
+                ),
+            )
         )
 
         battery_flow = "idle"
@@ -780,7 +789,9 @@ class TeslaPyProvider(VehicleProvider):
 
         self._authenticated = self._verify_authentication(api)
         if not self._authenticated:
-            self._login_error = "Tesla OAuth callback completed but account access could not be verified"
+            self._login_error = (
+                "Tesla OAuth callback completed but account access could not be verified"
+            )
             raise AuthError(self._login_error)
 
         self._login_error = None
@@ -824,9 +835,7 @@ class TeslaPyProvider(VehicleProvider):
             battery_list = getattr(api, "battery_list", None)
             if callable(battery_list):
                 for battery in battery_list() or []:
-                    battery_id = self._get_resource_id(
-                        battery, prefix=_POWERWALL_ID_PREFIX
-                    )
+                    battery_id = self._get_resource_id(battery, prefix=_POWERWALL_ID_PREFIX)
                     if not battery_id:
                         continue
                     site_name = self._safe_get(battery, "site_name", "")
@@ -945,9 +954,11 @@ class TeslaPyProvider(VehicleProvider):
             )
 
             is_charging = charge_state.get("charging_state") == "Charging"
-            is_plugged_in = (
-                charge_state.get("conn_charge_cable")
-                not in (None, "<invalid>", "", "No cable")
+            is_plugged_in = charge_state.get("conn_charge_cable") not in (
+                None,
+                "<invalid>",
+                "",
+                "No cable",
             )
             doors = {
                 "front_left": bool(vehicle_state.get("df")),
@@ -965,9 +976,7 @@ class TeslaPyProvider(VehicleProvider):
                 "battery_percent": charge_state.get("battery_level"),
                 "is_charging": is_charging,
                 "is_plugged_in": is_plugged_in,
-                "battery_preconditioning": bool(
-                    charge_state.get("battery_heater_on")
-                ),
+                "battery_preconditioning": bool(charge_state.get("battery_heater_on")),
                 "charge_remaining_minutes": charge_state.get("minutes_to_full_charge"),
                 "charge_limits": {
                     "ac": charge_state.get("charge_limit_soc"),
@@ -1067,9 +1076,7 @@ class TeslaPyProvider(VehicleProvider):
             raise AuthError("Not authenticated with Tesla")
 
         if self._is_powerwall_id(vehicle_id):
-            raise VehicleApiError(
-                "Climate control command is not supported for Tesla Powerwall"
-            )
+            raise VehicleApiError("Climate control command is not supported for Tesla Powerwall")
 
         try:
             vehicle = self._find_vehicle(vehicle_id)
@@ -1094,9 +1101,7 @@ class TeslaPyProvider(VehicleProvider):
             raise AuthError("Not authenticated with Tesla")
 
         if self._is_powerwall_id(vehicle_id):
-            raise VehicleApiError(
-                "Climate control command is not supported for Tesla Powerwall"
-            )
+            raise VehicleApiError("Climate control command is not supported for Tesla Powerwall")
 
         try:
             vehicle = self._find_vehicle(vehicle_id)
@@ -1116,9 +1121,7 @@ class TeslaPyProvider(VehicleProvider):
             raise AuthError("Not authenticated with Tesla")
 
         if self._is_powerwall_id(vehicle_id):
-            raise VehicleApiError(
-                "Charge control command is not supported for Tesla Powerwall"
-            )
+            raise VehicleApiError("Charge control command is not supported for Tesla Powerwall")
 
         try:
             vehicle = self._find_vehicle(vehicle_id)
@@ -1138,9 +1141,7 @@ class TeslaPyProvider(VehicleProvider):
             raise AuthError("Not authenticated with Tesla")
 
         if self._is_powerwall_id(vehicle_id):
-            raise VehicleApiError(
-                "Charge control command is not supported for Tesla Powerwall"
-            )
+            raise VehicleApiError("Charge control command is not supported for Tesla Powerwall")
 
         try:
             vehicle = self._find_vehicle(vehicle_id)
@@ -1160,9 +1161,7 @@ class TeslaPyProvider(VehicleProvider):
             raise AuthError("Not authenticated with Tesla")
 
         if self._is_powerwall_id(vehicle_id):
-            raise VehicleApiError(
-                "Charge limit command is not supported for Tesla Powerwall"
-            )
+            raise VehicleApiError("Charge limit command is not supported for Tesla Powerwall")
 
         try:
             vehicle = self._find_vehicle(vehicle_id)

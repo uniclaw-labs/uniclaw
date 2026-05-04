@@ -330,16 +330,12 @@ class RivianClient:
         if resp.status == 403:
             raise AuthError("Rivian access denied (HTTP 403)")
         if resp.status >= 400:
-            raise VehicleApiError(
-                f"Rivian API error (HTTP {resp.status}): {text[:500]}"
-            )
+            raise VehicleApiError(f"Rivian API error (HTTP {resp.status}): {text[:500]}")
 
         try:
             data = json.loads(text)
         except (json.JSONDecodeError, ValueError):
-            raise VehicleApiError(
-                f"Non-JSON response from Rivian API: {text[:500]}"
-            )
+            raise VehicleApiError(f"Non-JSON response from Rivian API: {text[:500]}")
 
         # Extract CSRF and session tokens from response headers
         csrf = resp.headers.get("csrf-token")
@@ -400,9 +396,7 @@ class RivianClient:
                 text = await resp.text()
 
                 if resp.status >= 400 and resp.status != 401:
-                    raise AuthError(
-                        f"Rivian login failed (HTTP {resp.status}): {text[:300]}"
-                    )
+                    raise AuthError(f"Rivian login failed (HTTP {resp.status}): {text[:300]}")
 
                 try:
                     data = json.loads(text)
@@ -414,11 +408,13 @@ class RivianClient:
         # Check if OTP is required
         if data.get("otpRequired") or data.get("otp_required") or resp.status == 401:
             self.otp_needed = True
-            self.otp_token = data.get("otpToken") or data.get("otp_token") or data.get("sessionToken")
-            self.otp_destination = data.get("otpDestination") or data.get("otp_destination", "phone/email")
-            logger.info(
-                "Rivian OTP required — destination: %s", self.otp_destination
+            self.otp_token = (
+                data.get("otpToken") or data.get("otp_token") or data.get("sessionToken")
             )
+            self.otp_destination = data.get("otpDestination") or data.get(
+                "otp_destination", "phone/email"
+            )
+            logger.info("Rivian OTP required — destination: %s", self.otp_destination)
             return data
 
         # No OTP needed — extract tokens
@@ -476,21 +472,11 @@ class RivianClient:
 
     def _extract_tokens(self, data: dict) -> None:
         """Extract auth tokens from a login/OTP response."""
-        self._access_token = (
-            data.get("access_token")
-            or data.get("accessToken")
-        )
-        self._refresh_token = (
-            data.get("refresh_token")
-            or data.get("refreshToken")
-        )
+        self._access_token = data.get("access_token") or data.get("accessToken")
+        self._refresh_token = data.get("refresh_token") or data.get("refreshToken")
         self._csrf_token = data.get("csrfToken") or data.get("csrf_token")
-        self._user_session_token = (
-            data.get("userSessionToken") or data.get("user_session_token")
-        )
-        self._app_session_token = (
-            data.get("appSessionToken") or data.get("app_session_token")
-        )
+        self._user_session_token = data.get("userSessionToken") or data.get("user_session_token")
+        self._app_session_token = data.get("appSessionToken") or data.get("app_session_token")
 
         expires_in = data.get("expires_in", data.get("expiresIn", 3600))
         self._token_expiry = time.time() + int(expires_in)
@@ -515,9 +501,7 @@ class RivianClient:
 
     async def get_vehicles(self) -> list[dict]:
         """Get the list of vehicles on this account via GraphQL."""
-        data = await self._graphql(
-            GET_VEHICLES_QUERY, operation_name="GetVehicles"
-        )
+        data = await self._graphql(GET_VEHICLES_QUERY, operation_name="GetVehicles")
         user = data.get("currentUser", {})
         self.vehicles = user.get("vehicles", [])
         return self.vehicles
@@ -567,9 +551,7 @@ class RivianClient:
 
     # ── Climate Control ─────────────────────────────────────────────
 
-    async def start_climate(
-        self, vehicle_id: str, temp_fahrenheit: int = 72
-    ) -> dict:
+    async def start_climate(self, vehicle_id: str, temp_fahrenheit: int = 72) -> dict:
         """Start cabin preconditioning at the specified temperature."""
         # Convert F to C for the Rivian API
         temp_celsius = round((temp_fahrenheit - 32) * 5 / 9, 1)

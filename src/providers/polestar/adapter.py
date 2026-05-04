@@ -1,6 +1,5 @@
 """Polestar provider -- wraps PolestarClient into VehicleProvider."""
 
-
 from providers._utils import safe_float as _safe_float
 from providers._utils import safe_int as _safe_int
 from uniclaw.errors import AuthError, VehicleApiError
@@ -10,6 +9,7 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 from .client import PolestarClient
 
 logger = get_logger(__name__)
+
 
 class PolestarProvider(VehicleProvider):
     """VehicleProvider implementation for Polestar."""
@@ -202,14 +202,13 @@ class PolestarProvider(VehicleProvider):
         except Exception as e:
             raise VehicleApiError(f"Polestar stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         # Polestar does not expose granular charge limit control via API
         logger.info(
-            "Polestar charge limits not directly supported via API "
-            "(vehicle_id=%s, ac=%d, dc=%d)",
-            vehicle_id, ac, dc,
+            "Polestar charge limits not directly supported via API (vehicle_id=%s, ac=%d, dc=%d)",
+            vehicle_id,
+            ac,
+            dc,
         )
 
     async def check_action_status(self, vehicle_id: str) -> bool:
@@ -237,14 +236,13 @@ class PolestarProvider(VehicleProvider):
 
         # Charging status
         charging_status = battery.get("chargingStatus", "")
-        is_charging = str(charging_status).upper() in (
-            "CHARGING", "CHARGING_STARTED", "ACTIVE"
-        )
+        is_charging = str(charging_status).upper() in ("CHARGING", "CHARGING_STARTED", "ACTIVE")
 
         # Connection status
         connection_status = battery.get("chargerConnectionStatus", "")
         is_plugged_in = str(connection_status).upper() in (
-            "CONNECTED", "CHARGER_CONNECTION_STATUS_CONNECTED",
+            "CONNECTED",
+            "CHARGER_CONNECTION_STATUS_CONNECTED",
         )
 
         # Range
@@ -255,9 +253,7 @@ class PolestarProvider(VehicleProvider):
                 ev_range = round(ev_range_km * 0.621371, 1)
 
         # Charge time
-        charge_minutes = _safe_int(
-            battery.get("estimatedChargingTimeToFullMinutes")
-        )
+        charge_minutes = _safe_int(battery.get("estimatedChargingTimeToFullMinutes"))
 
         # Odometer (meters -> miles)
         odo_meters = _safe_float(odometer_data.get("odometerMeters"))
@@ -302,5 +298,5 @@ class PolestarProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
-# ── Helpers ─────────────────────────────────────────────────────────
 
+# ── Helpers ─────────────────────────────────────────────────────────

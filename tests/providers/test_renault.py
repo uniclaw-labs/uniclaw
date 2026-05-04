@@ -28,6 +28,7 @@ pytestmark = pytest.mark.asyncio
 @pytest.fixture(autouse=True)
 def setup_renault_mocks():
     import aiohttp as _real_aiohttp
+
     install_mock_module("aiohttp")
     install_mock_module("renault_api.renault_client")
     yield
@@ -158,11 +159,14 @@ class TestRenaultAdapterLifecycle:
 
         mock_aiohttp = MagicMock()
         mock_renault_client = MagicMock()
-        with patch.dict(sys.modules, {
-            "aiohttp": mock_aiohttp,
-            "renault_api": MagicMock(),
-            "renault_api.renault_client": mock_renault_client,
-        }):
+        with patch.dict(
+            sys.modules,
+            {
+                "aiohttp": mock_aiohttp,
+                "renault_api": MagicMock(),
+                "renault_api.renault_client": mock_renault_client,
+            },
+        ):
             client = await obj._ensure_client()
             assert client is not None
             client2 = await obj._ensure_client()
@@ -558,9 +562,7 @@ class TestRenaultAdapterErrorHandling:
         provider._login_error = None
         provider._vehicles_cache = []
         provider._account = MagicMock()
-        provider._account.get_api_vehicle = AsyncMock(
-            side_effect=VehicleApiError("status err")
-        )
+        provider._account.get_api_vehicle = AsyncMock(side_effect=VehicleApiError("status err"))
 
         with pytest.raises(VehicleApiError, match="status err"):
             await provider.get_vehicle_status("VIN1")
@@ -707,9 +709,13 @@ class TestRenaultAdapterGapFill:
         mock_battery.batteryAutonomy = None
         mock_battery.timestamp = None
         mock_vehicle.get_battery_status = AsyncMock(return_value=mock_battery)
-        mock_vehicle.get_location = AsyncMock(return_value=MagicMock(gpsLatitude=48.0, gpsLongitude=2.0))
+        mock_vehicle.get_location = AsyncMock(
+            return_value=MagicMock(gpsLatitude=48.0, gpsLongitude=2.0)
+        )
         mock_vehicle.get_cockpit = AsyncMock(return_value=MagicMock(totalMileage=10000))
-        mock_vehicle.get_hvac_status = AsyncMock(return_value=MagicMock(hvacStatus="on", externalTemperature=20))
+        mock_vehicle.get_hvac_status = AsyncMock(
+            return_value=MagicMock(hvacStatus="on", externalTemperature=20)
+        )
 
         provider._account = MagicMock()
         provider._account.get_api_vehicle = AsyncMock(return_value=mock_vehicle)

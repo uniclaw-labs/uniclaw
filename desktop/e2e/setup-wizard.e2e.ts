@@ -1,10 +1,18 @@
 /**
  * E2E tests — Setup Wizard full flow.
  *
- * Validates the complete wizard: Docker check → Provider → Channels → AI → Launch.
+ * Validates the complete wizard: Deploy Mode → Docker check → Provider → Channels → AI → Launch.
+ *
+ * The wizard opens on the deploy_mode step.  You must click "Continue" to
+ * advance to the docker step before clicking "Next" to reach provider selection.
  */
 
 import { test, expect } from "./fixtures";
+
+/** Advance past the deploy_mode step (first step). */
+async function goToDockerStep(mockPage: import("@playwright/test").Page) {
+  await mockPage.getByRole("button", { name: /continue/i }).click();
+}
 
 test.describe("Setup Wizard", () => {
   test.beforeEach(async ({ mockPage }) => {
@@ -12,30 +20,37 @@ test.describe("Setup Wizard", () => {
   });
 
   test("renders Docker check step on first load", async ({ mockPage }) => {
-    await expect(mockPage.getByText("Docker")).toBeVisible();
-    await expect(mockPage.getByText("Docker Desktop")).toBeVisible();
+    // First step is deploy_mode; advance to docker step
+    await goToDockerStep(mockPage);
+    await expect(mockPage.getByRole("heading", { name: /docker check/i })).toBeVisible();
+    await expect(mockPage.getByText(/docker is running/i)).toBeVisible();
   });
 
   test("advances to Provider step when Docker is ready", async ({ mockPage }) => {
+    await goToDockerStep(mockPage);
     const nextBtn = mockPage.getByRole("button", { name: /next/i });
     await nextBtn.click();
     await expect(mockPage.getByText("Vehicle Provider")).toBeVisible();
   });
 
   test("demo mode skips provider credentials", async ({ mockPage }) => {
-    // Docker → Next
+    await goToDockerStep(mockPage);
+    // Docker → Next to reach provider step
     await mockPage.getByRole("button", { name: /next/i }).click();
-    // Select Demo Mode
+    // Select Demo Mode, then Next to advance (demo skips provider_creds)
     await mockPage.getByRole("button", { name: /demo mode/i }).click();
-    // Should skip to Channels (no provider_creds step for demo)
+    await mockPage.getByRole("button", { name: /next/i }).click();
+    // Should skip provider_creds and go directly to Channels
     await expect(mockPage.getByRole("heading", { name: /messaging channels/i })).toBeVisible();
   });
 
   test("full wizard flow reaches Launch step", async ({ mockPage }) => {
+    await goToDockerStep(mockPage);
     // Docker → Next
     await mockPage.getByRole("button", { name: /next/i }).click();
-    // Provider → Demo Mode
+    // Select Demo Mode, then Next (demo skips provider_creds)
     await mockPage.getByRole("button", { name: /demo mode/i }).click();
+    await mockPage.getByRole("button", { name: /next/i }).click();
     // Channels → Skip (none selected)
     await mockPage.getByRole("button", { name: /next|skip/i }).click();
     // AI → Skip (no key)
@@ -45,25 +60,27 @@ test.describe("Setup Wizard", () => {
   });
 
   test("launch step shows review summary", async ({ mockPage }) => {
-    // Navigate to launch
+    await goToDockerStep(mockPage);
     await mockPage.getByRole("button", { name: /next/i }).click();
     await mockPage.getByRole("button", { name: /demo mode/i }).click();
+    await mockPage.getByRole("button", { name: /next/i }).click();
     await mockPage.getByRole("button", { name: /next|skip/i }).click();
     await mockPage.getByRole("button", { name: /skip/i }).click();
 
     // Verify summary
     await expect(mockPage.getByText("Demo mode")).toBeVisible();
-    await expect(mockPage.getByRole("heading", { name: /ai mode/i })).toBeVisible();
+    await expect(mockPage.getByText("AI Mode")).toBeVisible();
     await expect(mockPage.getByText("Launch UniClaw")).toBeVisible();
   });
 
   test("back button navigates to previous step", async ({ mockPage }) => {
+    await goToDockerStep(mockPage);
     // Docker → Next → Provider
     await mockPage.getByRole("button", { name: /next/i }).click();
     await expect(mockPage.getByText("Vehicle Provider")).toBeVisible();
     // Back → Docker
     await mockPage.getByRole("button", { name: /back/i }).click();
-    await expect(mockPage.getByText("Docker")).toBeVisible();
+    await expect(mockPage.getByRole("heading", { name: /docker check/i })).toBeVisible();
   });
 
   test("tesla personal complete setup flow authenticates in setup and launches without oauth prompt at launch", async ({ mockPage }) => {
@@ -105,6 +122,7 @@ test.describe("Setup Wizard", () => {
       });
     });
 
+    await goToDockerStep(mockPage);
     await mockPage.getByRole("button", { name: /next/i }).click();
     await mockPage.getByRole("button", { name: /tesla \(personal account\)/i }).click();
     await mockPage.getByRole("button", { name: /next/i }).click();

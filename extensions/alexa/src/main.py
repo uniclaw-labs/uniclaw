@@ -60,7 +60,9 @@ handler = WebserviceSkillHandler(skill=skill)
 @asynccontextmanager
 async def lifespan(app):
     if DEV_MODE:
-        logger.warning("DEV_MODE is enabled — /alexa/dev endpoint is active (no signature verification)")
+        logger.warning(
+            "DEV_MODE is enabled — /alexa/dev endpoint is active (no signature verification)"
+        )
     yield
     api_client.close()
 
@@ -98,6 +100,7 @@ async def alexa_webhook(request: Request):
 
 
 if DEV_MODE:
+
     @app.post("/alexa/dev")
     async def alexa_dev_webhook(request: Request):
         """Development-only endpoint (skips signature verification).
@@ -106,7 +109,5 @@ if DEV_MODE:
         """
         body = await request.json()
         loop = asyncio.get_event_loop()
-        response = await loop.run_in_executor(
-            None, partial(skill.invoke, json.dumps(body), None)
-        )
+        response = await loop.run_in_executor(None, partial(skill.invoke, json.dumps(body), None))
         return JSONResponse(content=response)

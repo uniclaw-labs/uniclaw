@@ -38,6 +38,7 @@ async def vehicle_status(
     request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_read_dep("vehicles:read"))
 ):
     from tesla_fleet_api.exceptions import OAuthExpired
+
     provider = await get_provider(vehicle_id, reg)
     try:
         return await provider.get_vehicle_status(vehicle_id)
@@ -142,9 +143,7 @@ async def vehicle_charge_limits(
     reg: VehicleRegistry = Depends(_write_dep("vehicles:write")),
 ):
     provider = await get_provider(vehicle_id, reg)
-    await provider.set_charge_limits(
-        vehicle_id=vehicle_id, ac=body.ac, dc=body.dc
-    )
+    await provider.set_charge_limits(vehicle_id=vehicle_id, ac=body.ac, dc=body.dc)
     return {
         "status": "ok",
         "message": f"Charge limits set \u2014 AC: {body.ac}%, DC: {body.dc}%",

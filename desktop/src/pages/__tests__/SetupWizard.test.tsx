@@ -487,9 +487,13 @@ describe("Provider Credentials step", () => {
     await goToProviderStep(user);
     await user.click(screen.getByRole("button", { name: "Tesla (Fleet API)" }));
     await user.click(screen.getByRole("button", { name: /next/i }));
-    // Now on creds step for Tesla – fill required access token (password field)
-    const tokenInput = document.querySelector('input[type="password"]') as HTMLInputElement;
-    await user.type(tokenInput, "test-token");
+    // Fields: CLIENT_ID(text), CLIENT_SECRET(password), FLEET_REGION(select), FLEET_DOMAIN(text), ACCESS_TOKEN(password)
+    // textboxes=[CLIENT_ID, FLEET_DOMAIN], passwordInputs=[CLIENT_SECRET, ACCESS_TOKEN]
+    const textboxes = screen.getAllByRole("textbox");
+    await user.type(textboxes[0], "test-client-id");     // TESLA_CLIENT_ID
+    await user.type(textboxes[1], "myapp.example.com"); // TESLA_FLEET_DOMAIN
+    const passwordInputs = document.querySelectorAll('input[type="password"]');
+    await user.type(passwordInputs[0] as HTMLInputElement, "test-secret"); // TESLA_CLIENT_SECRET
     await user.click(screen.getByRole("button", { name: /next/i }));
 
     expect(screen.getByText("Messaging Channels")).toBeInTheDocument();
@@ -1715,9 +1719,13 @@ describe("goBack navigation", () => {
     await goToProviderStep(user);
     await user.click(screen.getByRole("button", { name: "Tesla (Fleet API)" }));
     await user.click(screen.getByRole("button", { name: /next/i }));
-    // Now on provider_creds – fill required access token before advancing
-    const tokenInput = document.querySelector('input[type="password"]') as HTMLInputElement;
-    await user.type(tokenInput, "test-token");
+    // Fields: CLIENT_ID(text), CLIENT_SECRET(password), FLEET_REGION(select), FLEET_DOMAIN(text), ACCESS_TOKEN(password)
+    // textboxes=[CLIENT_ID, FLEET_DOMAIN], passwordInputs=[CLIENT_SECRET, ACCESS_TOKEN]
+    const textboxes = screen.getAllByRole("textbox");
+    await user.type(textboxes[0], "test-client-id");     // TESLA_CLIENT_ID
+    await user.type(textboxes[1], "myapp.example.com"); // TESLA_FLEET_DOMAIN
+    const passwordInputs = document.querySelectorAll('input[type="password"]');
+    await user.type(passwordInputs[0] as HTMLInputElement, "test-secret"); // TESLA_CLIENT_SECRET
     await user.click(screen.getByRole("button", { name: /next/i }));
     // Now on channels
     expect(screen.getByText("Messaging Channels")).toBeInTheDocument();

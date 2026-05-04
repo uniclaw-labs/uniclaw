@@ -20,12 +20,27 @@ from uniclaw.errors import AuthError, VehicleApiError
 # -- Shared helpers --------------------------------------------------------
 
 EXPECTED_STATUS_KEYS_LOCAL = {
-    "battery_percent", "is_charging", "is_plugged_in", "battery_preconditioning",
-    "charge_remaining_minutes", "charge_limits", "ev_range_miles",
-    "fuel_range_miles", "total_range_miles", "doors_locked", "doors",
-    "engine_on", "climate_on", "climate_temp", "defrost_on", "location",
-    "odometer", "battery_12v_percent", "tire_pressure_warning",
-    "low_fuel_light", "last_synced",
+    "battery_percent",
+    "is_charging",
+    "is_plugged_in",
+    "battery_preconditioning",
+    "charge_remaining_minutes",
+    "charge_limits",
+    "ev_range_miles",
+    "fuel_range_miles",
+    "total_range_miles",
+    "doors_locked",
+    "doors",
+    "engine_on",
+    "climate_on",
+    "climate_temp",
+    "defrost_on",
+    "location",
+    "odometer",
+    "battery_12v_percent",
+    "tire_pressure_warning",
+    "low_fuel_light",
+    "last_synced",
 }
 EXPECTED_DOOR_KEYS_LOCAL = {"front_left", "front_right", "back_left", "back_right", "trunk", "hood"}
 
@@ -65,7 +80,6 @@ def _make_custom_provider(cls, *, authenticated=True):
     obj._login_error = None
     obj._client = AsyncMock()
     return obj
-
 
 
 import json
@@ -121,6 +135,7 @@ def _make(cls, *, authenticated=True):
 
 # ── Client Tests ────────────────────────────────────────────────
 
+
 # Source: tests/test_custom_clients.py
 class TestStellantisClient:
     """Stellantis-specific tests: brand config, login, refresh, commands."""
@@ -129,6 +144,7 @@ class TestStellantisClient:
     def client(self):
         with patch("providers.stellantis.client._build_ssl_context", return_value=MagicMock()):
             from providers.stellantis.client import StellantisClient
+
             c = StellantisClient("user", "pass", brand="peugeot")
             c._last_request_time = 0
             return c
@@ -139,14 +155,16 @@ class TestStellantisClient:
     def test_invalid_brand_raises(self):
         with patch("providers.stellantis.client._build_ssl_context", return_value=MagicMock()):
             from providers.stellantis.client import StellantisClient
+
             with pytest.raises(ValueError, match="Unsupported Stellantis brand"):
                 StellantisClient("u", "p", brand="tesla")
 
     @pytest.mark.asyncio
     async def test_login_success(self, client):
-        session = make_mock_session(200, json_data={
-            "access_token": "stel-tok", "refresh_token": "stel-ref", "expires_in": 3600
-        })
+        session = make_mock_session(
+            200,
+            json_data={"access_token": "stel-tok", "refresh_token": "stel-ref", "expires_in": 3600},
+        )
         client._session = session
         await client.login()
         assert client._access_token == "stel-tok"
@@ -168,9 +186,7 @@ class TestStellantisClient:
     @pytest.mark.asyncio
     async def test_refresh_access_token_success(self, client):
         client._refresh_token = "ref"
-        session = make_mock_session(200, json_data={
-            "access_token": "new-tok", "expires_in": 3600
-        })
+        session = make_mock_session(200, json_data={"access_token": "new-tok", "expires_in": 3600})
         client._session = session
         await client._refresh_access_token()
         assert client._access_token == "new-tok"
@@ -200,9 +216,7 @@ class TestStellantisClient:
         client._access_token = "tok"
         client._token_expiry = time.time() + 3600
         client._last_request_time = 0
-        session = make_mock_session(200, json_data={
-            "_embedded": {"vehicles": [{"vin": "STEL1"}]}
-        })
+        session = make_mock_session(200, json_data={"_embedded": {"vehicles": [{"vin": "STEL1"}]}})
         client._session = session
         vehicles = await client.get_vehicles()
         assert len(vehicles) == 1
@@ -286,6 +300,7 @@ class TestStellantisClient_ClientDeep1:
 
     def _make(self):
         from providers.stellantis.client import StellantisClient
+
         c = _make_client(StellantisClient)
         c.username = "user"
         c.password = "pass"
@@ -302,6 +317,7 @@ class TestStellantisClient_ClientDeep1:
     # -- Lines 97-98: _build_ssl_context
     def test_build_ssl_context(self):
         from providers.stellantis.client import _build_ssl_context
+
         ctx = _build_ssl_context()
         assert ctx is _mock_ssl
 
@@ -604,6 +620,7 @@ class TestStellantisClientGap:
         """Line 396 — when _embedded has no vehicles, and data is not a list,
         self.vehicles remains empty."""
         from providers.stellantis.client import StellantisClient
+
         client = StellantisClient.__new__(StellantisClient)
         client.vehicles = []
         # Return a dict without _embedded.vehicles
@@ -614,17 +631,16 @@ class TestStellantisClientGap:
     async def test_get_vehicles_embedded_vehicles(self):
         """Line 394 — normal HAL format with _embedded.vehicles."""
         from providers.stellantis.client import StellantisClient
+
         client = StellantisClient.__new__(StellantisClient)
         client.vehicles = []
-        client._get = AsyncMock(return_value={
-            "_embedded": {"vehicles": [{"vin": "STEL1"}]}
-        })
+        client._get = AsyncMock(return_value={"_embedded": {"vehicles": [{"vin": "STEL1"}]}})
         result = await client.get_vehicles()
         assert len(result) == 1
 
 
-
 # ── Adapter: Lifecycle & Discovery ──────────────────────────────
+
 
 # Source: tests/test_providers_adapters.py
 class TestStellantisProvider:
@@ -638,9 +654,7 @@ class TestStellantisProvider:
 
             from providers.stellantis.adapter import StellantisProvider
 
-            p = StellantisProvider(
-                username="user", password="pass", brand="peugeot"
-            )
+            p = StellantisProvider(username="user", password="pass", brand="peugeot")
             p._client = mock_client
             yield p
 
@@ -676,6 +690,7 @@ class TestStellantisProvider:
 class TestStellantisAdapter:
     def _make_provider(self):
         from providers.stellantis.adapter import StellantisProvider
+
         p = StellantisProvider.__new__(StellantisProvider)
         p._client = AsyncMock()
         p._client._access_token = "tok"
@@ -687,6 +702,7 @@ class TestStellantisAdapter:
 
     def test_parse_status_full(self):
         from providers.stellantis.adapter import StellantisProvider
+
         status = {
             "energy": [
                 {
@@ -743,11 +759,13 @@ class TestStellantisAdapter:
 
     def test_parse_status_empty(self):
         from providers.stellantis.adapter import StellantisProvider
+
         result = StellantisProvider._parse_status({}, {})
         _assert_normalized(result)
 
     def test_parse_status_doors_list(self):
         from providers.stellantis.adapter import StellantisProvider
+
         status = {
             "doors": [
                 {"name": "frontLeft", "state": "OPEN"},
@@ -760,18 +778,21 @@ class TestStellantisAdapter:
 
     def test_parse_status_doors_not_dict_or_list(self):
         from providers.stellantis.adapter import StellantisProvider
+
         status = {"doors": "unknown"}
         result = StellantisProvider._parse_status(status, {})
         assert result["doors"]["front_left"] == 0
 
     def test_parse_status_lock_state_bool(self):
         from providers.stellantis.adapter import StellantisProvider
+
         status = {"lockedState": True}
         result = StellantisProvider._parse_status(status, {})
         assert result["doors_locked"] is True
 
     def test_parse_status_nav_fallback_lat_lon(self):
         from providers.stellantis.adapter import StellantisProvider
+
         nav = {"latitude": 48.0, "longitude": 2.0}
         result = StellantisProvider._parse_status({}, nav)
         assert result["location"]["lat"] == 48.0
@@ -779,6 +800,7 @@ class TestStellantisAdapter:
 
     def test_parse_status_ev_only_range(self):
         from providers.stellantis.adapter import StellantisProvider
+
         status = {"energy": [{"type": "Electric", "autonomy": 200}]}
         result = StellantisProvider._parse_status(status, {})
         assert result["ev_range_miles"] is not None
@@ -786,6 +808,7 @@ class TestStellantisAdapter:
 
     def test_parse_status_fuel_only_range(self):
         from providers.stellantis.adapter import StellantisProvider
+
         status = {"energy": [{"type": "Fuel", "autonomy": 300}]}
         result = StellantisProvider._parse_status(status, {})
         assert result["fuel_range_miles"] is not None
@@ -793,6 +816,7 @@ class TestStellantisAdapter:
 
     def test_parse_status_charging_status_in_progress(self):
         from providers.stellantis.adapter import StellantisProvider
+
         status = {
             "energy": [
                 {
@@ -806,6 +830,7 @@ class TestStellantisAdapter:
 
     def test_parse_status_plug_status_connected(self):
         from providers.stellantis.adapter import StellantisProvider
+
         status = {
             "energy": [
                 {
@@ -889,25 +914,19 @@ class TestStellantisProviderExtended:
 
             from providers.stellantis.adapter import StellantisProvider
 
-            p = StellantisProvider(
-                username="user", password="pass", brand="peugeot"
-            )
+            p = StellantisProvider(username="user", password="pass", brand="peugeot")
             p._client = mock_client
             yield p
 
     @pytest.mark.asyncio
     async def test_authenticate_auth_error_re_raised(self, provider):
-        provider._client.login = AsyncMock(
-            side_effect=AuthError("bad creds")
-        )
+        provider._client.login = AsyncMock(side_effect=AuthError("bad creds"))
         with pytest.raises(AuthError, match="bad creds"):
             await provider._do_authenticate()
 
     @pytest.mark.asyncio
     async def test_authenticate_generic_exception_wrapped(self, provider):
-        provider._client.login = AsyncMock(
-            side_effect=Exception("network error")
-        )
+        provider._client.login = AsyncMock(side_effect=Exception("network error"))
         with pytest.raises(AuthError, match="Stellantis"):
             await provider._do_authenticate()
 
@@ -981,9 +1000,7 @@ class TestStellantisProviderExtended:
 
     @pytest.mark.asyncio
     async def test_refresh_session_exception(self, provider):
-        provider._client.refresh_session = AsyncMock(
-            side_effect=Exception("error")
-        )
+        provider._client.refresh_session = AsyncMock(side_effect=Exception("error"))
         result = await provider.refresh_session()
         assert result is False
         assert provider.authenticated is False
@@ -1040,9 +1057,7 @@ class TestStellantisProviderDeepCoverage:
         """start_climate() calls client.start_climate()."""
         provider._client.start_climate = AsyncMock()
         await provider.start_climate("VIN1", temp=72, defrost=True)
-        provider._client.start_climate.assert_called_once_with(
-            "VIN1", temp=72, defrost=True
-        )
+        provider._client.start_climate.assert_called_once_with("VIN1", temp=72, defrost=True)
 
     @pytest.mark.asyncio
     async def test_stop_climate_success(self, provider):
@@ -1082,9 +1097,7 @@ class TestStellantisProviderDeepCoverage:
     @pytest.mark.asyncio
     async def test_get_vehicle_status_exception(self, provider):
         """get_vehicle_status() wraps Exception in VehicleApiError."""
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=Exception("API down")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=Exception("API down"))
         with pytest.raises(VehicleApiError, match="Failed to get Stellantis vehicle status"):
             await provider.get_vehicle_status("VIN1")
 
@@ -1094,14 +1107,22 @@ class TestStellantisProviderDeepCoverage:
 
         status = {
             "energy": [
-                {"type": "Electric", "level": 65,
-                 "charging": {"status": "IN_PROGRESS", "plugged": True},
-                 "autonomy": 180}
+                {
+                    "type": "Electric",
+                    "level": 65,
+                    "charging": {"status": "IN_PROGRESS", "plugged": True},
+                    "autonomy": 180,
+                }
             ],
             "lockState": "LOCKED",
-            "doors": {"frontLeftDoor": "CLOSED", "frontRightDoor": "CLOSED",
-                      "rearLeftDoor": "CLOSED", "rearRightDoor": "CLOSED",
-                      "trunk": "CLOSED", "hood": "CLOSED"},
+            "doors": {
+                "frontLeftDoor": "CLOSED",
+                "frontRightDoor": "CLOSED",
+                "rearLeftDoor": "CLOSED",
+                "rearRightDoor": "CLOSED",
+                "trunk": "CLOSED",
+                "hood": "CLOSED",
+            },
             "mileage": 15000,
             "updatedAt": "2024-01-01",
         }
@@ -1117,8 +1138,8 @@ class TestStellantisProviderDeepCoverage:
         assert parsed["doors_locked"] is True
 
 
-
 # ── Adapter: Commands ───────────────────────────────────────────
+
 
 # Source: tests/test_adapter_commands.py
 class TestStellantisProviderCommands:
@@ -1127,6 +1148,7 @@ class TestStellantisProviderCommands:
     @pytest.fixture
     def provider(self):
         from providers.stellantis.adapter import StellantisProvider
+
         obj = StellantisProvider.__new__(StellantisProvider)
         obj._authenticated = True
         obj._login_error = None
@@ -1153,9 +1175,7 @@ class TestStellantisProviderCommands:
     @pytest.mark.asyncio
     async def test_start_climate_success(self, provider):
         await provider.start_climate(VID, temp=72, defrost=True)
-        provider._client.start_climate.assert_awaited_once_with(
-            VID, temp=72, defrost=True
-        )
+        provider._client.start_climate.assert_awaited_once_with(VID, temp=72, defrost=True)
 
     @pytest.mark.asyncio
     async def test_stop_climate_success(self, provider):
@@ -1362,26 +1382,27 @@ class TestStellantisAdapterCommands:
         assert status["location"]["lon"] == 2.3522
 
 
-
 # ── Adapter: Status Parsing ─────────────────────────────────────
+
 
 # Source: tests/test_adapter_deep_final.py
 class TestStellantisParseStatusDeep:
     def test_parse_and_helpers(self):
         from providers.stellantis.adapter import StellantisProvider
-        _make_custom(StellantisProvider)
-        assert hasattr(StellantisProvider, '_parse_status')
 
+        _make_custom(StellantisProvider)
+        assert hasattr(StellantisProvider, "_parse_status")
 
 
 # ── Adapter: Error Handling & Auth Guards ───────────────────────
 
+
 # Source: tests/test_adapter_auth_guards.py
 class TestStellantisAuthGuardsAndPassthrough:
-
     @pytest.fixture
     def provider(self):
         from providers.stellantis.adapter import StellantisProvider
+
         p = _make(StellantisProvider)
         p._brand = "peugeot"
         p._client._access_token = "tok"
@@ -1392,26 +1413,20 @@ class TestStellantisAuthGuardsAndPassthrough:
     @pytest.mark.asyncio
     async def test_get_vehicle_status_nav_fails(self, provider):
         provider._client.get_vehicle_status = AsyncMock(return_value={})
-        provider._client.get_vehicle_navigation = AsyncMock(
-            side_effect=RuntimeError("no nav")
-        )
+        provider._client.get_vehicle_navigation = AsyncMock(side_effect=RuntimeError("no nav"))
         result = await provider.get_vehicle_status(VID)
         assert isinstance(result, dict)
 
     # AuthError passthrough
     @pytest.mark.asyncio
     async def test_get_vehicle_status_auth_passthrough(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.get_vehicle_status(VID)
 
     @pytest.mark.asyncio
     async def test_refresh_vehicle_data_auth_passthrough(self, provider):
-        provider._client.request_vehicle_data_sync = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.request_vehicle_data_sync = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.refresh_vehicle_data(VID)
 
@@ -1429,41 +1444,31 @@ class TestStellantisAuthGuardsAndPassthrough:
 
     @pytest.mark.asyncio
     async def test_start_climate_auth_passthrough(self, provider):
-        provider._client.start_climate = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.start_climate = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.start_climate(VID)
 
     @pytest.mark.asyncio
     async def test_stop_climate_auth_passthrough(self, provider):
-        provider._client.stop_climate = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.stop_climate = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.stop_climate(VID)
 
     @pytest.mark.asyncio
     async def test_start_charge_auth_passthrough(self, provider):
-        provider._client.start_charge = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.start_charge = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.start_charge(VID)
 
     @pytest.mark.asyncio
     async def test_stop_charge_auth_passthrough(self, provider):
-        provider._client.stop_charge = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.stop_charge = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.stop_charge(VID)
 
     @pytest.mark.asyncio
     async def test_set_charge_limits_auth_passthrough(self, provider):
-        provider._client.set_charge_limits = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.set_charge_limits = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.set_charge_limits(VID, 80, 90)
 
@@ -1486,25 +1491,30 @@ class TestStellantisHelperEdgeCases:
 
     def test_safe_int_error(self):
         from providers.stellantis.adapter import _safe_int
+
         assert _safe_int("bad") is None
 
     def test_safe_float_error(self):
         from providers.stellantis.adapter import _safe_float
+
         assert _safe_float("bad") is None
 
     def test_door_state_bool_true(self):
         from providers.stellantis.adapter import _door_state
+
         assert _door_state(True) == 1
 
     def test_door_state_bool_false(self):
         from providers.stellantis.adapter import _door_state
+
         assert _door_state(False) == 0
 
     def test_door_state_int_nonzero(self):
         from providers.stellantis.adapter import _door_state
+
         assert _door_state(1) == 1
 
     def test_door_state_int_zero(self):
         from providers.stellantis.adapter import _door_state
-        assert _door_state(0) == 0
 
+        assert _door_state(0) == 0

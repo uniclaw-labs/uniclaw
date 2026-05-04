@@ -150,9 +150,7 @@ class NissanClient:
         if resp.status == 401 or resp.status == 403:
             raise AuthError(f"Nissan authentication error (HTTP {resp.status})")
         if resp.status >= 400:
-            raise VehicleApiError(
-                f"Nissan API error (HTTP {resp.status}): {text[:500]}"
-            )
+            raise VehicleApiError(f"Nissan API error (HTTP {resp.status}): {text[:500]}")
 
         try:
             data = json.loads(text)
@@ -202,9 +200,9 @@ class NissanClient:
         primary = vehicle_info[0]
         self.vin = primary.get("vin") or primary.get("VIN", "")
         self.dcm_id = primary.get("DCMID", "")
-        self.custom_sessionid = data.get("vehicleInfo", {}).get(
-            "custom_sessionid"
-        ) or data.get("custom_sessionid", "")
+        self.custom_sessionid = data.get("vehicleInfo", {}).get("custom_sessionid") or data.get(
+            "custom_sessionid", ""
+        )
         self.user_vehicle_bound_time = primary.get("UserVehicleBoundTime", "")
 
         # Try extracting custom_sessionid from nested structures
@@ -253,9 +251,7 @@ class NissanClient:
         self.last_result_key = result_key
         return data
 
-    async def get_battery_status_check_result(
-        self, result_key: str | None = None
-    ) -> dict:
+    async def get_battery_status_check_result(self, result_key: str | None = None) -> dict:
         """Check the result of a battery status update request."""
         key = result_key or self.last_result_key
         if not key:
@@ -267,9 +263,7 @@ class NissanClient:
 
     # ── Climate / AC Control ────────────────────────────────────────
 
-    async def start_climate(
-        self, vin: str | None = None, temp: int = 72
-    ) -> dict:
+    async def start_climate(self, vin: str | None = None, temp: int = 72) -> dict:
         """Start remote AC / climate control.
 
         Uses RemoteACTimerRequest or ACRemoteRequest depending on

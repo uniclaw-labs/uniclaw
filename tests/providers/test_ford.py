@@ -22,12 +22,27 @@ from uniclaw.errors import AuthError, VehicleApiError
 # -- Shared helpers --------------------------------------------------------
 
 EXPECTED_STATUS_KEYS_LOCAL = {
-    "battery_percent", "is_charging", "is_plugged_in", "battery_preconditioning",
-    "charge_remaining_minutes", "charge_limits", "ev_range_miles",
-    "fuel_range_miles", "total_range_miles", "doors_locked", "doors",
-    "engine_on", "climate_on", "climate_temp", "defrost_on", "location",
-    "odometer", "battery_12v_percent", "tire_pressure_warning",
-    "low_fuel_light", "last_synced",
+    "battery_percent",
+    "is_charging",
+    "is_plugged_in",
+    "battery_preconditioning",
+    "charge_remaining_minutes",
+    "charge_limits",
+    "ev_range_miles",
+    "fuel_range_miles",
+    "total_range_miles",
+    "doors_locked",
+    "doors",
+    "engine_on",
+    "climate_on",
+    "climate_temp",
+    "defrost_on",
+    "location",
+    "odometer",
+    "battery_12v_percent",
+    "tire_pressure_warning",
+    "low_fuel_light",
+    "last_synced",
 }
 EXPECTED_DOOR_KEYS_LOCAL = {"front_left", "front_right", "back_left", "back_right", "trunk", "hood"}
 
@@ -67,7 +82,6 @@ def _make_custom_provider(cls, *, authenticated=True):
     obj._login_error = None
     obj._client = AsyncMock()
     return obj
-
 
 
 import ssl
@@ -122,6 +136,7 @@ def _make(cls, *, authenticated=True):
 
 # ── Client Tests ────────────────────────────────────────────────
 
+
 # Source: tests/test_custom_clients.py
 class TestFordPassClient:
     """Ford-specific tests: multi-step auth, Autonomic token, commands."""
@@ -130,15 +145,25 @@ class TestFordPassClient:
     def client(self):
         with patch("providers.ford.client._build_ssl_context", return_value=MagicMock()):
             from providers.ford.client import FordPassClient
+
             return FordPassClient("user", "pass")
 
     @pytest.mark.asyncio
     async def test_authenticate_success(self, client):
         """Ford auth: SSO token + Autonomic exchange."""
-        session = make_multi_response_session([
-            MockResponse(200, json_data={"access_token": "ford-tok", "refresh_token": "ford-ref", "expires_in": 3600}),
-            MockResponse(200, json_data={"access_token": "auto-tok"}),
-        ])
+        session = make_multi_response_session(
+            [
+                MockResponse(
+                    200,
+                    json_data={
+                        "access_token": "ford-tok",
+                        "refresh_token": "ford-ref",
+                        "expires_in": 3600,
+                    },
+                ),
+                MockResponse(200, json_data={"access_token": "auto-tok"}),
+            ]
+        )
         client._session = session
         result = await client.authenticate()
         assert result is True
@@ -156,9 +181,11 @@ class TestFordPassClient:
     @pytest.mark.asyncio
     async def test_authenticate_no_access_token(self, client):
         """Ford SSO returns empty access_token."""
-        session = make_multi_response_session([
-            MockResponse(200, json_data={"refresh_token": "ref"}),
-        ])
+        session = make_multi_response_session(
+            [
+                MockResponse(200, json_data={"refresh_token": "ref"}),
+            ]
+        )
         client._session = session
         with pytest.raises(AuthError, match="did not return an access token"):
             await client.authenticate()
@@ -166,10 +193,12 @@ class TestFordPassClient:
     @pytest.mark.asyncio
     async def test_autonomic_token_failure(self, client):
         """Autonomic token exchange failure raises AuthError."""
-        session = make_multi_response_session([
-            MockResponse(200, json_data={"access_token": "ford-tok", "expires_in": 3600}),
-            MockResponse(400, text="bad exchange"),
-        ])
+        session = make_multi_response_session(
+            [
+                MockResponse(200, json_data={"access_token": "ford-tok", "expires_in": 3600}),
+                MockResponse(400, text="bad exchange"),
+            ]
+        )
         client._session = session
         with pytest.raises(AuthError, match="Autonomic"):
             await client.authenticate()
@@ -178,10 +207,19 @@ class TestFordPassClient:
     async def test_refresh_auth_success(self, client):
         """Refresh token path."""
         client._refresh_token = "ref-tok"
-        session = make_multi_response_session([
-            MockResponse(200, json_data={"access_token": "new-ford", "refresh_token": "new-ref", "expires_in": 3600}),
-            MockResponse(200, json_data={"access_token": "new-auto"}),
-        ])
+        session = make_multi_response_session(
+            [
+                MockResponse(
+                    200,
+                    json_data={
+                        "access_token": "new-ford",
+                        "refresh_token": "new-ref",
+                        "expires_in": 3600,
+                    },
+                ),
+                MockResponse(200, json_data={"access_token": "new-auto"}),
+            ]
+        )
         client._session = session
         result = await client.refresh_auth()
         assert result is True
@@ -235,9 +273,9 @@ class TestFordPassClient:
     async def test_get_vehicles(self, client):
         """get_vehicles parses the response."""
         client._ensure_auth = AsyncMock()
-        session = make_mock_session(200, json_data={
-            "vehicles": [{"vin": "VIN1", "nickName": "My Ford"}]
-        })
+        session = make_mock_session(
+            200, json_data={"vehicles": [{"vin": "VIN1", "nickName": "My Ford"}]}
+        )
         client._session = session
         vehicles = await client.get_vehicles()
         assert len(vehicles) == 1
@@ -349,6 +387,7 @@ class TestFordPassClient:
 class TestFordClient:
     def _make(self):
         from providers.ford.client import FordPassClient
+
         c = _make_client(FordPassClient)
         c.username = "user"
         c.password = "pass"
@@ -360,6 +399,7 @@ class TestFordClient:
     # Lines 37-38: _build_ssl_context
     def test_build_ssl_context(self):
         from providers.ford.client import _build_ssl_context
+
         ctx = _build_ssl_context()
         assert ctx is _mock_ssl
 
@@ -467,8 +507,8 @@ class TestFordClient:
         assert await c.check_command_status("V1") is True
 
 
-
 # ── Adapter: Lifecycle & Discovery ──────────────────────────────
+
 
 # Source: tests/test_providers_adapters.py
 class TestFordProvider:
@@ -513,7 +553,12 @@ class TestFordProvider:
     async def test_get_vehicles(self, provider):
         provider._client.get_vehicles = AsyncMock(
             return_value=[
-                {"vin": "VIN123", "nickName": "My Ford", "modelName": "Mustang Mach-E", "modelYear": "2024"}
+                {
+                    "vin": "VIN123",
+                    "nickName": "My Ford",
+                    "modelName": "Mustang Mach-E",
+                    "modelYear": "2024",
+                }
             ]
         )
         vehicles = await provider.get_vehicles()
@@ -564,6 +609,7 @@ class TestFordAdapter:
 
     def _make_provider(self):
         from providers.ford.adapter import FordProvider
+
         p = FordProvider.__new__(FordProvider)
         p._client = AsyncMock()
         p._authenticated = True
@@ -573,13 +619,18 @@ class TestFordAdapter:
     # -- _parse_status: full data ---
     def test_parse_status_full(self):
         from providers.ford.adapter import FordProvider
+
         raw = {
             "vehiclestatus": {
                 "battery": {
                     "batteryHealth": {"value": "95"},
                     "batteryStatusActual": {"value": "12.5"},
                 },
-                "elVehDTE": {"value": "200", "chargeLevel": {"value": "90"}, "chargeTarget": {"value": "80"}},
+                "elVehDTE": {
+                    "value": "200",
+                    "chargeLevel": {"value": "90"},
+                    "chargeTarget": {"value": "80"},
+                },
                 "chargingStatus": {"value": "ChargingAC"},
                 "plugStatus": {"value": "Connected"},
                 "fuel": {"distanceToEmpty": "150", "fuelLevel": "5"},
@@ -633,6 +684,7 @@ class TestFordAdapter:
     # -- _parse_status: empty dict (default fallbacks) ---
     def test_parse_status_empty(self):
         from providers.ford.adapter import FordProvider
+
         result = FordProvider._parse_status({})
         _assert_normalized(result)
         assert result["battery_percent"] is None
@@ -649,6 +701,7 @@ class TestFordAdapter:
     # -- _parse_status: battery from alternate keys ---
     def test_parse_status_alt_keys(self):
         from providers.ford.adapter import FordProvider
+
         raw = {
             "vehicleStatus": {
                 "batteryFillLevel": {"value": "88"},
@@ -667,6 +720,7 @@ class TestFordAdapter:
     # -- _parse_status: battery_percent invalid ---
     def test_parse_status_bad_battery(self):
         from providers.ford.adapter import FordProvider
+
         raw = {"vehiclestatus": {"battery": {"batteryHealth": {"value": "invalid"}}}}
         result = FordProvider._parse_status(raw)
         assert result["battery_percent"] is None
@@ -674,6 +728,7 @@ class TestFordAdapter:
     # -- _parse_status: only fuel range (no ev) ---
     def test_parse_status_fuel_only(self):
         from providers.ford.adapter import FordProvider
+
         raw = {"vehiclestatus": {"fuel": {"distanceToEmpty": "200"}}}
         result = FordProvider._parse_status(raw)
         assert result["fuel_range_miles"] == 200.0
@@ -683,18 +738,21 @@ class TestFordAdapter:
     # -- _safe_get helper with non-dict ---
     def test_safe_get_non_dict(self):
         from providers.ford.adapter import _safe_get
+
         assert _safe_get("not_a_dict", "key") is None
         assert _safe_get({"a": None}, "a", "b") is None
 
     # -- _safe_float helper ---
     def test_safe_float_invalid(self):
         from providers.ford.adapter import _safe_float
+
         assert _safe_float(None) is None
         assert _safe_float("bad") is None
 
     # -- _door_open helper ---
     def test_door_open_helper(self):
         from providers.ford.adapter import _door_open
+
         assert _door_open(None) == 0
         assert _door_open("OPEN") == 1
         assert _door_open("AJAR") == 1
@@ -849,6 +907,7 @@ class TestFordAdapter:
         p._client.authenticate = AsyncMock(return_value=False)
 
         call_count = 0
+
         async def mock_sleep(seconds):
             nonlocal call_count
             call_count += 1
@@ -864,6 +923,7 @@ class TestFordAdapter:
         p = self._make_provider()
 
         call_count = 0
+
         async def mock_sleep(seconds):
             nonlocal call_count
             call_count += 1
@@ -894,9 +954,7 @@ class TestFordProviderExtended:
 
     @pytest.mark.asyncio
     async def test_authenticate_generic_exception_returns_false(self, provider):
-        provider._client.authenticate = AsyncMock(
-            side_effect=Exception("network error")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=Exception("network error"))
         result = await provider.authenticate()
         assert result is False
         assert provider.login_error is not None
@@ -912,17 +970,13 @@ class TestFordProviderExtended:
     async def test_refresh_session_failure_falls_back_to_auth(self, provider):
         provider._client.refresh_auth = AsyncMock(return_value=False)
         # Fall back to authenticate which also fails
-        provider._client.authenticate = AsyncMock(
-            side_effect=AuthError("bad creds")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=AuthError("bad creds"))
         result = await provider.refresh_session()
         assert result is False
 
     @pytest.mark.asyncio
     async def test_refresh_session_exception(self, provider):
-        provider._client.refresh_auth = AsyncMock(
-            side_effect=Exception("network error")
-        )
+        provider._client.refresh_auth = AsyncMock(side_effect=Exception("network error"))
         result = await provider.refresh_session()
         assert result is False
         assert provider.authenticated is False
@@ -943,8 +997,8 @@ class TestFordProviderExtended:
         assert provider.login_error is None
 
 
-
 # ── Adapter: Commands ───────────────────────────────────────────
+
 
 # Source: tests/test_adapter_commands.py
 class TestFordProviderCommands:
@@ -953,6 +1007,7 @@ class TestFordProviderCommands:
     @pytest.fixture
     def provider(self):
         from providers.ford.adapter import FordProvider
+
         return _make_custom_provider(FordProvider)
 
     @pytest.mark.asyncio
@@ -969,7 +1024,10 @@ class TestFordProviderCommands:
     async def test_start_climate_success(self, provider):
         await provider.start_climate(VID, temp=75, defrost=True, steering_wheel_heat=1)
         provider._client.start_climate.assert_awaited_once_with(
-            vin=VID, temp_f=75, defrost=True, heated_steering=True,
+            vin=VID,
+            temp_f=75,
+            defrost=True,
+            heated_steering=True,
         )
 
     @pytest.mark.asyncio
@@ -990,9 +1048,7 @@ class TestFordProviderCommands:
     @pytest.mark.asyncio
     async def test_set_charge_limits_success(self, provider):
         await provider.set_charge_limits(VID, ac=80, dc=90)
-        provider._client.set_charge_limits.assert_awaited_once_with(
-            VID, ac_limit=80, dc_limit=90
-        )
+        provider._client.set_charge_limits.assert_awaited_once_with(VID, ac_limit=80, dc_limit=90)
 
     @pytest.mark.asyncio
     async def test_lock_wraps_generic_error(self, provider):
@@ -1149,24 +1205,35 @@ class TestFordAdapterCommands:
         _assert_normalized_status(status)
 
 
-
 # ── Adapter: Status Parsing ─────────────────────────────────────
+
 
 # Source: tests/test_adapter_deep_final.py
 class TestFordParseStatusDeep:
     def test_full(self):
         from providers.ford.adapter import FordProvider, _door_open, _safe_float, _safe_get
+
         raw = {
             "vehiclestatus": {
-                "battery": {"batteryHealth": {"value": "95"}, "batteryStatusActual": {"value": "12.5"}},
-                "elVehDTE": {"value": "200", "chargeLevel": {"value": "90"}, "chargeTarget": {"value": "80"}},
+                "battery": {
+                    "batteryHealth": {"value": "95"},
+                    "batteryStatusActual": {"value": "12.5"},
+                },
+                "elVehDTE": {
+                    "value": "200",
+                    "chargeLevel": {"value": "90"},
+                    "chargeTarget": {"value": "80"},
+                },
                 "chargingStatus": {"value": "ChargingAC"},
                 "plugStatus": {"value": "Connected"},
                 "fuel": {"distanceToEmpty": "150", "fuelLevel": "5"},
                 "doorStatus": {
-                    "driverDoor": {"value": "OPEN"}, "passengerDoor": {"value": "Closed"},
-                    "leftRearDoor": {"value": "AJAR"}, "rightRearDoor": {"value": "Closed"},
-                    "tailgate": {"value": "Closed"}, "hood": {"value": "Closed"},
+                    "driverDoor": {"value": "OPEN"},
+                    "passengerDoor": {"value": "Closed"},
+                    "leftRearDoor": {"value": "AJAR"},
+                    "rightRearDoor": {"value": "Closed"},
+                    "tailgate": {"value": "Closed"},
+                    "hood": {"value": "Closed"},
                 },
                 "lockStatus": {"value": "LOCKED"},
                 "ignitionStatus": {"value": "Run"},
@@ -1193,75 +1260,62 @@ class TestFordParseStatusDeep:
 
     def test_vehicleStatus_alt_key(self):
         from providers.ford.adapter import FordProvider
+
         raw = {"vehicleStatus": {"fuel": {}}}
         result = FordProvider._parse_status(raw)
         assert "battery_percent" in result
 
 
-
 # ── Adapter: Error Handling & Auth Guards ───────────────────────
+
 
 # Source: tests/test_adapter_auth_guards.py
 class TestFordVehicleApiErrorPassthrough:
-
     @pytest.fixture
     def provider(self):
         from providers.ford.adapter import FordProvider
+
         return _make(FordProvider)
 
     @pytest.mark.asyncio
     async def test_refresh_vehicle_data_passthrough(self, provider):
-        provider._client.request_refresh = AsyncMock(
-            side_effect=VehicleApiError("refresh err")
-        )
+        provider._client.request_refresh = AsyncMock(side_effect=VehicleApiError("refresh err"))
         with pytest.raises(VehicleApiError, match="refresh err"):
             await provider.refresh_vehicle_data(VID)
 
     @pytest.mark.asyncio
     async def test_unlock_passthrough(self, provider):
-        provider._client.unlock = AsyncMock(
-            side_effect=VehicleApiError("unlock err")
-        )
+        provider._client.unlock = AsyncMock(side_effect=VehicleApiError("unlock err"))
         with pytest.raises(VehicleApiError, match="unlock err"):
             await provider.unlock(VID)
 
     @pytest.mark.asyncio
     async def test_start_climate_passthrough(self, provider):
-        provider._client.start_climate = AsyncMock(
-            side_effect=VehicleApiError("climate err")
-        )
+        provider._client.start_climate = AsyncMock(side_effect=VehicleApiError("climate err"))
         with pytest.raises(VehicleApiError, match="climate err"):
             await provider.start_climate(VID)
 
     @pytest.mark.asyncio
     async def test_stop_climate_passthrough(self, provider):
-        provider._client.stop_climate = AsyncMock(
-            side_effect=VehicleApiError("stop climate")
-        )
+        provider._client.stop_climate = AsyncMock(side_effect=VehicleApiError("stop climate"))
         with pytest.raises(VehicleApiError, match="stop climate"):
             await provider.stop_climate(VID)
 
     @pytest.mark.asyncio
     async def test_start_charge_passthrough(self, provider):
-        provider._client.start_charge = AsyncMock(
-            side_effect=VehicleApiError("charge err")
-        )
+        provider._client.start_charge = AsyncMock(side_effect=VehicleApiError("charge err"))
         with pytest.raises(VehicleApiError, match="charge err"):
             await provider.start_charge(VID)
 
     @pytest.mark.asyncio
     async def test_stop_charge_passthrough(self, provider):
-        provider._client.stop_charge = AsyncMock(
-            side_effect=VehicleApiError("stop charge")
-        )
+        provider._client.stop_charge = AsyncMock(side_effect=VehicleApiError("stop charge"))
         with pytest.raises(VehicleApiError, match="stop charge"):
             await provider.stop_charge(VID)
 
     @pytest.mark.asyncio
     async def test_set_charge_limits_passthrough(self, provider):
-        provider._client.set_charge_limits = AsyncMock(
-            side_effect=VehicleApiError("limit err")
-        )
+        provider._client.set_charge_limits = AsyncMock(side_effect=VehicleApiError("limit err"))
         with pytest.raises(VehicleApiError, match="limit err"):
             await provider.set_charge_limits(VID, 80, 90)
 
@@ -1271,4 +1325,3 @@ class TestFordVehicleApiErrorPassthrough:
         with patch("asyncio.create_task") as mock_ct:
             await provider.start_keepalive()
             mock_ct.assert_called_once()
-

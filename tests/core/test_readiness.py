@@ -3,8 +3,6 @@
 Tests the auto-discovery mechanism, validator contracts, and end-to-end flows.
 """
 
-import os
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -21,14 +19,14 @@ class TestReadinessCheckContract:
     def test_vehicle_provider_check_implements_contract(self):
         """VehicleProviderReadinessCheck must have name, is_applicable, check."""
         check = VehicleProviderReadinessCheck()
-        assert hasattr(check, 'name')
+        assert hasattr(check, "name")
         assert isinstance(check.name, str)
         assert len(check.name) > 0
 
-        assert hasattr(check, 'is_applicable')
+        assert hasattr(check, "is_applicable")
         assert callable(check.is_applicable)
 
-        assert hasattr(check, 'check')
+        assert hasattr(check, "check")
         assert callable(check.check)
 
     def test_channel_validators_implement_contract(self):
@@ -40,7 +38,7 @@ class TestReadinessCheckContract:
 
         for validator in validators:
             assert isinstance(validator, ReadinessCheck)
-            assert hasattr(validator, 'name')
+            assert hasattr(validator, "name")
             assert isinstance(validator.name, str)
             assert len(validator.name) > 0
 
@@ -61,6 +59,7 @@ class TestAutoDiscovery:
     def test_channel_validators_directory_exists(self):
         """Channel validators must be in the correct directory."""
         from uniclaw.validators.channels import _CHANNEL_VALIDATORS
+
         # If the validators were auto-discovered, the directory exists
         # (this indirect test is more robust than checking the filesystem path)
         assert _CHANNEL_VALIDATORS is not None
@@ -69,8 +68,9 @@ class TestAutoDiscovery:
         """Telegram validator must be auto-discovered."""
         validators = get_channel_validators()
         names = {v.name for v in validators}
-        assert any("telegram" in name.lower() for name in names), \
+        assert any("telegram" in name.lower() for name in names), (
             f"Telegram validator not found. Found: {names}"
+        )
 
     def test_all_validators_returned_by_get_all(self):
         """get_all_validators must include vehicle + channel validators."""
@@ -96,7 +96,7 @@ class TestVehicleProviderValidator:
         assert check.is_applicable({"VEHICLE_API_URL": ""}) is False
         assert check.is_applicable({"VEHICLE_API_URL": "http://localhost:8100"}) is True
 
-    @patch('uniclaw.validators.vehicles.requests.get')
+    @patch("uniclaw.validators.vehicles.requests.get")
     def test_check_returns_failure_when_not_authenticated(self, mock_get):
         """Should return failed check if provider returns 401."""
         mock_get.return_value.status_code = 401
@@ -108,7 +108,7 @@ class TestVehicleProviderValidator:
         assert result.passed is False
         assert "authenticated" in result.error.lower()
 
-    @patch('uniclaw.validators.vehicles.requests.get')
+    @patch("uniclaw.validators.vehicles.requests.get")
     def test_check_returns_failure_when_no_vehicles(self, mock_get):
         """Should return failed check if no vehicles discovered."""
         mock_get.return_value.status_code = 200
@@ -120,14 +120,12 @@ class TestVehicleProviderValidator:
         assert result.passed is False
         assert "No vehicles" in result.error or "vehicles" in result.error.lower()
 
-    @patch('uniclaw.validators.vehicles.requests.get')
+    @patch("uniclaw.validators.vehicles.requests.get")
     def test_check_returns_success_when_vehicles_present(self, mock_get):
         """Should return passed check when vehicles are discovered."""
         mock_get.return_value.status_code = 200
         mock_get.return_value.json.return_value = {
-            "vehicles": [
-                {"id": "vehicle-1", "name": "Tesla Model 3"}
-            ]
+            "vehicles": [{"id": "vehicle-1", "name": "Tesla Model 3"}]
         }
         check = VehicleProviderReadinessCheck()
 
@@ -143,6 +141,7 @@ class TestTelegramChannelValidator:
     @pytest.fixture
     def telegram_validator(self):
         from uniclaw.validators.channels.telegram import TelegramChannelReadinessCheck
+
         return TelegramChannelReadinessCheck()
 
     def test_is_applicable_requires_enabled_and_token(self, telegram_validator):
@@ -150,55 +149,50 @@ class TestTelegramChannelValidator:
         assert telegram_validator.is_applicable({}) is False
         assert telegram_validator.is_applicable({"ENABLE_TELEGRAM": "false"}) is False
         assert telegram_validator.is_applicable({"ENABLE_TELEGRAM": "true"}) is False
-        assert telegram_validator.is_applicable({"ENABLE_TELEGRAM": "true", "TELEGRAM_BOT_TOKEN": ""}) is False
-        assert telegram_validator.is_applicable({
-            "ENABLE_TELEGRAM": "true",
-            "TELEGRAM_BOT_TOKEN": "123:abc"
-        }) is True
+        assert (
+            telegram_validator.is_applicable({"ENABLE_TELEGRAM": "true", "TELEGRAM_BOT_TOKEN": ""})
+            is False
+        )
+        assert (
+            telegram_validator.is_applicable(
+                {"ENABLE_TELEGRAM": "true", "TELEGRAM_BOT_TOKEN": "123:abc"}
+            )
+            is True
+        )
 
-    @patch('uniclaw.validators.channels.telegram.requests.get')
+    @patch("uniclaw.validators.channels.telegram.requests.get")
     def test_check_returns_failure_on_network_error(self, mock_get, telegram_validator):
         """Should return failed check on network error."""
         import requests
+
         mock_get.side_effect = requests.RequestException("Network error")
 
-        result = telegram_validator.check({
-            "ENABLE_TELEGRAM": "true",
-            "TELEGRAM_BOT_TOKEN": "123:abc"
-        })
+        result = telegram_validator.check(
+            {"ENABLE_TELEGRAM": "true", "TELEGRAM_BOT_TOKEN": "123:abc"}
+        )
 
         assert result.passed is False
         assert "error" in result.error.lower() or "network" in result.error.lower()
 
-    @patch('uniclaw.validators.channels.telegram.requests.get')
+    @patch("uniclaw.validators.channels.telegram.requests.get")
     def test_check_returns_failure_on_invalid_token(self, mock_get, telegram_validator):
         """Should return failed check when Bot API rejects token."""
         mock_get.return_value.status_code = 401
-        check_env = {
-            "ENABLE_TELEGRAM": "true",
-            "TELEGRAM_BOT_TOKEN": "invalid-token"
-        }
+        check_env = {"ENABLE_TELEGRAM": "true", "TELEGRAM_BOT_TOKEN": "invalid-token"}
 
         result = telegram_validator.check(check_env)
 
         assert result.passed is False
 
-    @patch('uniclaw.validators.channels.telegram.requests.get')
+    @patch("uniclaw.validators.channels.telegram.requests.get")
     def test_check_returns_success_when_bot_valid(self, mock_get, telegram_validator):
         """Should return passed check when Bot API confirms bot is valid."""
         mock_get.return_value.status_code = 200
         mock_get.return_value.json.return_value = {
             "ok": True,
-            "result": {
-                "id": 123456,
-                "first_name": "TestBot",
-                "username": "test_bot"
-            }
+            "result": {"id": 123456, "first_name": "TestBot", "username": "test_bot"},
         }
-        check_env = {
-            "ENABLE_TELEGRAM": "true",
-            "TELEGRAM_BOT_TOKEN": "123:abc"
-        }
+        check_env = {"ENABLE_TELEGRAM": "true", "TELEGRAM_BOT_TOKEN": "123:abc"}
 
         result = telegram_validator.check(check_env)
 
@@ -250,7 +244,7 @@ class TestReadinessReport:
 class TestRunReadinessChecks:
     """Verify run_readiness_checks orchestration."""
 
-    @patch('uniclaw.readiness.get_all_validators')
+    @patch("uniclaw.readiness.get_all_validators")
     def test_run_checks_returns_report(self, mock_get_validators):
         """Should return ReadinessReport."""
         mock_check = MagicMock(spec=ReadinessCheck)
@@ -261,7 +255,7 @@ class TestRunReadinessChecks:
 
         assert isinstance(report, ReadinessReport)
 
-    @patch('uniclaw.readiness.get_all_validators')
+    @patch("uniclaw.readiness.get_all_validators")
     def test_run_checks_skips_non_applicable(self, mock_get_validators):
         """Should skip validators that return False from is_applicable."""
         mock_check = MagicMock(spec=ReadinessCheck)
@@ -274,7 +268,7 @@ class TestRunReadinessChecks:
         mock_check.check.assert_not_called()
         assert len(report.checks) == 0
 
-    @patch('uniclaw.readiness.get_all_validators')
+    @patch("uniclaw.readiness.get_all_validators")
     def test_run_checks_includes_applicable(self, mock_get_validators):
         """Should include checks from applicable validators."""
         mock_check = MagicMock(spec=ReadinessCheck)
@@ -290,7 +284,7 @@ class TestRunReadinessChecks:
         assert report.checks[0] == mock_result
         assert report.passed is True
 
-    @patch('uniclaw.readiness.get_all_validators')
+    @patch("uniclaw.readiness.get_all_validators")
     def test_run_checks_report_failed_when_any_check_fails(self, mock_get_validators):
         """Report should be failed if any check fails."""
         mock_check1 = MagicMock(spec=ReadinessCheck)

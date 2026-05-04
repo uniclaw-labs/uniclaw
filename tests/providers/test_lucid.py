@@ -20,12 +20,27 @@ from uniclaw.errors import AuthError, VehicleApiError
 # -- Shared helpers --------------------------------------------------------
 
 EXPECTED_STATUS_KEYS_LOCAL = {
-    "battery_percent", "is_charging", "is_plugged_in", "battery_preconditioning",
-    "charge_remaining_minutes", "charge_limits", "ev_range_miles",
-    "fuel_range_miles", "total_range_miles", "doors_locked", "doors",
-    "engine_on", "climate_on", "climate_temp", "defrost_on", "location",
-    "odometer", "battery_12v_percent", "tire_pressure_warning",
-    "low_fuel_light", "last_synced",
+    "battery_percent",
+    "is_charging",
+    "is_plugged_in",
+    "battery_preconditioning",
+    "charge_remaining_minutes",
+    "charge_limits",
+    "ev_range_miles",
+    "fuel_range_miles",
+    "total_range_miles",
+    "doors_locked",
+    "doors",
+    "engine_on",
+    "climate_on",
+    "climate_temp",
+    "defrost_on",
+    "location",
+    "odometer",
+    "battery_12v_percent",
+    "tire_pressure_warning",
+    "low_fuel_light",
+    "last_synced",
 }
 EXPECTED_DOOR_KEYS_LOCAL = {"front_left", "front_right", "back_left", "back_right", "trunk", "hood"}
 
@@ -67,7 +82,6 @@ def _make_custom_provider(cls, *, authenticated=True):
     return obj
 
 
-
 import ssl
 import time
 
@@ -97,7 +111,6 @@ def _make_custom(cls, **extra):
     return obj
 
 
-
 # Patch SSL globally so no real SSL context is created
 _mock_ssl = MagicMock(spec=ssl.SSLContext)
 
@@ -119,6 +132,7 @@ def _make(cls, *, authenticated=True):
 
 # ── Client Tests ────────────────────────────────────────────────
 
+
 # Source: tests/test_custom_clients.py
 class TestLucidClient:
     """Lucid-specific tests: auth, refresh, commands, vehicle state."""
@@ -127,13 +141,22 @@ class TestLucidClient:
     def client(self):
         with patch("providers.lucid.client._build_ssl_context", return_value=MagicMock()):
             from providers.lucid.client import LucidClient
+
             return LucidClient("user", "pass")
 
     @pytest.mark.asyncio
     async def test_authenticate_success(self, client):
-        session = make_mock_session(200, json_data={
-            "session": {"access_token": "luc-tok", "refresh_token": "luc-ref", "user_id": "uid", "expires_in": 3600}
-        })
+        session = make_mock_session(
+            200,
+            json_data={
+                "session": {
+                    "access_token": "luc-tok",
+                    "refresh_token": "luc-ref",
+                    "user_id": "uid",
+                    "expires_in": 3600,
+                }
+            },
+        )
         client._session = session
         result = await client.authenticate()
         assert result is True
@@ -149,9 +172,9 @@ class TestLucidClient:
     @pytest.mark.asyncio
     async def test_refresh_session_success(self, client):
         client._refresh_token = "ref"
-        session = make_mock_session(200, json_data={
-            "session": {"access_token": "new-tok", "expires_in": 3600}
-        })
+        session = make_mock_session(
+            200, json_data={"session": {"access_token": "new-tok", "expires_in": 3600}}
+        )
         client._session = session
         result = await client.refresh_session()
         assert result is True
@@ -171,7 +194,16 @@ class TestLucidClient:
         assert result is False
 
     def test_extract_tokens_nested_session(self, client):
-        client._extract_tokens({"session": {"access_token": "at", "refresh_token": "rt", "user_id": "uid", "expires_in": 3600}})
+        client._extract_tokens(
+            {
+                "session": {
+                    "access_token": "at",
+                    "refresh_token": "rt",
+                    "user_id": "uid",
+                    "expires_in": 3600,
+                }
+            }
+        )
         assert client._access_token == "at"
 
     def test_extract_tokens_flat(self, client):
@@ -300,6 +332,7 @@ class TestLucidClient:
 class TestLucidClient_ClientDeep2:
     def _make(self):
         from providers.lucid.client import LucidClient
+
         c = _make_client(LucidClient)
         c.username = "user"
         c.password = "pass"
@@ -311,6 +344,7 @@ class TestLucidClient_ClientDeep2:
     # Lines 30-31: _build_ssl_context
     def test_build_ssl_context(self):
         from providers.lucid.client import _build_ssl_context
+
         ctx = _build_ssl_context()
         assert ctx is _mock_ssl
 
@@ -376,8 +410,8 @@ class TestLucidClient_ClientDeep2:
         assert await c.check_action_status("V1") is True
 
 
-
 # ── Adapter: Lifecycle & Discovery ──────────────────────────────
+
 
 # Source: tests/test_providers_adapters.py
 class TestLucidProvider:
@@ -433,6 +467,7 @@ class TestLucidProvider:
 class TestLucidAdapter:
     def _make_provider(self):
         from providers.lucid.adapter import LucidProvider
+
         p = LucidProvider.__new__(LucidProvider)
         p._client = AsyncMock()
         p._authenticated = True
@@ -441,6 +476,7 @@ class TestLucidAdapter:
 
     def test_parse_status_full(self):
         from providers.lucid.adapter import LucidProvider
+
         status = {
             "battery": {"percent": 85, "range_miles": 300},
             "charging": {
@@ -487,11 +523,13 @@ class TestLucidAdapter:
 
     def test_parse_status_empty(self):
         from providers.lucid.adapter import LucidProvider
+
         result = LucidProvider._parse_status({}, {})
         _assert_normalized(result)
 
     def test_parse_status_battery_from_state(self):
         from providers.lucid.adapter import LucidProvider
+
         state = {
             "battery_state": {"soc": 70, "range": 200},
             "charge_state": {"status": "active", "plug": "plugged_in"},
@@ -504,12 +542,14 @@ class TestLucidAdapter:
     def test_parse_status_battery_level_fallback(self):
         """Test fallback to merged.get('battery_level') when battery is not a dict."""
         from providers.lucid.adapter import LucidProvider
+
         # Set battery to a non-dict value so the else branch triggers
         result = LucidProvider._parse_status({"battery": "invalid", "battery_level": 60}, {})
         assert result["battery_percent"] == 60
 
     def test_bool_to_int(self):
         from providers.lucid.adapter import _bool_to_int
+
         assert _bool_to_int(None) == 0
         assert _bool_to_int(True) == 1
         assert _bool_to_int(False) == 0
@@ -592,17 +632,13 @@ class TestLucidProviderExtended:
 
     @pytest.mark.asyncio
     async def test_authenticate_auth_error_re_raised(self, provider):
-        provider._client.authenticate = AsyncMock(
-            side_effect=AuthError("bad creds")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=AuthError("bad creds"))
         with pytest.raises(AuthError, match="bad creds"):
             await provider._do_authenticate()
 
     @pytest.mark.asyncio
     async def test_authenticate_generic_exception_wrapped(self, provider):
-        provider._client.authenticate = AsyncMock(
-            side_effect=Exception("network error")
-        )
+        provider._client.authenticate = AsyncMock(side_effect=Exception("network error"))
         with pytest.raises(AuthError, match="Lucid authentication failed"):
             await provider._do_authenticate()
 
@@ -611,7 +647,12 @@ class TestLucidProviderExtended:
         provider._authenticated = True
         provider._client.get_vehicles = AsyncMock(
             return_value=[
-                {"vehicle_id": "VID123", "nickname": "My Lucid Air", "model": "Air", "model_year": "2024"}
+                {
+                    "vehicle_id": "VID123",
+                    "nickname": "My Lucid Air",
+                    "model": "Air",
+                    "model_year": "2024",
+                }
             ]
         )
         vehicles = await provider.get_vehicles()
@@ -627,9 +668,7 @@ class TestLucidProviderExtended:
     @pytest.mark.asyncio
     async def test_get_vehicles_exception(self, provider):
         provider._authenticated = True
-        provider._client.get_vehicles = AsyncMock(
-            side_effect=Exception("API failure")
-        )
+        provider._client.get_vehicles = AsyncMock(side_effect=Exception("API failure"))
         with pytest.raises(VehicleApiError, match="Lucid failed to fetch vehicles"):
             await provider.get_vehicles()
 
@@ -672,9 +711,7 @@ class TestLucidProviderExtended:
 
     @pytest.mark.asyncio
     async def test_refresh_session_exception(self, provider):
-        provider._client.refresh_session = AsyncMock(
-            side_effect=Exception("error")
-        )
+        provider._client.refresh_session = AsyncMock(side_effect=Exception("error"))
         result = await provider.refresh_session()
         assert result is False
         assert provider.authenticated is False
@@ -694,8 +731,8 @@ class TestLucidProviderExtended:
         assert provider.login_error is None
 
 
-
 # ── Adapter: Commands ───────────────────────────────────────────
+
 
 # Source: tests/test_adapter_commands.py
 class TestLucidProviderCommands:
@@ -704,6 +741,7 @@ class TestLucidProviderCommands:
     @pytest.fixture
     def provider(self):
         from providers.lucid.adapter import LucidProvider
+
         return _make_custom_provider(LucidProvider)
 
     @pytest.mark.asyncio
@@ -726,7 +764,9 @@ class TestLucidProviderCommands:
     async def test_start_climate_success(self, provider):
         await provider.start_climate(VID, temp=72, defrost=True)
         provider._client.start_climate.assert_awaited_once_with(
-            vehicle_id=VID, temp_f=72, defrost=True,
+            vehicle_id=VID,
+            temp_f=72,
+            defrost=True,
         )
 
     @pytest.mark.asyncio
@@ -758,52 +798,47 @@ class TestLucidProviderCommands:
         assert isinstance(result, dict)
 
 
-
 # ── Adapter: Status Parsing ─────────────────────────────────────
+
 
 # Source: tests/test_adapter_deep_final.py
 class TestLucidParseStatusDeep:
     def test_parse_and_helpers(self):
         from providers.lucid.adapter import LucidProvider
-        _make_custom(LucidProvider)
-        assert hasattr(LucidProvider, '_parse_status')
 
+        _make_custom(LucidProvider)
+        assert hasattr(LucidProvider, "_parse_status")
 
 
 # ── Adapter: Error Handling & Auth Guards ───────────────────────
 
+
 # Source: tests/test_adapter_auth_guards.py
 class TestLucidAuthGuardsAndPassthrough:
-
     @pytest.fixture
     def provider(self):
         from providers.lucid.adapter import LucidProvider
+
         return _make(LucidProvider)
 
     # Lines 141-142: inner try for vehicle state
     @pytest.mark.asyncio
     async def test_get_vehicle_status_state_fails(self, provider):
         provider._client.get_vehicle_status = AsyncMock(return_value={})
-        provider._client.get_vehicle_state = AsyncMock(
-            side_effect=RuntimeError("no state")
-        )
+        provider._client.get_vehicle_state = AsyncMock(side_effect=RuntimeError("no state"))
         result = await provider.get_vehicle_status(VID)
         assert isinstance(result, dict)
 
     # Line 145: (AuthError, VehicleApiError) passthrough
     @pytest.mark.asyncio
     async def test_get_vehicle_status_auth_passthrough(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=AuthError("expired")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=AuthError("expired"))
         with pytest.raises(AuthError, match="expired"):
             await provider.get_vehicle_status(VID)
 
     @pytest.mark.asyncio
     async def test_get_vehicle_status_vapi_passthrough(self, provider):
-        provider._client.get_vehicle_status = AsyncMock(
-            side_effect=VehicleApiError("api err")
-        )
+        provider._client.get_vehicle_status = AsyncMock(side_effect=VehicleApiError("api err"))
         with pytest.raises(VehicleApiError, match="api err"):
             await provider.get_vehicle_status(VID)
 
@@ -861,4 +896,3 @@ class TestLucidAuthGuardsAndPassthrough:
         with patch("asyncio.create_task") as mock_ct:
             await provider.start_keepalive()
             mock_ct.assert_called_once()
-

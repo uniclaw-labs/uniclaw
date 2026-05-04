@@ -24,7 +24,14 @@ _STATUS_TEMPLATE = {
     "fuel_range_miles": None,
     "total_range_miles": 180.0,
     "doors_locked": True,
-    "doors": {"front_left": 0, "front_right": 0, "back_left": 0, "back_right": 0, "trunk": 0, "hood": 0},
+    "doors": {
+        "front_left": 0,
+        "front_right": 0,
+        "back_left": 0,
+        "back_right": 0,
+        "trunk": 0,
+        "hood": 0,
+    },
     "engine_on": False,
     "climate_on": False,
     "climate_temp": "70",
@@ -48,9 +55,7 @@ _PROVIDER_VEHICLES = [
 
 
 @pytest.mark.parametrize("provider_id,vehicle_id", _PROVIDER_VEHICLES)
-async def test_status_returns_200_for_provider(
-    functional_app_client, provider_id, vehicle_id
-):
+async def test_status_returns_200_for_provider(functional_app_client, provider_id, vehicle_id):
     """GET /vehicles/{id}/status returns 200 for every supported provider type."""
     provider = make_fake_provider(
         provider_id,
@@ -58,12 +63,12 @@ async def test_status_returns_200_for_provider(
         status=_STATUS_TEMPLATE,
     )
 
-    async with functional_app_client(
-        {provider_id: provider}, {vehicle_id: provider_id}
-    ) as client:
+    async with functional_app_client({provider_id: provider}, {vehicle_id: provider_id}) as client:
         resp = await client.get(f"/vehicles/{vehicle_id}/status", headers=AUTH_HEADER)
 
-    assert resp.status_code == 200, f"Expected 200 for {provider_id}, got {resp.status_code}: {resp.text}"
+    assert resp.status_code == 200, (
+        f"Expected 200 for {provider_id}, got {resp.status_code}: {resp.text}"
+    )
     data = resp.json()
     assert data["battery_percent"] == 75
     assert data["is_charging"] is True
@@ -75,9 +80,7 @@ async def test_status_response_is_json(functional_app_client, provider_id, vehic
     """Status response must be application/json for all providers."""
     provider = make_fake_provider(provider_id, vehicles=[{"id": vehicle_id}])
 
-    async with functional_app_client(
-        {provider_id: provider}, {vehicle_id: provider_id}
-    ) as client:
+    async with functional_app_client({provider_id: provider}, {vehicle_id: provider_id}) as client:
         resp = await client.get(f"/vehicles/{vehicle_id}/status", headers=AUTH_HEADER)
 
     assert "application/json" in resp.headers.get("content-type", "")
@@ -89,7 +92,9 @@ async def test_multi_provider_registry_routes_correctly(functional_app_client):
     tesla_status = {**_STATUS_TEMPLATE, "battery_percent": 90}
 
     kia_provider = make_fake_provider("kia", vehicles=[{"id": "kia_vin"}], status=kia_status)
-    tesla_provider = make_fake_provider("tesla_fleet", vehicles=[{"id": "energy_999"}], status=tesla_status)
+    tesla_provider = make_fake_provider(
+        "tesla_fleet", vehicles=[{"id": "energy_999"}], status=tesla_status
+    )
 
     providers = {"kia": kia_provider, "tesla_fleet": tesla_provider}
     vehicles = {"kia_vin": "kia", "energy_999": "tesla_fleet"}

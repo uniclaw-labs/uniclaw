@@ -1,6 +1,5 @@
 """Mazda Connected Services provider — wraps pymazda into VehicleProvider."""
 
-
 import contextlib
 
 from uniclaw.errors import AuthError, VehicleApiError
@@ -8,6 +7,7 @@ from uniclaw.logging import get_logger
 from uniclaw.provider import VehicleInfo, VehicleProvider
 
 logger = get_logger(__name__)
+
 
 class MazdaProvider(VehicleProvider):
     """VehicleProvider implementation for Mazda Connected Services."""
@@ -146,9 +146,7 @@ class MazdaProvider(VehicleProvider):
             # Try to get EV status if available
             ev_status = None
             try:
-                ev_status = await self._client.get_ev_vehicle_status(
-                    int(vehicle_id)
-                )
+                ev_status = await self._client.get_ev_vehicle_status(int(vehicle_id))
             except Exception:
                 # Vehicle may not be an EV — ignore
                 pass
@@ -157,9 +155,7 @@ class MazdaProvider(VehicleProvider):
         except (AuthError, VehicleApiError):
             raise
         except Exception as e:
-            logger.error(
-                "Failed to get Mazda vehicle status for %s: %s", vehicle_id, e
-            )
+            logger.error("Failed to get Mazda vehicle status for %s: %s", vehicle_id, e)
             raise VehicleApiError(f"Failed to get vehicle status: {e}") from e
 
     async def refresh_vehicle_data(self, vehicle_id: str) -> None:
@@ -171,9 +167,7 @@ class MazdaProvider(VehicleProvider):
             await self._client.get_vehicle_status(int(vehicle_id))
             logger.info("Refreshed vehicle data for Mazda %s", vehicle_id)
         except Exception as e:
-            logger.error(
-                "Failed to refresh Mazda vehicle data for %s: %s", vehicle_id, e
-            )
+            logger.error("Failed to refresh Mazda vehicle data for %s: %s", vehicle_id, e)
             raise VehicleApiError(f"Failed to refresh vehicle data: {e}") from e
 
     async def lock(self, vehicle_id: str) -> None:
@@ -259,9 +253,7 @@ class MazdaProvider(VehicleProvider):
             logger.error("Failed to stop charging for Mazda %s: %s", vehicle_id, e)
             raise VehicleApiError(f"Failed to stop charging: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         if not self._authenticated or self._client is None:
             raise AuthError("Not authenticated with Mazda Connected Services")
 
@@ -316,28 +308,22 @@ class MazdaProvider(VehicleProvider):
             battery_percent = _deep_get(charge_info, "batteryLevelPercentage")
             is_charging = _deep_get(charge_info, "charging", False)
             is_plugged_in = _deep_get(charge_info, "pluggedIn", False)
-            charge_remaining = _deep_get(
-                charge_info, "basicChargeTimeMinutes"
-            )
+            charge_remaining = _deep_get(charge_info, "basicChargeTimeMinutes")
             ev_range_km = _deep_get(charge_info, "drivingRangeKm")
             ev_range_miles = (
-                round(ev_range_km * 0.621371, 1)
-                if isinstance(ev_range_km, (int, float))
-                else None
+                round(ev_range_km * 0.621371, 1) if isinstance(ev_range_km, (int, float)) else None
             )
             charge_limit_ac = _deep_get(charge_info, "chargeRateAcLimit")
             charge_limit_dc = _deep_get(charge_info, "chargeRateDcLimit")
-            battery_preconditioning = _deep_get(
-                ev_status, "hvacInfo.interiorTemperatureCelsius"
-            ) is not None
+            battery_preconditioning = (
+                _deep_get(ev_status, "hvacInfo.interiorTemperatureCelsius") is not None
+            )
 
         # Fuel range
         _deep_get(remote_info, "ResidualFuel.RemainFuelLit")
         fuel_range_km = _deep_get(remote_info, "ResidualFuel.RemainFuelRange")
         fuel_range_miles = (
-            round(fuel_range_km * 0.621371, 1)
-            if isinstance(fuel_range_km, (int, float))
-            else None
+            round(fuel_range_km * 0.621371, 1) if isinstance(fuel_range_km, (int, float)) else None
         )
 
         # Total range
@@ -362,16 +348,10 @@ class MazdaProvider(VehicleProvider):
 
         # Odometer (km -> miles)
         odometer_km = _deep_get(remote_info, "OdoDisp")
-        odometer = (
-            round(odometer_km * 0.621371)
-            if isinstance(odometer_km, (int, float))
-            else None
-        )
+        odometer = round(odometer_km * 0.621371) if isinstance(odometer_km, (int, float)) else None
 
         # Tire pressure
-        tire_warning = (
-            _deep_get(alert_info, "TirePressureWarning.Warning", False)
-        )
+        tire_warning = _deep_get(alert_info, "TirePressureWarning.Warning", False)
 
         # Low fuel
         low_fuel = _deep_get(alert_info, "FuelWarning", False)
@@ -388,44 +368,28 @@ class MazdaProvider(VehicleProvider):
             "total_range_miles": total_range_miles,
             "doors_locked": doors_locked,
             "doors": {
-                "front_left": _bool_to_int(
-                    _deep_get(door_open, "DrFrontLeft", False)
-                ),
-                "front_right": _bool_to_int(
-                    _deep_get(door_open, "DrFrontRight", False)
-                ),
-                "back_left": _bool_to_int(
-                    _deep_get(door_open, "DrRearLeft", False)
-                ),
-                "back_right": _bool_to_int(
-                    _deep_get(door_open, "DrRearRight", False)
-                ),
-                "trunk": _bool_to_int(
-                    _deep_get(door_open, "Trunk", False)
-                ),
-                "hood": _bool_to_int(
-                    _deep_get(door_open, "Hood", False)
-                ),
+                "front_left": _bool_to_int(_deep_get(door_open, "DrFrontLeft", False)),
+                "front_right": _bool_to_int(_deep_get(door_open, "DrFrontRight", False)),
+                "back_left": _bool_to_int(_deep_get(door_open, "DrRearLeft", False)),
+                "back_right": _bool_to_int(_deep_get(door_open, "DrRearRight", False)),
+                "trunk": _bool_to_int(_deep_get(door_open, "Trunk", False)),
+                "hood": _bool_to_int(_deep_get(door_open, "Hood", False)),
             },
             "engine_on": engine_on,
-            "climate_on": _deep_get(
-                remote_info, "HVACInfo.InCarTemp"
-            ) is not None and engine_on,
+            "climate_on": _deep_get(remote_info, "HVACInfo.InCarTemp") is not None and engine_on,
             "climate_temp": _deep_get(remote_info, "HVACInfo.InCarTemp"),
-            "defrost_on": _deep_get(
-                remote_info, "HVACInfo.FrontDefroster", False
-            ),
+            "defrost_on": _deep_get(remote_info, "HVACInfo.FrontDefroster", False),
             "location": {"lat": lat, "lon": lon},
             "odometer": odometer,
-            "battery_12v_percent": _deep_get(
-                remote_info, "BatteryInfo.SOC"
-            ),
+            "battery_12v_percent": _deep_get(remote_info, "BatteryInfo.SOC"),
             "tire_pressure_warning": tire_warning,
             "low_fuel_light": low_fuel,
             "last_synced": _deep_get(remote_info, "OccurrenceDate"),
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _deep_get(data, path, default=None):
     """Safely traverse nested dicts: _deep_get(d, 'a.b.c') == d['a']['b']['c'].
@@ -446,6 +410,7 @@ def _deep_get(data, path, default=None):
         if data is None:
             return default
     return data
+
 
 def _bool_to_int(value) -> int:
     """Convert a boolean-like value to 0/1 for door status."""

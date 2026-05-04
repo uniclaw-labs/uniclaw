@@ -1,6 +1,5 @@
 """Honda Connect provider — wraps HondaClient into VehicleProvider."""
 
-
 from providers._utils import km_to_miles as _km_to_miles
 from providers._utils import safe_int as _safe_int
 from uniclaw.errors import AuthError, VehicleApiError
@@ -10,6 +9,7 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 from .client import HondaClient
 
 logger = get_logger(__name__)
+
 
 class HondaProvider(VehicleProvider):
     """VehicleProvider implementation for Honda Connect / HondaLink."""
@@ -137,9 +137,7 @@ class HondaProvider(VehicleProvider):
         except AuthError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Failed to get Honda vehicle status: {e}"
-            ) from e
+            raise VehicleApiError(f"Failed to get Honda vehicle status: {e}") from e
 
     async def refresh_vehicle_data(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -151,9 +149,7 @@ class HondaProvider(VehicleProvider):
         except AuthError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Failed to refresh Honda vehicle data: {e}"
-            ) from e
+            raise VehicleApiError(f"Failed to refresh Honda vehicle data: {e}") from e
 
     async def lock(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -196,12 +192,8 @@ class HondaProvider(VehicleProvider):
             raise AuthError("Not authenticated with Honda Connect")
 
         try:
-            await self._client.start_climate(
-                vehicle_id, temp=temp, defrost=defrost
-            )
-            logger.info(
-                "Honda climate start sent for %s (temp=%d F)", vehicle_id, temp
-            )
+            await self._client.start_climate(vehicle_id, temp=temp, defrost=defrost)
+            logger.info("Honda climate start sent for %s (temp=%d F)", vehicle_id, temp)
         except AuthError:
             raise
         except Exception as e:
@@ -243,9 +235,7 @@ class HondaProvider(VehicleProvider):
         except Exception as e:
             raise VehicleApiError(f"Honda stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         if not self._authenticated:
             raise AuthError("Not authenticated with Honda Connect")
 
@@ -253,7 +243,9 @@ class HondaProvider(VehicleProvider):
             await self._client.set_charge_limits(vehicle_id, ac_limit=ac, dc_limit=dc)
             logger.info(
                 "Honda charge limits set for %s (ac=%d, dc=%d)",
-                vehicle_id, ac, dc,
+                vehicle_id,
+                ac,
+                dc,
             )
         except AuthError:
             raise
@@ -306,13 +298,10 @@ class HondaProvider(VehicleProvider):
         )
 
         # Charge time remaining
-        charge_remaining = ev.get("remainingChargeTime") or ev.get(
-            "chargeTimeRemaining"
-        )
+        charge_remaining = ev.get("remainingChargeTime") or ev.get("chargeTimeRemaining")
         if isinstance(charge_remaining, dict):
-            charge_remaining = (
-                _safe_int(charge_remaining.get("hours", 0)) * 60
-                + _safe_int(charge_remaining.get("minutes", 0))
+            charge_remaining = _safe_int(charge_remaining.get("hours", 0)) * 60 + _safe_int(
+                charge_remaining.get("minutes", 0)
             )
 
         # Range
@@ -341,9 +330,13 @@ class HondaProvider(VehicleProvider):
         # Door open/closed states (1=open, 0=closed)
         doors = {
             "front_left": _door_state(doors_data.get("frontLeft") or doors_data.get("driverDoor")),
-            "front_right": _door_state(doors_data.get("frontRight") or doors_data.get("passengerDoor")),
+            "front_right": _door_state(
+                doors_data.get("frontRight") or doors_data.get("passengerDoor")
+            ),
             "back_left": _door_state(doors_data.get("rearLeft") or doors_data.get("rearLeftDoor")),
-            "back_right": _door_state(doors_data.get("rearRight") or doors_data.get("rearRightDoor")),
+            "back_right": _door_state(
+                doors_data.get("rearRight") or doors_data.get("rearRightDoor")
+            ),
             "trunk": _door_state(doors_data.get("trunk") or doors_data.get("tailgate")),
             "hood": _door_state(doors_data.get("hood") or doors_data.get("bonnet")),
         }
@@ -386,9 +379,7 @@ class HondaProvider(VehicleProvider):
                 climate.get("status") or climate.get("climateOn"),
                 ["ON", "RUNNING", "true", "True", "1"],
             ),
-            "climate_temp": _safe_int(
-                climate.get("targetTemperature") or climate.get("setTemp")
-            ),
+            "climate_temp": _safe_int(climate.get("targetTemperature") or climate.get("setTemp")),
             "defrost_on": _str_bool(
                 climate.get("defrost") or climate.get("defrostOn"),
                 ["ON", "true", "True", "1"],
@@ -409,7 +400,9 @@ class HondaProvider(VehicleProvider):
             "last_synced": status.get("lastUpdated") or status.get("timestamp"),
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _deep_get(data: dict, path: str, default=None):
     """Safely traverse nested dicts."""
@@ -425,6 +418,7 @@ def _deep_get(data: dict, path: str, default=None):
             return default
     return data
 
+
 def _str_bool(value, true_values: list[str]) -> bool:
     """Convert various string/bool/int values to a boolean."""
     if value is None:
@@ -432,6 +426,7 @@ def _str_bool(value, true_values: list[str]) -> bool:
     if isinstance(value, bool):
         return value
     return str(value) in true_values
+
 
 def _door_state(value) -> int:
     """Convert a door status value to 0 (closed) or 1 (open)."""

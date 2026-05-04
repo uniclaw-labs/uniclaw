@@ -6,10 +6,8 @@ Can be called as:
   python -m uniclaw.readiness
 """
 
-import asyncio
 from dataclasses import dataclass
 from os import environ as env_dict
-from typing import Optional
 
 from uniclaw.validators.base import CheckResult, ReadinessCheck
 from uniclaw.validators.channels import get_channel_validators
@@ -48,12 +46,12 @@ def get_all_validators() -> list[ReadinessCheck]:
     return validators
 
 
-def run_readiness_checks(env: Optional[dict[str, str]] = None) -> ReadinessReport:
+def run_readiness_checks(env: dict[str, str] | None = None) -> ReadinessReport:
     """Run all applicable readiness checks.
-    
+
     Args:
         env: Environment dict. If None, uses os.environ.
-        
+
     Returns:
         ReadinessReport with passed status and all check results.
     """

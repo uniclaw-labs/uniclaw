@@ -28,6 +28,7 @@ pytestmark = pytest.mark.asyncio
 @pytest.fixture(autouse=True)
 def setup_skoda_mocks():
     import aiohttp as _real_aiohttp
+
     install_mock_module("skodaconnect")
     install_mock_module("aiohttp")
     yield
@@ -569,9 +570,7 @@ class TestSkodaAdapterErrorHandling:
 
         mock_v = MagicMock()
         mock_v.vin = VID
-        type(mock_v).battery_level = property(
-            lambda s: (_ for _ in ()).throw(RuntimeError("boom"))
-        )
+        type(mock_v).battery_level = property(lambda s: (_ for _ in ()).throw(RuntimeError("boom")))
         obj._connection = MagicMock()
         obj._connection.vehicles = [mock_v]
 
@@ -592,7 +591,7 @@ class TestSkodaAdapterErrorHandling:
         obj._connection = MagicMock()
         obj._connection.vehicles = [mock_v]
 
-        with patch.object(type(obj), '_parse_status', side_effect=RuntimeError("parse fail")):
+        with patch.object(type(obj), "_parse_status", side_effect=RuntimeError("parse fail")):
             with pytest.raises(VehicleApiError, match="Failed to get vehicle status"):
                 await obj.get_vehicle_status("SKODAVIN1")
 
@@ -719,9 +718,7 @@ class TestSkodaAdapterGapFill:
     async def test_start_climate_passthrough(self):
         """Cover line 231: VehicleApiError passthrough."""
         obj, mock_v = self._make_provider()
-        mock_v.set_climatisation = AsyncMock(
-            side_effect=VehicleApiError("climate err")
-        )
+        mock_v.set_climatisation = AsyncMock(side_effect=VehicleApiError("climate err"))
         with pytest.raises(VehicleApiError, match="climate err"):
             await obj.start_climate(VID)
 
@@ -740,9 +737,7 @@ class TestSkodaAdapterGapFill:
     async def test_stop_climate_passthrough(self):
         """Cover line 245: VehicleApiError passthrough."""
         obj, mock_v = self._make_provider()
-        mock_v.set_climatisation = AsyncMock(
-            side_effect=VehicleApiError("stop climate err")
-        )
+        mock_v.set_climatisation = AsyncMock(side_effect=VehicleApiError("stop climate err"))
         with pytest.raises(VehicleApiError, match="stop climate err"):
             await obj.stop_climate(VID)
 
@@ -761,9 +756,7 @@ class TestSkodaAdapterGapFill:
     async def test_start_charge_passthrough(self):
         """Cover line 259: VehicleApiError passthrough."""
         obj, mock_v = self._make_provider()
-        mock_v.set_charger = AsyncMock(
-            side_effect=VehicleApiError("charge err")
-        )
+        mock_v.set_charger = AsyncMock(side_effect=VehicleApiError("charge err"))
         with pytest.raises(VehicleApiError, match="charge err"):
             await obj.start_charge(VID)
 
@@ -782,9 +775,7 @@ class TestSkodaAdapterGapFill:
     async def test_stop_charge_passthrough(self):
         """Cover line 273: VehicleApiError passthrough."""
         obj, mock_v = self._make_provider()
-        mock_v.set_charger = AsyncMock(
-            side_effect=VehicleApiError("stop charge err")
-        )
+        mock_v.set_charger = AsyncMock(side_effect=VehicleApiError("stop charge err"))
         with pytest.raises(VehicleApiError, match="stop charge err"):
             await obj.stop_charge(VID)
 
@@ -803,9 +794,7 @@ class TestSkodaAdapterGapFill:
     async def test_set_charge_limits_passthrough(self):
         """Cover line 294: VehicleApiError passthrough."""
         obj, mock_v = self._make_provider()
-        mock_v.set_charge_limit = AsyncMock(
-            side_effect=VehicleApiError("limit err")
-        )
+        mock_v.set_charge_limit = AsyncMock(side_effect=VehicleApiError("limit err"))
         with pytest.raises(VehicleApiError, match="limit err"):
             await obj.set_charge_limits(VID, ac=80, dc=90)
 

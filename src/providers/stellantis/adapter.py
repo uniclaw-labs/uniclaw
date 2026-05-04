@@ -1,6 +1,5 @@
 """Stellantis Connected Vehicle provider — wraps StellantisClient into VehicleProvider."""
 
-
 from providers._utils import km_to_miles as _km_to_miles
 from providers._utils import safe_float as _safe_float
 from providers._utils import safe_int as _safe_int
@@ -11,6 +10,7 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 from .client import StellantisClient
 
 logger = get_logger(__name__)
+
 
 class StellantisProvider(VehicleProvider):
     """VehicleProvider implementation for Stellantis Connected Vehicle.
@@ -71,9 +71,7 @@ class StellantisProvider(VehicleProvider):
             self._authenticated = False
             self._login_error = str(e)
             logger.error("Stellantis (%s) authentication failed: %s", self._brand, e)
-            raise AuthError(
-                f"Stellantis ({self._brand}) authentication failed: {e}"
-            ) from e
+            raise AuthError(f"Stellantis ({self._brand}) authentication failed: {e}") from e
 
     def submit_otp(self, code: str) -> None:
         # Stellantis does not use OTP
@@ -92,9 +90,7 @@ class StellantisProvider(VehicleProvider):
         except Exception as e:
             self._authenticated = False
             self._login_error = str(e)
-            logger.error(
-                "Stellantis (%s) session refresh failed: %s", self._brand, e
-            )
+            logger.error("Stellantis (%s) session refresh failed: %s", self._brand, e)
             return False
 
     def invalidate(self) -> None:
@@ -153,9 +149,7 @@ class StellantisProvider(VehicleProvider):
         except AuthError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Failed to get Stellantis vehicle status: {e}"
-            ) from e
+            raise VehicleApiError(f"Failed to get Stellantis vehicle status: {e}") from e
 
     async def refresh_vehicle_data(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -163,15 +157,11 @@ class StellantisProvider(VehicleProvider):
 
         try:
             await self._client.request_vehicle_data_sync(vehicle_id)
-            logger.info(
-                "Requested Stellantis vehicle data refresh for %s", vehicle_id
-            )
+            logger.info("Requested Stellantis vehicle data refresh for %s", vehicle_id)
         except AuthError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Failed to refresh Stellantis vehicle data: {e}"
-            ) from e
+            raise VehicleApiError(f"Failed to refresh Stellantis vehicle data: {e}") from e
 
     async def lock(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -215,9 +205,7 @@ class StellantisProvider(VehicleProvider):
 
         try:
             await self._client.start_climate(vehicle_id, temp=temp, defrost=defrost)
-            logger.info(
-                "Stellantis climate start sent for %s (temp=%d F)", vehicle_id, temp
-            )
+            logger.info("Stellantis climate start sent for %s (temp=%d F)", vehicle_id, temp)
         except AuthError:
             raise
         except Exception as e:
@@ -259,26 +247,22 @@ class StellantisProvider(VehicleProvider):
         except Exception as e:
             raise VehicleApiError(f"Stellantis stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         if not self._authenticated:
             raise AuthError("Not authenticated with Stellantis")
 
         try:
-            await self._client.set_charge_limits(
-                vehicle_id, ac_limit=ac, dc_limit=dc
-            )
+            await self._client.set_charge_limits(vehicle_id, ac_limit=ac, dc_limit=dc)
             logger.info(
                 "Stellantis charge limits set for %s (ac=%d, dc=%d)",
-                vehicle_id, ac, dc,
+                vehicle_id,
+                ac,
+                dc,
             )
         except AuthError:
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"Stellantis set charge limits failed: {e}"
-            ) from e
+            raise VehicleApiError(f"Stellantis set charge limits failed: {e}") from e
 
     async def check_action_status(self, vehicle_id: str) -> bool:
         if not self._authenticated:
@@ -317,9 +301,7 @@ class StellantisProvider(VehicleProvider):
                 fuel_energy = e
 
         # Battery
-        battery_percent = _safe_int(
-            ev_energy.get("level") or ev_energy.get("soc")
-        )
+        battery_percent = _safe_int(ev_energy.get("level") or ev_energy.get("soc"))
         charging_info = ev_energy.get("charging", {})
         is_charging = (
             charging_info.get("chargingMode", "").upper() in ("SLOW", "FAST", "NORMAL")
@@ -335,9 +317,7 @@ class StellantisProvider(VehicleProvider):
 
         # Range
         ev_range_km = _safe_float(ev_energy.get("autonomy") or ev_energy.get("range"))
-        fuel_range_km = _safe_float(
-            fuel_energy.get("autonomy") or fuel_energy.get("range")
-        )
+        fuel_range_km = _safe_float(fuel_energy.get("autonomy") or fuel_energy.get("range"))
         ev_range_miles = _km_to_miles(ev_range_km)
         fuel_range_miles = _km_to_miles(fuel_range_km)
         total_range_miles = None
@@ -381,8 +361,12 @@ class StellantisProvider(VehicleProvider):
             }
         elif isinstance(doors_data, dict):
             doors = {
-                "front_left": _door_state(doors_data.get("frontLeftDoor") or doors_data.get("driverDoor")),
-                "front_right": _door_state(doors_data.get("frontRightDoor") or doors_data.get("passengerDoor")),
+                "front_left": _door_state(
+                    doors_data.get("frontLeftDoor") or doors_data.get("driverDoor")
+                ),
+                "front_right": _door_state(
+                    doors_data.get("frontRightDoor") or doors_data.get("passengerDoor")
+                ),
                 "back_left": _door_state(doors_data.get("rearLeftDoor")),
                 "back_right": _door_state(doors_data.get("rearRightDoor")),
                 "trunk": _door_state(doors_data.get("trunk") or doors_data.get("boot")),
@@ -390,9 +374,12 @@ class StellantisProvider(VehicleProvider):
             }
         else:
             doors = {
-                "front_left": 0, "front_right": 0,
-                "back_left": 0, "back_right": 0,
-                "trunk": 0, "hood": 0,
+                "front_left": 0,
+                "front_right": 0,
+                "back_left": 0,
+                "back_right": 0,
+                "trunk": 0,
+                "hood": 0,
             }
 
         # Location (from navigation endpoint)
@@ -429,9 +416,7 @@ class StellantisProvider(VehicleProvider):
             engine_on = ignition.get("status", "").upper() in ("ON", "START", "RUNNING")
 
         # Low fuel
-        fuel_level = _safe_int(
-            fuel_energy.get("level") or fuel_energy.get("fuelLevel")
-        )
+        fuel_level = _safe_int(fuel_energy.get("level") or fuel_energy.get("fuelLevel"))
         low_fuel = fuel_level is not None and fuel_level < 10
 
         return {
@@ -453,14 +438,16 @@ class StellantisProvider(VehicleProvider):
             "location": location,
             "odometer": odometer,
             "battery_12v_percent": _safe_int(status.get("battery", {}).get("voltage")),
-            "tire_pressure_warning": status.get("tirePressure", {}).get(
-                "warning", False
-            ) if isinstance(status.get("tirePressure"), dict) else False,
+            "tire_pressure_warning": status.get("tirePressure", {}).get("warning", False)
+            if isinstance(status.get("tirePressure"), dict)
+            else False,
             "low_fuel_light": low_fuel,
             "last_synced": status.get("updatedAt") or status.get("lastUpdate"),
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _door_state(value) -> int:
     """Convert a door status value to 0 (closed) or 1 (open)."""

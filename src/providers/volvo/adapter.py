@@ -1,6 +1,5 @@
 """Volvo provider -- wraps VolvoClient into VehicleProvider."""
 
-
 from providers._utils import safe_float as _safe_float
 from providers._utils import safe_int as _safe_int
 from uniclaw.errors import AuthError, VehicleApiError
@@ -11,6 +10,7 @@ from .client import VolvoClient
 
 logger = get_logger(__name__)
 
+
 class VolvoProvider(VehicleProvider):
     """VehicleProvider implementation for Volvo Cars (AAOS platform)."""
 
@@ -20,9 +20,7 @@ class VolvoProvider(VehicleProvider):
         password: str,
         vcc_api_key: str,
     ):
-        self._client = VolvoClient(
-            username=username, password=password, vcc_api_key=vcc_api_key
-        )
+        self._client = VolvoClient(username=username, password=password, vcc_api_key=vcc_api_key)
         self._authenticated = False
         self._login_error: str | None = None
 
@@ -202,9 +200,7 @@ class VolvoProvider(VehicleProvider):
         except Exception as e:
             raise VehicleApiError(f"Volvo stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         try:
             await self._client.set_charge_limit(vehicle_id, limit_percent=ac)
         except VehicleApiError:
@@ -241,21 +237,28 @@ class VolvoProvider(VehicleProvider):
         battery_percent = _safe_int(battery_level)
 
         charging_status = _data_value(recharge, "chargingSystemStatus", "chargingStatus")
-        is_charging = str(charging_status).upper() in (
-            "CHARGING", "STARTED", "ACTIVE"
-        ) if charging_status else False
+        is_charging = (
+            str(charging_status).upper() in ("CHARGING", "STARTED", "ACTIVE")
+            if charging_status
+            else False
+        )
 
         connection_status = _data_value(recharge, "chargingConnectionStatus", "connectionStatus")
-        is_plugged_in = str(connection_status).upper() in (
-            "CONNECTED", "PLUGGED_IN", "VEHICLE_PLUGGED_IN_AC", "VEHICLE_PLUGGED_IN_DC"
-        ) if connection_status else False
+        is_plugged_in = (
+            str(connection_status).upper()
+            in ("CONNECTED", "PLUGGED_IN", "VEHICLE_PLUGGED_IN_AC", "VEHICLE_PLUGGED_IN_DC")
+            if connection_status
+            else False
+        )
 
         # Range (km -> miles)
         ev_range_km = _safe_float(_data_value(recharge, "electricRange", "electricalRange"))
         ev_range = round(ev_range_km * 0.621371, 1) if ev_range_km is not None else None
 
         # Estimated charging time
-        charge_minutes = _safe_float(_data_value(recharge, "estimatedChargingTime", "chargingTimeRemaining"))
+        charge_minutes = _safe_float(
+            _data_value(recharge, "estimatedChargingTime", "chargingTimeRemaining")
+        )
 
         # Fuel range from diagnostics
         diag = diag_data.get("data", diag_data)
@@ -336,7 +339,9 @@ class VolvoProvider(VehicleProvider):
             "last_synced": last_synced,
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _data_value(data: dict, *keys: str):
     """Try multiple keys to find a value in Volvo's data structure.
@@ -351,6 +356,7 @@ def _data_value(data: dict, *keys: str):
                 return val.get("value", val)
             return val
     return None
+
 
 def _door_open_value(data: dict, *keys: str) -> int:
     """Get door open/close status: 0=closed, 1=open."""

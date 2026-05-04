@@ -172,20 +172,24 @@ class TestTeslaPyAdapterVehicleDiscovery:
         with patch("teslapy.Tesla") as MockTesla:
             mock_api = MagicMock()
             mock_vehicle_1 = MagicMock()
-            mock_vehicle_1.get = MagicMock(side_effect=lambda k, default=None: {
-                "id": "vehicle-1",
-                "display_name": "My Model 3",
-                "model": "Model 3",
-                "model_year": 2023,
-            }.get(k, default))
+            mock_vehicle_1.get = MagicMock(
+                side_effect=lambda k, default=None: {
+                    "id": "vehicle-1",
+                    "display_name": "My Model 3",
+                    "model": "Model 3",
+                    "model_year": 2023,
+                }.get(k, default)
+            )
 
             mock_vehicle_2 = MagicMock()
-            mock_vehicle_2.get = MagicMock(side_effect=lambda k, default=None: {
-                "id": "vehicle-2",
-                "display_name": "My Model Y",
-                "model": "Model Y",
-                "model_year": 2024,
-            }.get(k, default))
+            mock_vehicle_2.get = MagicMock(
+                side_effect=lambda k, default=None: {
+                    "id": "vehicle-2",
+                    "display_name": "My Model Y",
+                    "model": "Model Y",
+                    "model_year": 2024,
+                }.get(k, default)
+            )
 
             mock_api.vehicle_list = MagicMock(return_value=[mock_vehicle_1, mock_vehicle_2])
             MockTesla.return_value = mock_api
@@ -635,5 +639,7 @@ class TestTeslaPyAdapterStatus:
             assert status["power"]["battery_kw"] == pytest.approx(0.489)
             assert status["energy"]["periods"]["today"]["generated_kwh"] == pytest.approx(36.501)
             assert status["energy"]["periods"]["today"]["grid_imported_kwh"] == pytest.approx(1.937)
-            assert status["energy"]["periods"]["today"]["battery_discharged_kwh"] == pytest.approx(9.662)
+            assert status["energy"]["periods"]["today"]["battery_discharged_kwh"] == pytest.approx(
+                9.662
+            )
             assert status["energy"]["periods"]["today"]["home_used_kwh"] is None

@@ -1,6 +1,5 @@
 """SEAT Connect provider — wraps SeatClient into VehicleProvider."""
 
-
 import contextlib
 
 from uniclaw.errors import AuthError, VehicleApiError
@@ -10,6 +9,7 @@ from uniclaw.provider import VehicleInfo, VehicleProvider
 from .client import SeatClient
 
 logger = get_logger(__name__)
+
 
 class SeatProvider(VehicleProvider):
     """VehicleProvider implementation for SEAT Connect (VW Group)."""
@@ -151,9 +151,7 @@ class SeatProvider(VehicleProvider):
         except (AuthError, VehicleApiError):
             raise
         except Exception as e:
-            raise VehicleApiError(
-                f"SEAT failed to get vehicle status: {e}"
-            ) from e
+            raise VehicleApiError(f"SEAT failed to get vehicle status: {e}") from e
 
     async def refresh_vehicle_data(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -162,9 +160,7 @@ class SeatProvider(VehicleProvider):
             await self._client.refresh_vehicle_data(vehicle_id)
             logger.info("SEAT refresh requested for %s", vehicle_id)
         except Exception as e:
-            raise VehicleApiError(
-                f"SEAT failed to refresh vehicle data: {e}"
-            ) from e
+            raise VehicleApiError(f"SEAT failed to refresh vehicle data: {e}") from e
 
     async def lock(self, vehicle_id: str) -> None:
         if not self._authenticated:
@@ -236,23 +232,19 @@ class SeatProvider(VehicleProvider):
         except Exception as e:
             raise VehicleApiError(f"SEAT stop charge failed: {e}") from e
 
-    async def set_charge_limits(
-        self, vehicle_id: str, ac: int, dc: int
-    ) -> None:
+    async def set_charge_limits(self, vehicle_id: str, ac: int, dc: int) -> None:
         if not self._authenticated:
             raise AuthError("Not authenticated with SEAT Connect")
         try:
-            await self._client.set_charge_limits(
-                vin=vehicle_id, ac_limit=ac, dc_limit=dc
-            )
+            await self._client.set_charge_limits(vin=vehicle_id, ac_limit=ac, dc_limit=dc)
             logger.info(
                 "SEAT charge limits set for %s: ac=%d, dc=%d",
-                vehicle_id, ac, dc,
+                vehicle_id,
+                ac,
+                dc,
             )
         except Exception as e:
-            raise VehicleApiError(
-                f"SEAT set charge limits failed: {e}"
-            ) from e
+            raise VehicleApiError(f"SEAT set charge limits failed: {e}") from e
 
     async def check_action_status(self, vehicle_id: str) -> bool:
         try:
@@ -300,26 +292,18 @@ class SeatProvider(VehicleProvider):
         is_charging = _deep_get(charging_status, "chargingState.content") == "charging"
         is_plugged = _deep_get(plug_status, "plugState.content") == "connected"
 
-        charge_minutes = _deep_get(
-            charging_status, "remainingChargingTime.content"
-        )
+        charge_minutes = _deep_get(charging_status, "remainingChargingTime.content")
 
         ev_range_km = _deep_get(
             charging_status, "cruisingRangeStatusData.primaryEngineRange.content"
         )
-        ev_range_miles = (
-            round(int(ev_range_km) * 0.621371, 1)
-            if ev_range_km is not None
-            else None
-        )
+        ev_range_miles = round(int(ev_range_km) * 0.621371, 1) if ev_range_km is not None else None
 
         fuel_range_km = _deep_get(
             charging_status, "cruisingRangeStatusData.secondaryEngineRange.content"
         )
         fuel_range_miles = (
-            round(int(fuel_range_km) * 0.621371, 1)
-            if fuel_range_km is not None
-            else None
+            round(int(fuel_range_km) * 0.621371, 1) if fuel_range_km is not None else None
         )
 
         total_range = None
@@ -400,7 +384,8 @@ class SeatProvider(VehicleProvider):
             "defrost_on": _deep_get(
                 climate_data,
                 "climatisationStatusData.windowHeatingState.content",
-            ) == "on",
+            )
+            == "on",
             "location": {"lat": lat, "lon": lon},
             "odometer": odometer,
             "battery_12v_percent": None,
@@ -412,7 +397,9 @@ class SeatProvider(VehicleProvider):
             ),
         }
 
+
 # ── Helpers ─────────────────────────────────────────────────────────
+
 
 def _deep_get(data, path, default=None):
     """Safely traverse nested dicts: _deep_get(d, 'a.b.c') == d['a']['b']['c']."""
@@ -429,6 +416,7 @@ def _deep_get(data, path, default=None):
         if data is None:
             return default
     return data
+
 
 def _door_open(value) -> int:
     """Convert VW Group door status to 0/1. '3' = open, '2' = closed."""

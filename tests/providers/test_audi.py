@@ -405,9 +405,7 @@ class TestAudiAdapterCommands:
         obj._authenticated = True
         obj._login_error = None
         mock_v = MagicMock()
-        mock_v.async_set_charge_limit = AsyncMock(
-            side_effect=VehicleApiError("limit err")
-        )
+        mock_v.async_set_charge_limit = AsyncMock(side_effect=VehicleApiError("limit err"))
         obj._api = MagicMock()
         obj._api.vehicles = {VID: mock_v}
 
@@ -667,7 +665,7 @@ class TestAudiAdapterErrorHandling:
         obj._api = MagicMock()
         obj._api.vehicles = {VID: MagicMock()}
 
-        with patch.object(AudiProvider, '_parse_status', side_effect=TypeError("bad")):
+        with patch.object(AudiProvider, "_parse_status", side_effect=TypeError("bad")):
             with pytest.raises(VehicleApiError, match="Audi failed to get vehicle status"):
                 await obj.get_vehicle_status(VID)
 

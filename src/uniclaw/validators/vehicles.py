@@ -94,6 +94,7 @@ class VehicleProviderReadinessCheck(ReadinessCheck):
             if encrypted and key_path_str:
                 try:
                     from uniclaw.crypto import decrypt_value, load_key
+
                     key_path = Path(key_path_str)
                     if key_path.exists():
                         key = load_key(key_path)
