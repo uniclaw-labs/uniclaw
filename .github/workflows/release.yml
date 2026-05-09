@@ -69,7 +69,9 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
 
       - name: Run cargo-audit
         working-directory: desktop/src-tauri
@@ -172,6 +174,11 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
@@ -204,6 +211,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
 
       - name: Install frontend dependencies
         working-directory: desktop
@@ -213,7 +222,7 @@ jobs:
         working-directory: desktop
         run: npm run build
 
-      # Release build (macOS): explicitly produce DMG bundles
+      # Release build (macOS): produce .app + DMG bundles
       - name: Build Tauri app (release, macOS DMG)
         if: needs.create-release.outputs.release_id && runner.os == 'macOS'
         uses: tauri-apps/tauri-action@v0
@@ -223,7 +232,7 @@ jobs:
           projectPath: desktop
           tauriScript: npx tauri
           releaseId: ${{ needs.create-release.outputs.release_id }}
-          args: --target ${{ matrix.target }} --bundles dmg
+          args: --target ${{ matrix.target }} --bundles app,dmg
 
       # Release build (non-macOS)
       - name: Build Tauri app (release)
@@ -237,7 +246,7 @@ jobs:
           releaseId: ${{ needs.create-release.outputs.release_id }}
           args: --target ${{ matrix.target }}
 
-      # Dev build (macOS): explicitly produce DMG bundles
+      # Dev build (macOS): produce .app + DMG bundles
       - name: Build Tauri app (dev, macOS DMG)
         if: "!needs.create-release.outputs.release_id && runner.os == 'macOS'"
         uses: tauri-apps/tauri-action@v0
@@ -246,7 +255,7 @@ jobs:
         with:
           projectPath: desktop
           tauriScript: npx tauri
-          args: --target ${{ matrix.target }} --bundles dmg
+          args: --target ${{ matrix.target }} --bundles app,dmg
 
       # Dev build (non-macOS)
       - name: Build Tauri app (dev)
@@ -272,6 +281,16 @@ jobs:
             desktop/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.msi
             desktop/src-tauri/target/${{ matrix.target }}/release/bundle/**/*.zip
           retention-days: 14
+
+      - name: Sign macOS app bundle
+        if: runner.os == 'macOS'
+        run: |
+          BUNDLE="desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos"
+          APP=$(find "$BUNDLE" -name "*.app" -type d -print -quit)
+          if [ -z "$APP" ]; then echo "ERROR: No .app bundle found"; exit 1; fi
+          echo "Signing app bundle: $APP"
+          codesign -s - --force --deep "$APP"
+          echo "Code signing completed"
 
       - name: Validate binaries (macOS)
         if: runner.os == 'macOS'
@@ -318,40 +337,57 @@ jobs:
           if [ "$SIZE" -gt 200000000 ]; then echo "ERROR: MSI too large (>200MB)"; exit 1; fi
           echo "Windows binary validation passed"
 
-  # ── 3. Build Docker images (build-only; no registry push) ────────
+  # ── 3. Build and push Docker images to GHCR ──────────────────────
   build-docker:
     name: Docker Images
     needs: [security-gates, create-release]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.release == true
     runs-on: ubuntu-latest
+    permissions:
+      packages: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+      - name: Log in to GHCR
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract version tag
+        run: |
+          TAG="${{ github.ref_name }}"
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
 
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build vehicle-service (no push)
+      - name: Build and push vehicle-service
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
-          push: false
+          platforms: linux/amd64
+          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
           target: vehicle-service
-          outputs: type=cacheonly
+          tags: |
+            ghcr.io/${{ github.repository }}/vehicle-service:${{ env.VERSION }}
+            ghcr.io/${{ github.repository }}/vehicle-service:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Build zeroclaw (no push)
+      - name: Build and push zeroclaw
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
-          push: false
+          platforms: linux/amd64
+          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
           target: zeroclaw
-          outputs: type=cacheonly
+          tags: |
+            ghcr.io/${{ github.repository }}/zeroclaw:${{ env.VERSION }}
+            ghcr.io/${{ github.repository }}/zeroclaw:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

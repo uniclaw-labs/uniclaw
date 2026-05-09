@@ -102,6 +102,7 @@ function setupMocks() {
   globalThis.fetch = mockFetch as unknown as typeof fetch;
 
   mockInvoke.mockImplementation(async (cmd: string) => {
+    if (cmd === "is_project_dir_configured") return true;
     if (cmd === "docker_status") {
       return { services: [], compose_available: true };
     }

@@ -32,8 +32,10 @@ pub fn run() {
             // Config management
             config_commands::write_env_file,
             config_commands::read_env_template,
+            config_commands::read_env_values,
             config_commands::get_compose_path,
             config_commands::set_project_dir,
+            config_commands::is_project_dir_configured,
             config_commands::encrypt_store_value,
             config_commands::decrypt_store_value,
             config::generate_random_hex,
@@ -56,6 +58,13 @@ pub fn run() {
             local_commands::local_status,
         ])
         .setup(|app| {
+            // Extract bundled resources to app data dir on first launch so that
+            // docker compose has a writable project directory without requiring a
+            // separate git clone.
+            if let Err(e) = crate::config_commands::bootstrap_app_data(app.handle()) {
+                eprintln!("bootstrap_app_data: {e}");
+            }
+
             // System tray
             tray::setup_tray(app)?;
 

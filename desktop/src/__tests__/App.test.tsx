@@ -2,8 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { invoke } from "@tauri-apps/api/core";
 import App from "../App";
 import { useAuthStore } from "../stores/authStore";
+
+const mockInvoke = vi.mocked(invoke);
 
 // Mock useSetupCheck to control setup state
 vi.mock("../hooks/useSetupCheck", () => ({
@@ -55,6 +58,10 @@ function renderApp(initialRoute = "/") {
 describe("App", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // is_project_dir_configured must return a resolved Promise \u2014 the new
+    // first-launch prompt calls .then() on the invoke result. Return true so
+    // ProjectDirPrompt is never shown and tests focus on routing behaviour.
+    mockInvoke.mockResolvedValue(true);
     useAuthStore.setState({
       token: null,
       expiresAt: null,

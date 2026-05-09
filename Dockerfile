@@ -107,14 +107,30 @@ RUN git init . \
     && git checkout --detach ${ZEROCLAW_COMMIT} \
     && test "$(git rev-parse HEAD)" = "${ZEROCLAW_COMMIT}"
 
+# Pre-compile all external dependencies using a stub main.rs.
+# This layer is keyed on ZEROCLAW_COMMIT: the expensive 300-crate Rust compile
+# runs once and is then served from the GHA layer cache on every subsequent
+# push. Only zeroclaw's own crates recompile (fast, ~2-5 min) on patch changes.
+RUN printf 'fn main() {}' > src/main.rs
+# Use lld linker to reduce peak linker memory. Limit to -j2 to cap memory
+# during parallel compilation. Requires Docker Desktop memory >= 10GB.
+RUN RUSTFLAGS="-C link-arg=-fuse-ld=lld" cargo build --release --features whatsapp-web -j2
+
+# Restore real source, apply the WhatsApp chat-filter patch, wipe zeroclaw's own
+# fingerprints so Cargo recompiles only those crates, then do the final link.
+# All 300+ external dep artifacts from the layer above are reused unchanged.
 # Patch: Filter WhatsApp messages by chat JID (WHATSAPP_ALLOWED_CHAT env var)
 # Stored as a versioned patch file — update zeroclaw/whatsapp_chat_filter.patch if upstream changes.
 COPY zeroclaw/whatsapp_chat_filter.patch /tmp/
-RUN git apply --3way /tmp/whatsapp_chat_filter.patch && rm /tmp/whatsapp_chat_filter.patch
-
-# Use lld linker to reduce peak linker memory usage. Limit compile jobs to -j2 to
-# cap memory during parallel compilation. Requires Docker Desktop memory >= 10GB.
-RUN RUSTFLAGS="-C link-arg=-fuse-ld=lld" cargo build --release --features whatsapp-web -j2
+RUN git checkout -- . \
+    && git apply --3way /tmp/whatsapp_chat_filter.patch \
+    && rm /tmp/whatsapp_chat_filter.patch \
+    && find target/release -maxdepth 3 \
+         \( -path '*/deps/zeroclaw*' \
+            -o -path '*/.fingerprint/zeroclaw*' \
+            -o -path '*/incremental/zeroclaw*' \) \
+         -delete \
+    && RUSTFLAGS="-C link-arg=-fuse-ld=lld" cargo build --release --features whatsapp-web -j2
 
 # ── ZeroClaw runtime ────────────────────────────────────────────────
 

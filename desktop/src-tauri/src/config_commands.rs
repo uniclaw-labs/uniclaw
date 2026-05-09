@@ -10,10 +10,46 @@ fn project_dir_marker(app: &tauri::AppHandle) -> Option<PathBuf> {
         .map(|d| d.join("project_dir.txt"))
 }
 
+/// Ensure the app data directory and secrets/ subdirectory exist with correct
+/// permissions. Called on every launch — idempotent.
+pub fn bootstrap_app_data(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let app_data = app.path().app_data_dir()?;
+    std::fs::create_dir_all(&app_data)?;
+    let secrets_dir = app_data.join("secrets");
+    std::fs::create_dir_all(&secrets_dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&secrets_dir, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(())
+}
+
+/// Return true if a valid project directory (containing docker-compose.yml) has
+/// been saved. Used by the frontend to decide whether to show the first-launch
+/// project-directory picker dialog.
+#[tauri::command]
+pub fn is_project_dir_configured(app: tauri::AppHandle) -> bool {
+    // Saved marker from a previous run
+    if let Some(marker) = project_dir_marker(&app) {
+        if let Ok(saved) = std::fs::read_to_string(&marker) {
+            let p = PathBuf::from(saved.trim());
+            if p.join("docker-compose.yml").exists() {
+                return true;
+            }
+        }
+    }
+    // Dev mode: cwd walk finds the project
+    crate::config::find_project_dir_from_cwd().is_some()
+}
+
 /// Find the project root by looking for docker-compose.yml.
-/// Checks (in order): Tauri resource dir, saved marker from a previous run,
-/// walk-up from cwd. When found via cwd, the path is persisted so that
-/// production (DMG) launches can locate the project even when cwd is `/`.
+///
+/// Resolution order:
+///   1. Saved project dir marker — written on any previous successful run or
+///      when the user picks a directory via the first-launch prompt.
+///   2. Walk up from cwd — dev mode fallback; persists the result so the next
+///      launch skips the walk.
 pub fn resolve_project_dir(app: &tauri::AppHandle) -> PathBuf {
     // 1. Saved project dir from a previous successful resolution
     if let Some(marker) = project_dir_marker(app) {
@@ -79,6 +115,45 @@ pub async fn read_env_template(
     let content =
         std::fs::read_to_string(&path).map_err(|e| format!("Failed to read .env.example: {e}"))?;
     Ok(crate::config::parse_env_template(&content))
+}
+
+#[tauri::command]
+pub async fn read_env_values(
+    app: tauri::AppHandle,
+    keys: Vec<String>,
+) -> Result<HashMap<String, String>, String> {
+    let project_dir = resolve_project_dir(&app);
+    let env_path = project_dir.join(".env");
+    let content = match std::fs::read_to_string(&env_path) {
+        Ok(c) => c,
+        Err(_) => return Ok(HashMap::new()),
+    };
+
+    // Load Fernet only when the file exists (needed to decrypt KEY_ENCRYPTED= entries).
+    let fernet = crate::config::load_or_generate_fernet(&project_dir).ok();
+
+    let mut result = HashMap::new();
+    for key in &keys {
+        // 1. Plain text: KEY=value
+        let plain_prefix = format!("{key}=");
+        if let Some(line) = content.lines().find(|l| l.starts_with(&plain_prefix)) {
+            result.insert(key.clone(), line[plain_prefix.len()..].to_string());
+            continue;
+        }
+        // 2. Encrypted: KEY_ENCRYPTED=token
+        if let Some(fernet) = &fernet {
+            let enc_prefix = format!("{key}_ENCRYPTED=");
+            if let Some(line) = content.lines().find(|l| l.starts_with(&enc_prefix)) {
+                let token = &line[enc_prefix.len()..];
+                if let Ok(bytes) = fernet.decrypt(token) {
+                    if let Ok(val) = String::from_utf8(bytes) {
+                        result.insert(key.clone(), val);
+                    }
+                }
+            }
+        }
+    }
+    Ok(result)
 }
 
 #[tauri::command]

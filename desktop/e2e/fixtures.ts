@@ -87,6 +87,8 @@ const defaultHandler: InvokeHandler = (cmd, args) => {
       return true;
     case "get_compose_dir":
       return "/mock/compose/dir";
+    case "is_project_dir_configured":
+      return true;
     default:
       return undefined;
   }

@@ -48,6 +48,7 @@ describe("SetupWizard integration flow", () => {
 
     // Docker check passes by default
     mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "is_project_dir_configured") return true;
       if (cmd === "docker_check") {
         return { docker_running: true, compose_available: true, compose_version: "2.29.0" };
       }

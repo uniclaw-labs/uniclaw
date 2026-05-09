@@ -129,6 +129,7 @@ function setupFetchMock() {
 
 function setupDockerMock() {
   mockInvoke.mockImplementation(async (cmd: string) => {
+    if (cmd === "is_project_dir_configured") return true;
     if (cmd === "docker_status") return fakeDockerStatus;
     if (cmd === "docker_check") return { docker_running: true, compose_available: true };
     return null;
