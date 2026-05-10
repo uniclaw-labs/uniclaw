@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Local-only Telegram responder when ZeroClaw suppresses channel replies."""
+"""Primary Telegram handler for local deploy mode.
+
+Polls Telegram getUpdates directly and handles all vehicle commands.
+ZeroClaw's built-in Telegram channel is disabled so this script owns
+the conversation.  Complex free-text queries are forwarded to ZeroClaw
+via its webhook REST endpoint and the response is relayed back.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +13,7 @@ import json
 import os
 import sys
 import time
+import traceback
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,6 +32,7 @@ ACTIVE_SELECTION_FILE = RUN_DIR / "telegram-fallback.active-selection.json"
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_ALLOWED_USER", "")
 VEHICLE_API_BASE = os.environ.get("VEHICLE_SERVICE_URL", "http://127.0.0.1:8100")
+ZEROCLAW_API_BASE = os.environ.get("ZEROCLAW_API_BASE", "http://127.0.0.1:3000")
 ENV_FILE = Path(os.environ.get("ENV_FILE", str(INSTALL_DIR / ".env")))
 SECRETS_KEY_PATH = Path(os.environ.get("SECRETS_KEY_PATH", str(INSTALL_DIR / "secrets" / "encryption.key")))
 DEPLOY_MODE = os.environ.get("UNICLAW_DEPLOY_MODE", "local").strip().lower()
@@ -322,15 +330,15 @@ def _clear_active_selection() -> None:
 
 
 def _vehicle_label(row: dict) -> str:
-    provider = str(row.get("provider") or "").lower()
-    model = str(row.get("model") or row.get("name") or "vehicle")
-    if provider == "kia":
-        return "Kia-EV9"
-    if _is_powerwall_row(row):
-        return "Tesla-Powerwall"
-    if provider:
-        return f"{provider}-{model}"
-    return model
+    name = str(row.get("name") or "").strip()
+    model = str(row.get("model") or "").strip()
+    provider = str(row.get("provider") or "").strip()
+    parts = [name] if name else []
+    if model and model.lower() not in name.lower():
+        parts.append(f"({model})")
+    if provider and provider.lower() not in name.lower():
+        parts.append(f"— {provider}")
+    return " ".join(parts) if parts else str(_vehicle_id(row) or "vehicle")
 
 
 def _is_powerwall_row(row: dict) -> bool:
@@ -420,7 +428,13 @@ def _match_row(rows: list[dict], selector: str) -> dict | None:
             str(row.get("name") or "").lower(),
             str(row.get("model") or "").lower(),
         }
+        # Add each word from name/model separately so e.g. "home" matches "Home (battery)"
+        for field in ("name", "model", "provider"):
+            candidates.update(w.lower() for w in str(row.get(field) or "").split())
         if selector in candidates:
+            return row
+        # Prefix match: "tesla" matches "tesla_fleet" / "tesla_personal"
+        if any(c.startswith(selector) or selector.startswith(c) for c in candidates if c):
             return row
     return None
 
@@ -805,15 +819,20 @@ def _handle_message(user_message: str) -> str:
         if not text:
             return _help_text(rows)
 
-        # Greetings and top-level status both return the greeting banner
-        # followed by the main menu (vehicle chooser or command list).
+        # Greetings always return the vehicle chooser so the user can select
+        # their vehicle immediately.
         if text in {"hi", "hello", "hey", "howdy", "hiya", "yo", "sup"} or \
                 (len(rows) > 1 and _is_status_command(text) and len(text.split()) == 1):
-            return f"{_GREETING}\n\n{_main_menu(rows)}"
+            return _vehicles_help(rows, header="UniClaw — choose a vehicle:")
 
         target, select_notice = _get_target_vehicle(rows, text)
         if target is None:
             return select_notice or _help_text(rows)
+
+        # If a vehicle was just matched by name/provider/model word → show its selection menu
+        if select_notice:
+            _HAS_ACTIVE_SELECTION = True
+            return _selection_response(select_notice, target)
 
         if text in {"0", "main", "main menu", "menu"}:
             _clear_active_selection()
@@ -872,55 +891,127 @@ def _handle_message(user_message: str) -> str:
         return "Trouble reaching your vehicle right now. Please try again shortly."
 
 
+def _poll_telegram(offset: int) -> tuple[list[dict], int]:
+    """Call getUpdates and return (updates, new_offset)."""
+    url = (
+        f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/getUpdates"
+        f"?timeout=20&offset={offset}&allowed_updates=%5B%22message%22%5D"
+    )
+    try:
+        req = Request(url=url, method="GET")
+        with urlopen(req, timeout=25) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        updates = data.get("result", [])
+        if updates:
+            offset = updates[-1]["update_id"] + 1
+        return updates, offset
+    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError):
+        return [], offset
+
+
+def _is_vehicle_command(text: str) -> bool:
+    """Return True for messages the fallback handles directly (not forwarded to ZeroClaw)."""
+    t = text.strip().lower()
+    if not t:
+        return True
+    # Greetings
+    if t in {"hi", "hello", "hey", "howdy", "hiya", "yo", "sup"}:
+        return True
+    # Numeric selection
+    if t.isdigit():
+        return True
+    # Known single-word commands
+    if t in {"status", "lock", "unlock", "refresh", "menu", "help", "commands",
+             "0", "main", "current", "power", "today", "week", "month", "impact"}:
+        return True
+    # Multi-word commands
+    if any(t.startswith(p) for p in (
+        "start charg", "stop charg", "start clim", "stop clim",
+        "select ", "use ", "vehicle ", "status ",
+        "refresh data", "current power", "impact summary",
+    )):
+        return True
+    # Single-word inputs: always handle locally — ZeroClaw NLP is useless for bare words.
+    # _handle_message will either match a vehicle name/provider or show help.
+    return len(t.split()) == 1
+
+
+def _vehicle_api_token() -> str:
+    """Return a bearer token for authenticating requests to the vehicle service."""
+    env_data = _load_env_vars()
+    return _get_oauth_token(
+        env_data,
+        "vehicles:read providers:read vehicles:write providers:write",
+    ) or _resolve_secret("VEHICLE_API_TOKEN", env_data)
+
+
+def _forward_to_zeroclaw(message: str) -> str:
+    """POST to ZeroClaw webhook and return its text response."""
+    token = _vehicle_api_token()
+    body = json.dumps({"message": message}).encode("utf-8")
+    req = Request(
+        url=f"{ZEROCLAW_API_BASE}/webhook",
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {token}",
+        },
+        method="POST",
+    )
+    try:
+        with urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return str(data.get("reply") or data.get("response") or data.get("message") or "")
+    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, ValueError):
+        return ""
+
+
 def main() -> int:
-    global _HAS_ACTIVE_SELECTION
+    global _HAS_ACTIVE_SELECTION, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
     if DEPLOY_MODE != "local":
         return 0
+
+    env_data = _load_env_vars()
+    TELEGRAM_BOT_TOKEN = _resolve_secret("TELEGRAM_BOT_TOKEN", env_data) or TELEGRAM_BOT_TOKEN
+    TELEGRAM_CHAT_ID = _resolve_secret("TELEGRAM_ALLOWED_USER", env_data) or TELEGRAM_CHAT_ID
     if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         return 0
 
     offset = _load_offset()
-    last_user_content = ""
-    current_session = ""
     _clear_active_selection()
     _HAS_ACTIVE_SELECTION = False
 
     while True:
         try:
-            session_file = _session_file()
-            if not session_file:
-                time.sleep(1)
-                continue
+            updates, offset = _poll_telegram(offset)
+            _save_offset(offset)
 
-            session_key = str(session_file)
-            if session_key != current_session:
-                current_session = session_key
-                _clear_active_selection()
-                _HAS_ACTIVE_SELECTION = False
+            for upd in updates:
+                msg = upd.get("message", {})
+                msg_chat_id = str(msg.get("chat", {}).get("id", ""))
+                text = str(msg.get("text") or "").strip()
 
-            size = session_file.stat().st_size
-            if size < offset:
-                offset = 0
+                # Only respond to the allowed user
+                if msg_chat_id != TELEGRAM_CHAT_ID:
+                    continue
+                if not text:
+                    continue
 
-            with session_file.open("r", encoding="utf-8") as f:
-                f.seek(offset)
-                for line in f:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        obj = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    if obj.get("role") == "user":
-                        last_user_content = str(obj.get("content", ""))
-                    if obj.get("role") == "assistant" and str(obj.get("content", "")).startswith("[No reply sent:"):
-                        _send_telegram(_handle_message(last_user_content))
-                offset = f.tell()
-                _save_offset(offset)
+                if _is_vehicle_command(text):
+                    reply = _handle_message(text)
+                else:
+                    # Forward to ZeroClaw for NLP
+                    reply = _forward_to_zeroclaw(text)
+                    if not reply:
+                        reply = _handle_message(text)
+
+                if reply:
+                    _send_telegram(reply)
+
         except Exception:
+            traceback.print_exc(file=sys.stderr)
             print("telegram-fallback: loop error", file=sys.stderr)
-        time.sleep(1)
+        time.sleep(0)  # getUpdates timeout=20 provides the rate-limiting
 
 
 if __name__ == "__main__":
