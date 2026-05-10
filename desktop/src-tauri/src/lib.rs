@@ -56,6 +56,8 @@ pub fn run() {
             local_commands::local_tail_log,
             local_commands::local_install_ready,
             local_commands::local_status,
+            local_commands::local_write_env_entries,
+            local_commands::local_read_env_values,
         ])
         .setup(|app| {
             // Extract bundled resources to app data dir on first launch so that

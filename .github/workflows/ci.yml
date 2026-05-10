@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+env:
+  # Opt into Node.js 24 for all actions before the June 2026 forced migration.
+  # Resolves "Unexpected token '<'" artifact upload failures caused by the
+  # Node.js 20 runtime hitting the new GitHub artifact storage API.
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   lint:
     name: Lint

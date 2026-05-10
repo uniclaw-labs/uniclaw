@@ -302,7 +302,10 @@ class Settings(BaseSettings):
     lark_app_secret: str = ""
     lark_app_secret_encrypted: str = ""
 
-    model_config = {"env_file": ".env", "extra": "ignore"}
+    model_config = {
+        "env_file": __import__("os").environ.get("ENV_FILE", ".env"),
+        "extra": "ignore",
+    }
 
     @model_validator(mode="after")
     def _warn_insecure_public_url(self) -> "Settings":

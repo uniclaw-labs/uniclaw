@@ -124,6 +124,7 @@ async def startup():
     app.state.channel_oauth_states = {}
     app.state.channel_oauth_states_lock = asyncio.Lock()
     app.state.channel_tokens_path = _CHANNEL_TOKENS_PATH
+    app.state.tesla_token_cache_path = str(_TESLA_TOKEN_CACHE_PATH)
 
     # ── Kia Connect USA ─────────────────────────────────────────
     kia_username = settings.get_kia_username()
@@ -176,6 +177,7 @@ async def startup():
                 client_id=tesla_client_id,
                 client_secret=tesla_client_secret,
                 fleet_region=settings.tesla_fleet_region,
+                fleet_domain=settings.tesla_fleet_domain,
                 token_cache_path=str(_TESLA_TOKEN_CACHE_PATH),
             ),
         )

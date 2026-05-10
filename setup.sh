@@ -407,17 +407,21 @@ configure_tesla_fleet() {
   TESLA_APP_DOMAIN="${TESLA_APP_DOMAIN#https://}"
   TESLA_APP_DOMAIN="${TESLA_APP_DOMAIN#http://}"
 
-  # Generate a key pair for this app if one doesn't exist yet and display it for deployment
+  # Generate a key pair for this app if one doesn't exist yet.
+  # Only prompt to deploy the public key when it is newly generated —
+  # if the key already exists (re-run of setup), Cloudflare is already configured.
   local _priv="./secrets/tesla_private.pem"
   local _pub="./secrets/tesla_public.pem"
+  local _new_key=false
   mkdir -p ./secrets 2>/dev/null || true
   if [[ ! -f "$_priv" ]]; then
     if openssl ecparam -name prime256v1 -genkey -noout -out "$_priv" 2>/dev/null \
         && openssl ec -in "$_priv" -pubout -out "$_pub" 2>/dev/null; then
       chmod 600 "$_priv"
+      _new_key=true
     fi
   fi
-  if [[ -f "$_pub" ]]; then
+  if [[ "$_new_key" == "true" && -f "$_pub" ]]; then
     printf "\n  ${YELLOW}${BOLD}Deploy this public key to your Cloudflare Worker at:${NC}\n"
     printf "  ${DIM}GET /.well-known/appspecific/com.tesla.3p.public-key.pem${NC}\n\n"
     cat "$_pub"

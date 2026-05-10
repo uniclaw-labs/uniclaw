@@ -1123,6 +1123,9 @@ else
   if [[ "${ENABLE_TELEGRAM:-false}" == "true" ]]; then
     envsubst '$TELEGRAM_BOT_TOKEN $TELEGRAM_ALLOWED_USER' \
       < "$TMPL/config.telegram.toml.tmpl" >> "$ZC_DIR/config.toml"
+    # In local mode telegram_fallback.py is the primary Telegram handler.
+    # Disable ZeroClaw's channel so they don't compete for getUpdates.
+    sed -i '' 's/^\(\[channels_config\.telegram\]\)$/\1\nenabled = false/' "$ZC_DIR/config.toml"
   fi
   if [[ "${ENABLE_WHATSAPP:-false}" == "true" ]]; then
     envsubst '$WHATSAPP_PHONE $WHATSAPP_ALLOWED $WHATSAPP_ALLOWED_CHAT' \
@@ -1253,8 +1256,14 @@ _stop_service() {
     local pid; pid="$(cat "$pid_file")"
     if kill -0 "$pid" 2>/dev/null; then
       kill "$pid" && echo "  ✓ $name stopped (PID $pid)"
-      # Allow SIGTERM to propagate to child processes (e.g. uvicorn workers)
-      sleep 1.0
+      # Wait up to 3 s for graceful exit, then force-kill
+      local waited=0
+      while kill -0 "$pid" 2>/dev/null && [[ $waited -lt 6 ]]; do
+        sleep 0.5; waited=$((waited + 1))
+      done
+      if kill -0 "$pid" 2>/dev/null; then
+        kill -9 "$pid" 2>/dev/null && echo "  ✓ $name force-killed (PID $pid)" || true
+      fi
     else
       echo "  ▸ $name was not running"
     fi
@@ -1278,6 +1287,14 @@ _stop_service "telegram-fallback"
 _stop_service "channel-suppression-monitor"
 _stop_service "ollama"
 _stop_service "vehicle-service"   8100
+
+# Sweep for any orphaned processes not tracked by PID files.
+# This catches stale instances left by interrupted starts (e.g. the wizard
+# calling bin/start while a previous instance is still shutting down).
+pkill -TERM -f "zeroclaw --config-dir" 2>/dev/null && sleep 0.5 || true
+pkill -9    -f "zeroclaw --config-dir" 2>/dev/null || true
+pkill -TERM -f "telegram_fallback.py"  2>/dev/null || true
+pkill -TERM -f "channel_suppression_monitor.py" 2>/dev/null || true
 STOPSCRIPT
 }
 
@@ -1804,17 +1821,22 @@ _local_configure_provider() {
         _upsert_env_line_local "TESLA_CLIENT_SECRET" "$_csec" "$env_file"
         _upsert_env_line_local "TESLA_FLEET_REGION"  "$_reg"  "$env_file"
         _upsert_env_line_local "TESLA_APP_DOMAIN"    "$_dom"  "$env_file"
-        # Generate a key pair for this app if one doesn't exist yet
+        # Generate a key pair for this app if one doesn't exist yet.
+        # Only prompt to deploy the public key when it is newly generated —
+        # if the key already exists (re-run of setup), Cloudflare is already configured.
         local _key_dir="$INSTALL_DIR/secrets"
         local _priv="$_key_dir/tesla_private.pem"
         local _pub="$_key_dir/tesla_public.pem"
+        local _new_key=false
         mkdir -p "$_key_dir"
         if [[ ! -f "$_priv" ]]; then
-          openssl ecparam -name prime256v1 -genkey -noout -out "$_priv" 2>/dev/null \
-            && openssl ec -in "$_priv" -pubout -out "$_pub" 2>/dev/null \
-            && chmod 600 "$_priv"
+          if openssl ecparam -name prime256v1 -genkey -noout -out "$_priv" 2>/dev/null \
+              && openssl ec -in "$_priv" -pubout -out "$_pub" 2>/dev/null \
+              && chmod 600 "$_priv"; then
+            _new_key=true
+          fi
         fi
-        if [[ -f "$_pub" ]]; then
+        if [[ "$_new_key" == "true" && -f "$_pub" ]]; then
           printf "\n  ${YELLOW}${BOLD}Deploy this public key to your Cloudflare Worker at:${NC}\n"
           printf "  ${DIM}GET /.well-known/appspecific/com.tesla.3p.public-key.pem${NC}\n\n"
           cat "$_pub"

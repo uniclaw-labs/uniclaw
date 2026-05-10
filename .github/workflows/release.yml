@@ -16,6 +16,8 @@ permissions:
 env:
   # True when triggered by a version tag OR the manual release checkbox
   IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.release == true }}
+  # Opt into Node.js 24 for all actions before the June 2026 forced migration.
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   security-gates:

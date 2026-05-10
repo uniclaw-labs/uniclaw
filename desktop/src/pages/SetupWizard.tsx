@@ -743,6 +743,37 @@ export default function SetupWizard() {
     });
   }, [selectedProvider, provider, teslaAuthCompletedInSetup, formValues]);
 
+  // Pre-populate selectedChannels from existing .env ENABLE_* flags on mount.
+  // Runs inside the same mount effect (below) once installDir is known so that
+  // local mode reads from ~/uniclaw-local/.env rather than the repo .env.
+  const restoreEnabledChannels = useCallback(
+    async (deployModeArg: "docker" | "local", installDirArg: string) => {
+      const enableKeys = ALL_CHANNELS.map((ch) => `ENABLE_${ch.slug.toUpperCase()}`);
+      try {
+        const existing =
+          deployModeArg === "local" && installDirArg
+            ? await invoke<Record<string, string>>("local_read_env_values", {
+                installDir: installDirArg,
+                keys: enableKeys,
+              })
+            : await invoke<Record<string, string>>("read_env_values", { keys: enableKeys });
+        const enabled = ALL_CHANNELS
+          .filter((ch) => existing[`ENABLE_${ch.slug.toUpperCase()}`] === "true")
+          .map((ch) => ch.slug);
+        if (enabled.length > 0) {
+          setSelectedChannels((prev) => {
+            const next = new Set(prev);
+            enabled.forEach((slug) => next.add(slug));
+            return next;
+          });
+        }
+      } catch {
+        // Silently fail if .env doesn't exist yet (fresh setup)
+      }
+    },
+    [],
+  ); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Clear setup-complete when entering wizard (allows re-running setup)
   useEffect(() => {
     (async () => {
@@ -752,8 +783,18 @@ export default function SetupWizard() {
       const store = await load("app-state.json");
       await store.set("setup_complete", false);
       await store.save();
+      // Restore previous deploy_mode and install_dir so re-runs don't start blank
+      const savedDeployMode = (await store.get("deploy_mode")) as "docker" | "local" | null;
+      const savedInstallDir = (await store.get("install_dir")) as string | null;
+      const resolvedMode = savedDeployMode ?? "docker";
+      const resolvedDir = savedInstallDir ?? "";
+      if (savedDeployMode) setDeployMode(resolvedMode);
+      if (savedInstallDir) setInstallDir(resolvedDir);
+      // Restore enabled channels AFTER install_dir is known so local mode reads
+      // from the installation .env rather than the repo .env.
+      await restoreEnabledChannels(resolvedMode, resolvedDir);
     })();
-  }, [queryClient]);
+  }, [queryClient, restoreEnabledChannels]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fetch models when provider or API key changes (debounced)
   useEffect(() => {
@@ -786,40 +827,20 @@ export default function SetupWizard() {
       if (keys.length === 0) return;
 
       try {
-        const existingValues = await invoke<Record<string, string>>(
-          "read_env_values",
-          { keys }
-        );
+        const existingValues =
+          deployMode === "local" && installDir
+            ? await invoke<Record<string, string>>("local_read_env_values", {
+                installDir,
+                keys,
+              })
+            : await invoke<Record<string, string>>("read_env_values", { keys });
         setFormValues((prev) => ({ ...prev, ...existingValues }));
       } catch {
         // Silently fail if .env doesn't exist yet
       }
     };
     prefillProvider();
-  }, [selectedProvider, provider]);
-
-  // Pre-populate selectedChannels from existing .env ENABLE_* flags on mount
-  useEffect(() => {
-    const restoreEnabledChannels = async () => {
-      const enableKeys = ALL_CHANNELS.map((ch) => `ENABLE_${ch.slug.toUpperCase()}`);
-      try {
-        const existing = await invoke<Record<string, string>>("read_env_values", { keys: enableKeys });
-        const enabled = ALL_CHANNELS
-          .filter((ch) => existing[`ENABLE_${ch.slug.toUpperCase()}`] === "true")
-          .map((ch) => ch.slug);
-        if (enabled.length > 0) {
-          setSelectedChannels((prev) => {
-            const next = new Set(prev);
-            enabled.forEach((slug) => next.add(slug));
-            return next;
-          });
-        }
-      } catch {
-        // Silently fail if .env doesn't exist yet (fresh setup)
-      }
-    };
-    restoreEnabledChannels();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedProvider, provider, deployMode, installDir]);
 
   // Pre-fill form with existing credentials when channels are selected
   useEffect(() => {
@@ -830,17 +851,20 @@ export default function SetupWizard() {
       if (keys.length === 0) return;
 
       try {
-        const existingValues = await invoke<Record<string, string>>(
-          "read_env_values",
-          { keys }
-        );
+        const existingValues =
+          deployMode === "local" && installDir
+            ? await invoke<Record<string, string>>("local_read_env_values", {
+                installDir,
+                keys,
+              })
+            : await invoke<Record<string, string>>("read_env_values", { keys });
         setFormValues((prev) => ({ ...prev, ...existingValues }));
       } catch {
         // Silently fail if .env doesn't exist yet
       }
     };
     prefillChannels();
-  }, [channelList]);
+  }, [channelList, deployMode, installDir]);
 
   const showProviderCredentialsStep =
     selectedProvider !== "demo" && (provider?.fields.length ?? 0) > 0;
@@ -1098,8 +1122,10 @@ export default function SetupWizard() {
             throw new Error("Tesla Fleet API sign-in did not complete. Please retry.");
           }
 
-          // Step 5: Persist the token to the host .env so it survives container restarts
-          // (the .env is mounted read-only inside the container, so the host app must write it)
+          // Step 5: Persist the token to the host .env so it survives service restarts.
+          // In local mode the service reads from <installDir>/.env — write there directly.
+          // In Docker mode the .env is mounted read-only inside the container so the
+          // host app must write it via the generic write_env_file command.
           const envEntries: Record<string, string> = {
             TESLA_ACCESS_TOKEN: result.access_token,
           };
@@ -1107,7 +1133,15 @@ export default function SetupWizard() {
             envEntries["TESLA_REFRESH_TOKEN"] = result.refresh_token;
           }
           const { invoke: inv } = await import("@tauri-apps/api/core");
-          await inv("write_env_file", { entries: envEntries });
+          if (deployMode === "local") {
+            await inv("local_write_env_entries", { installDir, entries: envEntries });
+            // Restart the service so it picks up the new token from .env.
+            // The in-memory registry is already updated by the callback, but a
+            // restart guarantees the token is loaded fresh on every subsequent start.
+            await inv("local_start", { installDir }).catch(() => {});
+          } else {
+            await inv("write_env_file", { entries: envEntries });
+          }
 
           setLaunchPhase("done");
           await finalizeLaunch(desktopSecret);
@@ -1638,10 +1672,15 @@ export default function SetupWizard() {
                         }
                       }
 
-                      const existingValues = await invoke<Record<string, string>>(
-                        "read_env_values",
-                        { keys: Array.from(envKeys) },
-                      );
+                      const existingValues =
+                      deployMode === "local" && installDir
+                        ? await invoke<Record<string, string>>("local_read_env_values", {
+                            installDir,
+                            keys: Array.from(envKeys),
+                          })
+                        : await invoke<Record<string, string>>("read_env_values", {
+                            keys: Array.from(envKeys),
+                          });
 
                       const needingCreds = channelList
                         .filter((ch) =>

@@ -127,6 +127,7 @@ class TeslaProvider(VehicleProvider):
         client_id: str = "",
         client_secret: str = "",
         fleet_region: str = "NA",
+        fleet_domain: str = "",
         token_cache_path: str = "",
     ):
         self._token_cache_path = token_cache_path
@@ -137,6 +138,7 @@ class TeslaProvider(VehicleProvider):
         self._client_id = client_id
         self._client_secret = client_secret
         self._fleet_region = fleet_region
+        self._fleet_domain = fleet_domain
         self._api = None
         self._authenticated = False
         self._login_error: str | None = None
@@ -257,8 +259,9 @@ class TeslaProvider(VehicleProvider):
     # ── Auth ───────────────────────────────────────────────────────
 
     async def _do_authenticate(self) -> bool:
-        # If we have only client credentials (no stored token), use partner token to verify
-        # connectivity.  A full user-level token is required for vehicle commands.
+        # If we have only client credentials (no stored user token), register the app
+        # domain and prompt the user to sign in via the desktop OAuth2 flow.
+        # A partner token cannot call products() and must NOT be used as a working token.
         if not self._access_token and self._client_id and self._client_secret:
             try:
                 from .fleet_auth import FleetAPIAuthenticator
@@ -266,15 +269,15 @@ class TeslaProvider(VehicleProvider):
                 auth = FleetAPIAuthenticator(
                     self._client_id, self._client_secret, self._fleet_region
                 )
-                partner_token = await auth.get_partner_token()
-                # Store as the working token for now (partner-scoped, read-only)
-                self._access_token = partner_token
-                self._api = None  # Reset so _ensure_api picks up the new token
-                logger.info("Tesla Fleet API: using partner token (no user token available)")
+                await auth.register_app(domain=self._fleet_domain or "localhost")
+                logger.info("Tesla Fleet API: app registered — awaiting user OAuth2 authorization")
             except Exception as e:
-                self._authenticated = False
-                self._login_error = str(e)
-                raise AuthError(f"Tesla Fleet API partner token exchange failed: {e}") from e
+                logger.warning("Tesla Fleet API app registration failed (non-fatal): %s", e)
+            self._authenticated = False
+            self._login_error = (
+                "User authorization required — click 'Connect' to sign in with your Tesla account"
+            )
+            return False
 
         try:
             api = self._ensure_api()
@@ -663,7 +666,7 @@ class TeslaProvider(VehicleProvider):
 
     async def close(self) -> None:
         await super().close()
-        if self._api is not None:
+        if self._api is not None and hasattr(self._api, "close"):
             await self._api.close()
         logger.info("Tesla provider closed")
 

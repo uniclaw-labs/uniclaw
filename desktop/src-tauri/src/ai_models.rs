@@ -54,11 +54,11 @@ pub fn fallback_models(provider: &str) -> Vec<AiModel> {
                 display_name: "Claude Sonnet 4.6".into(),
             },
             AiModel {
-                id: "claude-sonnet-4-5-20250514".into(),
+                id: "claude-sonnet-4-5".into(),
                 display_name: "Claude Sonnet 4.5".into(),
             },
             AiModel {
-                id: "claude-haiku-4-5-20250514".into(),
+                id: "claude-haiku-4-5".into(),
                 display_name: "Claude Haiku 4.5".into(),
             },
         ],

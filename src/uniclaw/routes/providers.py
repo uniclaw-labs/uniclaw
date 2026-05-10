@@ -333,15 +333,35 @@ async def tesla_fleet_oauth_callback(
     # Update in-memory settings for the lifetime of this process
     settings.tesla_access_token = access_token
 
+    # Persist tokens to the writable cache file so they survive service restarts.
+    # The .env may be mounted :ro in Docker so we write a separate JSON cache instead.
+    _token_cache_path: str = getattr(request.app.state, "tesla_token_cache_path", "") or ""
+    if _token_cache_path:
+        try:
+            import json as _json
+            from pathlib import Path as _Path
+
+            _p = _Path(_token_cache_path)
+            _p.parent.mkdir(parents=True, exist_ok=True)
+            _p.write_text(
+                _json.dumps({"access_token": access_token, "refresh_token": refresh_token})
+            )
+            logger.info("Tesla Fleet tokens persisted to cache: %s", _token_cache_path)
+        except Exception as _e:
+            logger.warning("Could not persist Tesla Fleet tokens: %s", _e)
+
     # Register / update provider in the vehicle registry
     try:
         from providers.tesla.adapter import TeslaProvider
 
         provider = TeslaProvider(
             access_token=access_token,
+            refresh_token=refresh_token,
             client_id=client_id,
             client_secret=client_secret,
             fleet_region=region,
+            fleet_domain=getattr(settings, "tesla_fleet_domain", ""),
+            token_cache_path=_token_cache_path,
         )
         reg.register_provider("tesla_fleet", provider)
         success = await provider.authenticate()

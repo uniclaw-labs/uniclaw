@@ -4,6 +4,24 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tauri::{AppHandle, Emitter, Manager};
 
+/// Expand a leading `~` to the user's home directory.
+///
+/// Rust does not perform shell tilde expansion, so paths typed as `~/foo`
+/// are treated as relative paths starting with a literal `~` directory.
+/// On macOS the app's working directory is `/` (SIP-protected), which causes
+/// EROFS (error 30) when the code tries to create that directory.
+fn expand_tilde(path: &str) -> String {
+    if path == "~" {
+        return std::env::var("HOME").unwrap_or_else(|_| path.to_string());
+    }
+    if path.starts_with("~/") {
+        if let Ok(home) = std::env::var("HOME") {
+            return format!("{}{}", home, &path[1..]);
+        }
+    }
+    path.to_string()
+}
+
 /// Build an augmented PATH for child processes spawned from the app bundle.
 ///
 /// When launched via macOS LaunchServices the app inherits a minimal PATH
@@ -14,12 +32,12 @@ use tauri::{AppHandle, Emitter, Manager};
 fn macos_augmented_path() -> String {
     let base = std::env::var("PATH").unwrap_or_default();
     let prefixes = [
-        "/usr/local/bin",                                            // Python.org Intel / Homebrew Intel
-        "/opt/homebrew/bin",                                         // Homebrew ARM
+        "/usr/local/bin",    // Python.org Intel / Homebrew Intel
+        "/opt/homebrew/bin", // Homebrew ARM
         "/opt/homebrew/sbin",
-        "/Library/Frameworks/Python.framework/Versions/3.13/bin",   // Python.org ARM 3.13
-        "/Library/Frameworks/Python.framework/Versions/3.12/bin",   // Python.org ARM 3.12
-        "/opt/python-3.13/bin",                                      // standalone Python 3.13
+        "/Library/Frameworks/Python.framework/Versions/3.13/bin", // Python.org ARM 3.13
+        "/Library/Frameworks/Python.framework/Versions/3.12/bin", // Python.org ARM 3.12
+        "/opt/python-3.13/bin",                                   // standalone Python 3.13
         "/opt/python-3.12/bin",
         // pyenv shims (common developer setup)
         &format!("{}/.pyenv/shims", std::env::var("HOME").unwrap_or_default()),
@@ -115,6 +133,7 @@ pub async fn local_install_run(
     install_dir: String,
     entries: HashMap<String, String>,
 ) -> Result<(), String> {
+    let install_dir = expand_tilde(&install_dir);
     let install_path = PathBuf::from(&install_dir);
 
     // Stop any already-running instance before overwriting .env
@@ -129,6 +148,29 @@ pub async fn local_install_run(
 
     // Write configuration
     write_env(&install_path, &entries)?;
+
+    // ── App-bundle source bootstrap ───────────────────────────────────────
+    // When install-local.sh runs from inside the .app bundle, Resources/ has
+    // no src/ directory, so it would try to `git clone` from GitHub — which
+    // may be unavailable.  Pre-populate <installDir>/source as a symlink to
+    // the local project directory (where docker-compose.yml lives) so the
+    // installer can find src/, requirements.txt, zeroclaw/, etc. without
+    // needing network access.
+    {
+        let source_dir = install_path.join("source");
+        if !source_dir.join("src").exists() {
+            let project_dir = crate::config_commands::resolve_project_dir(&app);
+            if project_dir.join("src").exists() {
+                // Remove any empty/partial source directory left by a prior run.
+                if source_dir.exists() {
+                    let _ = std::fs::remove_dir_all(&source_dir);
+                }
+                #[cfg(unix)]
+                std::os::unix::fs::symlink(&project_dir, &source_dir)
+                    .map_err(|e| format!("Cannot create source symlink: {e}"))?;
+            }
+        }
+    }
 
     let script = script_path(&app);
     if !script.exists() {
@@ -185,6 +227,7 @@ pub async fn local_install_run(
 /// Force-stops any previously running instance first so fresh secrets are picked up.
 #[tauri::command]
 pub async fn local_start(app: AppHandle, install_dir: String) -> Result<String, String> {
+    let install_dir = expand_tilde(&install_dir);
     let install_path = PathBuf::from(&install_dir);
     let start_bin = install_path.join("bin").join("start");
 
@@ -245,6 +288,7 @@ pub async fn local_start(app: AppHandle, install_dir: String) -> Result<String, 
 /// Stop services by running `<install_dir>/bin/stop`.
 #[tauri::command]
 pub async fn local_stop(install_dir: String) -> Result<(), String> {
+    let install_dir = expand_tilde(&install_dir);
     let bin = PathBuf::from(&install_dir).join("bin").join("stop");
     let output = tokio::process::Command::new("bash")
         .arg(&bin)
@@ -262,6 +306,7 @@ pub async fn local_stop(install_dir: String) -> Result<(), String> {
 /// Return the last `lines` lines of vehicle-service.log for diagnostics.
 #[tauri::command]
 pub async fn local_tail_log(install_dir: String, lines: usize) -> Result<String, String> {
+    let install_dir = expand_tilde(&install_dir);
     let log_path = PathBuf::from(&install_dir)
         .join("logs")
         .join("vehicle-service.log");
@@ -275,6 +320,106 @@ pub async fn local_tail_log(install_dir: String, lines: usize) -> Result<String,
 }
 
 /// Check if vehicle-service is reachable at http://127.0.0.1:8100/health.
+/// Write (merge) env entries directly to `<install_dir>/.env`.
+///
+/// Used by the setup wizard after a Fleet API OAuth callback to persist the
+/// access token to the local install's .env (the service reads from this file,
+/// not from the repo .env that `write_env_file` targets).
+///
+/// Writes are done by spawning a Python script inside the install's venv so
+/// that the App Sandbox filesystem restrictions don't block the write (direct
+/// Rust fs writes outside the sandbox container are denied on macOS).
+#[tauri::command]
+pub async fn local_write_env_entries(
+    app: AppHandle,
+    install_dir: String,
+    entries: HashMap<String, String>,
+) -> Result<(), String> {
+    // Guard: if install_dir is empty, read it from the persisted app-state.json.
+    let resolved = if install_dir.trim().is_empty() {
+        let app_data = app
+            .path()
+            .app_data_dir()
+            .map_err(|e| format!("Cannot locate app data dir: {e}"))?;
+        let state_path = app_data.join("app-state.json");
+        let content = std::fs::read_to_string(&state_path)
+            .map_err(|e| format!("Cannot read app-state.json: {e}"))?;
+        let v: serde_json::Value = serde_json::from_str(&content)
+            .map_err(|e| format!("Cannot parse app-state.json: {e}"))?;
+        v["install_dir"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| s.to_string())
+            .ok_or_else(|| "install_dir not set in app-state.json".to_string())?
+    } else {
+        install_dir
+    };
+
+    let resolved = expand_tilde(&resolved);
+    let install_path = PathBuf::from(&resolved);
+    let env_path = install_path.join(".env");
+    let python = install_path.join("venv").join("bin").join("python3");
+
+    // Build a small Python script that merges the entries into the .env file
+    // using the same crypto as the service.  Running inside the venv's Python
+    // bypasses the App Sandbox restriction on direct Rust fs writes.
+    let mut assignments = String::new();
+    for (k, v) in &entries {
+        // Escape the value: backslash and single-quote are the only characters
+        // that need escaping inside a Python raw string assigned as bytes.
+        let escaped = v.replace('\\', "\\\\").replace('\'', "\\'");
+        assignments.push_str(&format!("entries['{k}'] = '{escaped}'\n"));
+    }
+
+    let script = format!(
+        r#"
+import sys, os, re
+env_path = r'{env_path}'
+entries = {{}}
+{assignments}
+try:
+    with open(env_path) as f:
+        lines = f.read().splitlines()
+except FileNotFoundError:
+    lines = []
+
+for key, value in entries.items():
+    enc_prefix = key + '_ENCRYPTED='
+    plain_prefix = key + '='
+    lines = [l for l in lines if not l.startswith(enc_prefix) and not l.startswith('# ' + key + ' removed')]
+    found = False
+    for i, line in enumerate(lines):
+        if line.startswith(plain_prefix):
+            lines[i] = plain_prefix + value
+            found = True
+            break
+    if not found:
+        lines.append(plain_prefix + value)
+
+with open(env_path, 'w') as f:
+    f.write('\n'.join(lines) + '\n')
+print('ok')
+"#,
+        env_path = env_path.display(),
+        assignments = assignments,
+    );
+
+    let output = tokio::process::Command::new(&python)
+        .arg("-c")
+        .arg(&script)
+        .env("PATH", macos_augmented_path())
+        .output()
+        .await
+        .map_err(|e| format!("Failed to run Python: {e}"))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("env write failed: {stderr}"));
+    }
+
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn local_health_check() -> Result<bool, String> {
     let client = reqwest::Client::builder()
@@ -293,6 +438,7 @@ pub async fn local_health_check() -> Result<bool, String> {
 /// Check whether local setup artifacts required for startup/auth exist.
 #[tauri::command]
 pub async fn local_install_ready(install_dir: String) -> Result<bool, String> {
+    let install_dir = expand_tilde(&install_dir);
     let install = PathBuf::from(install_dir);
     let ready = install.join(".env").exists()
         && install.join("bin").join("start").exists()
@@ -303,6 +449,7 @@ pub async fn local_install_ready(install_dir: String) -> Result<bool, String> {
 /// Return local service status in the same shape used by the Docker UI.
 #[tauri::command]
 pub async fn local_status(install_dir: String) -> Result<crate::docker::DockerStatus, String> {
+    let install_dir = expand_tilde(&install_dir);
     let run_dir = PathBuf::from(&install_dir).join("run");
 
     let veh_running = pid_is_running(&run_dir.join("vehicle-service.pid"));
@@ -382,4 +529,44 @@ pub async fn local_status(install_dir: String) -> Result<crate::docker::DockerSt
         compose_available: false,
         error: None,
     })
+}
+
+/// Read env values directly from `<install_dir>/.env`, decrypting _ENCRYPTED
+/// entries using the Fernet key at `<install_dir>/secrets/encryption.key`.
+///
+/// Used by the setup wizard in local mode so pre-fill and credential-existence
+/// checks read from the installation's .env rather than the repo .env.
+#[tauri::command]
+pub async fn local_read_env_values(
+    install_dir: String,
+    keys: Vec<String>,
+) -> Result<std::collections::HashMap<String, String>, String> {
+    let install_dir = expand_tilde(&install_dir);
+    let install_path = PathBuf::from(&install_dir);
+    let env_path = install_path.join(".env");
+    let content = match std::fs::read_to_string(&env_path) {
+        Ok(c) => c,
+        Err(_) => return Ok(std::collections::HashMap::new()),
+    };
+    let fernet = crate::config::load_or_generate_fernet(&install_path).ok();
+    let mut result = std::collections::HashMap::new();
+    for key in &keys {
+        let plain_prefix = format!("{key}=");
+        if let Some(line) = content.lines().find(|l| l.starts_with(&plain_prefix)) {
+            result.insert(key.clone(), line[plain_prefix.len()..].to_string());
+            continue;
+        }
+        if let Some(fernet) = &fernet {
+            let enc_prefix = format!("{key}_ENCRYPTED=");
+            if let Some(line) = content.lines().find(|l| l.starts_with(&enc_prefix)) {
+                let token = &line[enc_prefix.len()..];
+                if let Ok(bytes) = fernet.decrypt(token) {
+                    if let Ok(val) = String::from_utf8(bytes) {
+                        result.insert(key.clone(), val);
+                    }
+                }
+            }
+        }
+    }
+    Ok(result)
 }
