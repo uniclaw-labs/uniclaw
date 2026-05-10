@@ -36,7 +36,7 @@ step()    { printf "\n${BOLD}[%s/6] %s${NC}\n" "$1" "$2"; }
 # Guard the open with a dry-run redirect first: when run from a GUI app
 # (e.g. Tauri) /dev/tty exists as a device file but returns ENXIO
 # ("Device not configured"), which under set -e would kill the script.
-if [[ ! -t 0 ]] && { true < /dev/tty; } 2>/dev/null; then
+if [[ ! -t 0 ]] && { : < /dev/tty; } 2>/dev/null; then
   exec < /dev/tty
 fi
 

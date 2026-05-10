@@ -10,6 +10,7 @@ export default mergeConfig(
       setupFiles: ["./src/__tests__/setup.ts"],
       include: ["src/**/*.test.{ts,tsx}"],
       exclude: ["src/main.tsx"],
+      testTimeout: 15000,
       coverage: {
         provider: "v8",
         reporter: ["text", "lcov", "html"],

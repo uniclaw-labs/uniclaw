@@ -77,8 +77,9 @@ class TestMainSetupStructure:
 
     def test_tty_reattach_guards_against_enxio(self, script_text):
         """When /dev/tty exists but is not openable (e.g. GUI app, ENXIO), the
-        script must not abort.  Guard is a dry-run redirect probe before exec."""
-        assert "true < /dev/tty" in script_text
+        script must not abort.  Guard is a dry-run redirect probe before exec.
+        Uses ':' (no-op) to avoid SC2217 ShellCheck warning about stdin redirects."""
+        assert ": < /dev/tty" in script_text
 
     def test_checks_docker_prerequisite(self, script_text):
         assert "has docker" in script_text
@@ -782,7 +783,7 @@ class TestEntrypointScript:
         )
         # The replacement must use the @file form to read from disk
         assert '"client_secret@' in script_text, (
-            "expected --data-urlencode \"client_secret@$file\" form"
+            'expected --data-urlencode "client_secret@$file" form'
         )
 
     def test_api_key_injection_uses_python_not_sed(self, script_text):

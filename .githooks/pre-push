@@ -72,10 +72,10 @@ run_bg "Python tests (docker, -n auto)" \
 
 # ── 3. TypeScript / frontend ──────────────────────────────────────────────────
 run_bg "TypeScript check" \
-    "cd desktop && npx tsc --noEmit"
+    "cd desktop && ./node_modules/.bin/tsc --noEmit"
 
 run_bg "Vitest (frontend unit tests)" \
-    "cd desktop && npx vitest run --reporter=dot"
+    "cd desktop && ./node_modules/.bin/vitest run --reporter=dot"
 
 # ── 4. Rust ───────────────────────────────────────────────────────────────────
 run_bg "Cargo clippy" \
@@ -97,7 +97,7 @@ run_bg "Bandit" \
 # ── 6. Playwright E2E (opt-in) ────────────────────────────────────────────────
 if [[ "${PLAYWRIGHT:-0}" == "1" ]]; then
     run_bg "Playwright E2E (browser)" \
-        "cd desktop && npx playwright test --config e2e/playwright.config.ts"
+        "cd desktop && ./node_modules/.bin/playwright test --config e2e/playwright.config.ts"
 fi
 
 # ── Wait for all background jobs ─────────────────────────────────────────────
