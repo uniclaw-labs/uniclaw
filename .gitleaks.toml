@@ -17,12 +17,12 @@ useDefault = true
     "afb0f7a6-4f7f-4c9f-a0f9-8d2c0e2e4c1a",
   ]
 
-  # Files that intentionally contain example/placeholder values
+  # Files that intentionally contain example/placeholder values.
+  # NOTE: CLAUDE.md and AGENTS.md are intentionally NOT allowlisted — their
+  # "❌ WRONG" examples must use obvious placeholders (xxxxxxxx-..., REDACTED,
+  # .invalid TLD) so gitleaks still scans them as a backstop.
   paths = [
     '''(^|\/)\.env\.example$''',
     '''(^|\/)README\.md$''',
     '''(^|\/)SETUP\.md$''',
-    # Contributor guides: contain ❌ WRONG examples showing what NOT to hardcode
-    '''(^|\/)CLAUDE\.md$''',
-    '''(^|\/)AGENTS\.md$''',
   ]

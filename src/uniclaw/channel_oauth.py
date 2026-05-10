@@ -169,11 +169,14 @@ class WhatsAppBusinessOAuth(ChannelOAuthClient):
         return f"https://www.facebook.com/v18.0/dialog/oauth?{params}"
 
     async def exchange_code(self, code: str, redirect_uri: str) -> dict[str, str]:
+        # POST with form data instead of GET with query params: keeps the
+        # app_secret out of the request URL so it cannot leak into log lines
+        # produced by aiohttp.ClientResponseError (which includes the URL).
         async with (
             aiohttp.ClientSession(timeout=_TIMEOUT) as session,
-            session.get(
+            session.post(
                 "https://graph.facebook.com/v18.0/oauth/access_token",
-                params={
+                data={
                     "client_id": self.app_id,
                     "client_secret": self.app_secret,
                     "redirect_uri": redirect_uri,

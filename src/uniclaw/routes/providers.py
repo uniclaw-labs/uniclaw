@@ -253,9 +253,20 @@ async def tesla_fleet_oauth_url(
     auth = FleetAPIAuthenticator(client_id, client_secret, region)
     authorization_url, state, code_verifier = auth.get_authorization_url(redirect_uri=redirect_uri)
 
-    # Stash state + PKCE verifier in app state for use in the callback
-    request.app.state.tesla_fleet_oauth_state = state
-    request.app.state.tesla_fleet_code_verifier = code_verifier
+    # Stash state + PKCE verifier in a per-state dict (not a single slot) so
+    # concurrent OAuth flows cannot clobber each other's code_verifier.  Each
+    # entry expires after 10 minutes; a hard cap of 100 prevents memory growth.
+    async with request.app.state.tesla_fleet_oauth_states_lock:
+        states = request.app.state.tesla_fleet_oauth_states
+        states[state] = (code_verifier, time.time() + 600)
+        now = time.time()
+        expired = [s for s, (_, exp) in states.items() if now > exp]
+        for s in expired:
+            del states[s]
+        if len(states) > 100:
+            oldest = sorted(states, key=lambda s: states[s][1])
+            for s in oldest[: len(states) - 100]:
+                del states[s]
 
     return {
         "authorization_url": authorization_url,
@@ -268,7 +279,7 @@ async def tesla_fleet_oauth_url(
 @limiter.limit("5/minute")
 async def tesla_fleet_oauth_callback(
     request: Request,
-    reg: VehicleRegistry = Depends(_providers_otp_dep()),
+    reg: VehicleRegistry = Depends(_providers_write_dep()),
 ):
     """Exchange the Fleet API authorization code for access_token + refresh_token.
 
@@ -297,12 +308,19 @@ async def tesla_fleet_oauth_callback(
     if not code:
         raise HTTPException(status_code=400, detail="No authorization code in callback URL")
 
-    # CSRF check
-    expected_state = getattr(request.app.state, "tesla_fleet_oauth_state", None)
-    if expected_state and state != expected_state:
+    # CSRF + replay check: look up the issued state, validate expiry, and pop
+    # it so a captured callback URL cannot be replayed.
+    async with request.app.state.tesla_fleet_oauth_states_lock:
+        states = request.app.state.tesla_fleet_oauth_states
+        entry = states.pop(state, None) if state else None
+    if entry is None:
         raise HTTPException(
-            status_code=400, detail="OAuth state mismatch — possible CSRF. Please retry."
+            status_code=400,
+            detail="OAuth state mismatch or expired — possible CSRF. Please retry.",
         )
+    code_verifier, expiry = entry
+    if time.time() > expiry:
+        raise HTTPException(status_code=400, detail="OAuth state expired — please retry.")
 
     try:
         client_id = settings.get_tesla_client_id()
@@ -314,7 +332,6 @@ async def tesla_fleet_oauth_callback(
 
     region = getattr(settings, "tesla_fleet_region", "NA") or "NA"
     redirect_uri = "http://localhost:8085/callback"
-    code_verifier: str = getattr(request.app.state, "tesla_fleet_code_verifier", "") or ""
 
     try:
         from providers.tesla.fleet_auth import FleetAPIAuthenticator
@@ -376,9 +393,6 @@ async def tesla_fleet_oauth_callback(
         # escape a plain `except Exception` under anyio, causing a spurious 500
         # even though the token exchange itself succeeded.
         logger.warning("Could not register Tesla Fleet provider after token exchange: %s", e)
-
-    # Clear stored CSRF state
-    request.app.state.tesla_fleet_oauth_state = None
 
     # Return the raw tokens so the Tauri frontend can persist them to the host .env
     # (the .env volume inside the container is read-only, so the desktop app must write it).

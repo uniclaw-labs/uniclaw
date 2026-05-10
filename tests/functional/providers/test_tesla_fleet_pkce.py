@@ -81,6 +81,11 @@ def _clear_tesla_creds():
     settings.tesla_client_secret_encrypted = ""
 
 
+def _seed_oauth_state(state: str, code_verifier: str = "v", *, expires_in: float = 600.0) -> None:
+    """Seed the Tesla Fleet OAuth state dict for callback tests."""
+    _app().state.tesla_fleet_oauth_states[state] = (code_verifier, time.time() + expires_in)
+
+
 # -- GET /providers/tesla_fleet/auth/oauth/url --------------------------------
 
 
@@ -130,8 +135,11 @@ class TestTeslaFleetOAuthUrl:
         with patch("providers.tesla.fleet_auth.FleetAPIAuthenticator", return_value=mock_auth):
             await client.get("/providers/tesla_fleet/auth/oauth/url", headers=AUTH_HEADER)
 
-        assert _app().state.tesla_fleet_oauth_state == "state_value_xyz"
-        assert _app().state.tesla_fleet_code_verifier == "verifier_abc"
+        states = _app().state.tesla_fleet_oauth_states
+        assert "state_value_xyz" in states
+        verifier, expiry = states["state_value_xyz"]
+        assert verifier == "verifier_abc"
+        assert expiry > time.time()
 
 
 # -- POST /providers/tesla_fleet/auth/oauth/callback --------------------------
@@ -155,8 +163,8 @@ class TestTeslaFleetOAuthCallback:
         assert resp.status_code == 400
 
     async def test_returns_400_on_state_mismatch(self, client):
-        """CSRF guard: state in callback must match state issued by /oauth/url."""
-        _app().state.tesla_fleet_oauth_state = "expected_state"
+        """CSRF guard: state in callback must match an issued state."""
+        _seed_oauth_state("expected_state")
         resp = await client.post(
             "/providers/tesla_fleet/auth/oauth/callback",
             json={"callback_url": "http://localhost:8085/callback?code=abc&state=wrong_state"},
@@ -165,11 +173,32 @@ class TestTeslaFleetOAuthCallback:
         assert resp.status_code == 400
         assert "state mismatch" in resp.json()["detail"].lower()
 
+    async def test_returns_400_on_expired_state(self, client):
+        """State entries past their expiry are rejected."""
+        _seed_oauth_state("old_state", expires_in=-1.0)
+        resp = await client.post(
+            "/providers/tesla_fleet/auth/oauth/callback",
+            json={"callback_url": "http://localhost:8085/callback?code=abc&state=old_state"},
+            headers=PROVIDERS_WRITE_AUTH_HEADER,
+        )
+        assert resp.status_code == 400
+        assert "expired" in resp.json()["detail"].lower()
+
+    async def test_legacy_static_token_rejected(self, client):
+        """M3: callback must require providers:write JWT; legacy token forbidden."""
+        _set_tesla_creds()
+        _seed_oauth_state("s_legacy", "v_legacy")
+        resp = await client.post(
+            "/providers/tesla_fleet/auth/oauth/callback",
+            json={"callback_url": "http://localhost:8085/callback?code=c&state=s_legacy"},
+            headers=AUTH_HEADER,
+        )
+        assert resp.status_code in (401, 403)
+
     async def test_returns_502_on_token_exchange_failure(self, client):
         """FleetAPIAuthenticator raises -> 502 with detail."""
         _set_tesla_creds()
-        _app().state.tesla_fleet_oauth_state = "s1"
-        _app().state.tesla_fleet_code_verifier = "v1"
+        _seed_oauth_state("s1", "v1")
 
         mock_auth = MagicMock()
         mock_auth.exchange_code_for_token = AsyncMock(side_effect=Exception("Tesla API down"))
@@ -186,8 +215,7 @@ class TestTeslaFleetOAuthCallback:
     async def test_returns_tokens_on_success(self, client):
         """Valid callback -> status=authenticated + access_token + refresh_token."""
         _set_tesla_creds()
-        _app().state.tesla_fleet_oauth_state = "good_state"
-        _app().state.tesla_fleet_code_verifier = "verifier"
+        _seed_oauth_state("good_state", "verifier")
 
         mock_auth = MagicMock()
         mock_auth.exchange_code_for_token = AsyncMock(
@@ -219,10 +247,9 @@ class TestTeslaFleetOAuthCallback:
         assert data["provider_id"] == "tesla_fleet"
 
     async def test_clears_csrf_state_after_success(self, client):
-        """tesla_fleet_oauth_state must be cleared after a successful exchange."""
+        """State entry must be popped after a successful exchange (single-use)."""
         _set_tesla_creds()
-        _app().state.tesla_fleet_oauth_state = "clear_me"
-        _app().state.tesla_fleet_code_verifier = "v"
+        _seed_oauth_state("clear_me", "v")
 
         mock_auth = MagicMock()
         mock_auth.exchange_code_for_token = AsyncMock(
@@ -244,4 +271,4 @@ class TestTeslaFleetOAuthCallback:
                 headers=PROVIDERS_WRITE_AUTH_HEADER,
             )
 
-        assert _app().state.tesla_fleet_oauth_state is None
+        assert "clear_me" not in _app().state.tesla_fleet_oauth_states

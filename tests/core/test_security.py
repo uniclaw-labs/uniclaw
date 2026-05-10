@@ -852,6 +852,22 @@ class TestDockerSecurity:
             "setup.sh must set VEHICLE_SERVICE_HOST=127.0.0.1"
         )
 
+    def test_env_example_default_is_loopback(self):
+        """.env.example must ship 127.0.0.1 as the default bind host so users
+        copying it for ad-hoc local runs don't accidentally expose the API
+        on every interface (M1 in the security audit)."""
+        repo_root = Path(__file__).resolve().parent.parent.parent
+        env_example = repo_root / ".env.example"
+        if not env_example.exists():
+            pytest.skip(".env.example not found")
+        content = env_example.read_text()
+        assert "VEHICLE_SERVICE_HOST=0.0.0.0" not in content, (
+            ".env.example must not default VEHICLE_SERVICE_HOST to 0.0.0.0"
+        )
+        assert "VEHICLE_SERVICE_HOST=127.0.0.1" in content, (
+            ".env.example must set VEHICLE_SERVICE_HOST=127.0.0.1 as default"
+        )
+
 
 # ===========================================================================
 # 12. Volvo OAuth Credential Hygiene

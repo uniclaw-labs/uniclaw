@@ -249,6 +249,8 @@ def functional_app_client():
         app.state.channel_oauth_registry = main_mod._channel_oauth_registry
         app.state.channel_oauth_states = {}
         app.state.channel_oauth_states_lock = asyncio.Lock()
+        app.state.tesla_fleet_oauth_states = {}
+        app.state.tesla_fleet_oauth_states_lock = asyncio.Lock()
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             yield client

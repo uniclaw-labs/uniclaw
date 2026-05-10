@@ -19,7 +19,7 @@ You will receive an acknowledgement within 48 hours and a resolution timeline wi
 
 UniClaw acts as a **personal API gateway** between messaging channels (Telegram, Discord, Slack, WhatsApp) and vehicle provider accounts. The security model is built around three principles:
 
-1. **Secrets never leave the host in plaintext.** All credentials are Fernet-encrypted (AES-128-CBC + HMAC-SHA256) at rest. The encryption key lives only on disk at `secrets/encryption.key`; plaintext values exist only transiently in memory.
+1. **Secrets are encrypted on disk, but not protected against host compromise.** All credentials are Fernet-encrypted (AES-128-CBC + HMAC-SHA256) in `.env` and channel-token files; the key lives next to them at `secrets/encryption.key`. This defends against accidentally sharing just the `.env` file, against backup leakage when `secrets/` is excluded, and against casual `grep` of disk images — it does **not** defend against an attacker who gains read access to the host user's files (they get both the key and the ciphertext). Plaintext values exist transiently in process memory.
 2. **Every request must be authenticated.** The vehicle API requires a short-lived JWT or a legacy HMAC token. Channel messages are validated by provider-specific verification (Telegram `secret_token`, Slack request signing, Discord Ed25519, SMS HMAC).
 3. **Least privilege by default.** The service binds to loopback only (`127.0.0.1:8100`). Runtime directories and secret files are owner-readable only (mode `700`/`600`). The Docker container runs non-root with `no-new-privileges` and all capabilities dropped.
 
@@ -88,6 +88,8 @@ Secrets are encrypted with the Python [`cryptography`](https://cryptography.io) 
 - **Idempotency:** `python -m uniclaw.encrypt` is safe to run repeatedly; already-encrypted `KEY_ENCRYPTED=gAAAAAB...` values are skipped
 
 In Docker mode, `encrypt-decrypt` runs on every `compose up`. In local mode, `bin/start` runs `uniclaw.encrypt` before sourcing `.env`.
+
+**Note on the threat model.** Because the encryption key (`secrets/encryption.key`) is co-located with the ciphertext (`.env`, `channel_tokens.env`) on the same filesystem and owned by the same UID, this layer is **not** at-rest encryption in the sense that disk-level encryption (LUKS/FileVault) or an HSM-backed KMS provides. An attacker with shell access as the service user gets both. The encryption layer raises the bar against: misplaced backups that include `.env` but exclude `secrets/`, screenshots/paste of `.env`, accidental git commits of `.env`, and casual disk-image inspection. For higher assurance, store `secrets/encryption.key` on a separate encrypted volume mounted at runtime, or replace the Fernet layer with a KMS-backed envelope-encryption scheme.
 
 ---
 

@@ -4,13 +4,49 @@
 # shellcheck disable=SC2016
 set -e
 
+# Safe injection of an `api_key = "..."` line into config.toml.  Replaces
+# `sed -i '/^default_temperature/a api_key = "..."'` which corrupts the TOML
+# (or injects extra directives) when the key contains ", \, &, /, or newlines.
+_inject_api_key() {
+  python3 - "$1" "$2" <<'PY'
+import json
+import pathlib
+import sys
+
+key, path = sys.argv[1], pathlib.Path(sys.argv[2])
+lines = path.read_text().splitlines()
+quoted = json.dumps(key)  # JSON string is a valid TOML basic string
+out = []
+for line in lines:
+    out.append(line)
+    if line.startswith("default_temperature"):
+        out.append(f"api_key = {quoted}")
+path.write_text("\n".join(out) + "\n")
+PY
+}
+
 # ── Fetch OAuth2 access token (if client credentials are configured) ─
 # Prefer OAuth2 client credentials over the legacy static VEHICLE_API_TOKEN
 if [ -n "${OAUTH_ZEROCLAW_CLIENT_ID:-}" ] && [ -n "${OAUTH_ZEROCLAW_CLIENT_SECRET:-}" ]; then
+  # Pass client_secret via a tmpfs file rather than the curl command line so
+  # it does not appear in /proc/<pid>/cmdline visible to other processes in
+  # the same PID namespace.  client_id is a non-sensitive identifier.
+  _secret_file=$(mktemp)
+  # shellcheck disable=SC2064  # intentional early expansion of $_secret_file
+  trap "rm -f '$_secret_file'" EXIT INT TERM
+  chmod 600 "$_secret_file"
+  printf '%s' "${OAUTH_ZEROCLAW_CLIENT_SECRET}" > "$_secret_file"
+
   _token_resp=$(curl -sf -X POST \
-    -H "Content-Type: application/x-www-form-urlencoded" \
-    -d "grant_type=client_credentials&client_id=${OAUTH_ZEROCLAW_CLIENT_ID}&client_secret=${OAUTH_ZEROCLAW_CLIENT_SECRET}&scope=vehicles%3Aread%20vehicles%3Awrite%20providers%3Aread%20providers%3Awrite" \
+    --data-urlencode "grant_type=client_credentials" \
+    --data-urlencode "client_id=${OAUTH_ZEROCLAW_CLIENT_ID}" \
+    --data-urlencode "client_secret@${_secret_file}" \
+    --data-urlencode "scope=vehicles:read vehicles:write providers:read providers:write" \
     "${VEHICLE_SERVICE_URL:-http://vehicle-service:8100}/oauth/token" 2>/dev/null) || true
+
+  rm -f "$_secret_file"
+  trap - EXIT INT TERM
+
   _oauth_token=$(printf '%s' "$_token_resp" | jq -r '.access_token // empty' 2>/dev/null)
   if [ -n "$_oauth_token" ]; then
     export VEHICLE_API_TOKEN="$_oauth_token"
@@ -51,7 +87,7 @@ case "$AI_MODE" in
     sed -i 's|^default_provider = .*|default_provider = "custom:http://command-router:8200/v1"|' /home/zeroclaw/.zeroclaw/config.toml
     sed -i 's/^default_model = .*/default_model = "command-router"/' /home/zeroclaw/.zeroclaw/config.toml
     sed -i 's/^default_temperature = .*/default_temperature = 0.0/' /home/zeroclaw/.zeroclaw/config.toml
-    sed -i '/^default_temperature/a api_key = "not-needed"' /home/zeroclaw/.zeroclaw/config.toml
+    _inject_api_key "not-needed" /home/zeroclaw/.zeroclaw/config.toml
     export ZEROCLAW_API_KEY="not-needed"
     echo "ZeroClaw: LLM endpoint = command-router (deterministic)"
     ;;
@@ -60,7 +96,7 @@ case "$AI_MODE" in
     sed -i 's|^default_provider = .*|default_provider = "custom:http://command-router:8200/v1"|' /home/zeroclaw/.zeroclaw/config.toml
     sed -i "s/^default_model = .*/default_model = \"${OLLAMA_MODEL}\"/" /home/zeroclaw/.zeroclaw/config.toml
     sed -i 's/^default_temperature = .*/default_temperature = 0.1/' /home/zeroclaw/.zeroclaw/config.toml
-    sed -i '/^default_temperature/a api_key = "not-needed"' /home/zeroclaw/.zeroclaw/config.toml
+    _inject_api_key "not-needed" /home/zeroclaw/.zeroclaw/config.toml
     export ZEROCLAW_API_KEY="not-needed"
     echo "ZeroClaw: LLM endpoint = command-router → ollama (tool-schema proxy)"
     ;;
@@ -68,7 +104,7 @@ case "$AI_MODE" in
     AI_MODEL="${AI_MODEL:-gpt-4o}"
     sed -i 's|^default_provider = .*|default_provider = "custom:https://api.openai.com/v1"|' /home/zeroclaw/.zeroclaw/config.toml
     sed -i "s/^default_model = .*/default_model = \"${AI_MODEL}\"/" /home/zeroclaw/.zeroclaw/config.toml
-    sed -i '/^default_temperature/a api_key = "'"${OPENAI_API_KEY}"'"' /home/zeroclaw/.zeroclaw/config.toml
+    _inject_api_key "${OPENAI_API_KEY}" /home/zeroclaw/.zeroclaw/config.toml
     export ZEROCLAW_API_KEY="${OPENAI_API_KEY}"
     echo "ZeroClaw: LLM endpoint = OpenAI (${AI_MODEL})"
     ;;
@@ -76,7 +112,7 @@ case "$AI_MODE" in
     AI_MODEL="${AI_MODEL:-gemini-2.0-flash}"
     sed -i 's|^default_provider = .*|default_provider = "custom:https://generativelanguage.googleapis.com/v1beta/openai"|' /home/zeroclaw/.zeroclaw/config.toml
     sed -i "s/^default_model = .*/default_model = \"${AI_MODEL}\"/" /home/zeroclaw/.zeroclaw/config.toml
-    sed -i '/^default_temperature/a api_key = "'"${GOOGLE_AI_API_KEY}"'"' /home/zeroclaw/.zeroclaw/config.toml
+    _inject_api_key "${GOOGLE_AI_API_KEY}" /home/zeroclaw/.zeroclaw/config.toml
     export ZEROCLAW_API_KEY="${GOOGLE_AI_API_KEY}"
     echo "ZeroClaw: LLM endpoint = Google Gemini (${AI_MODEL})"
     ;;

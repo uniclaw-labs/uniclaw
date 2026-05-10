@@ -773,6 +773,67 @@ class TestEntrypointScript:
         )
         assert result.returncode == 0, f"Syntax error in entrypoint.sh:\n{result.stderr}"
 
+    def test_oauth_client_secret_not_on_curl_cmdline(self, script_text):
+        """M6: OAUTH_ZEROCLAW_CLIENT_SECRET must not be interpolated into a
+        curl `-d` argument (visible to `ps` in the same PID namespace)."""
+        assert "client_secret=${OAUTH_ZEROCLAW_CLIENT_SECRET}" not in script_text, (
+            "client_secret must not appear on the curl command line; "
+            "pass it via --data-urlencode @file from a tmpfs file instead."
+        )
+        # The replacement must use the @file form to read from disk
+        assert '"client_secret@' in script_text, (
+            "expected --data-urlencode \"client_secret@$file\" form"
+        )
+
+    def test_api_key_injection_uses_python_not_sed(self, script_text):
+        """M5: api_key injection must use _inject_api_key (safe TOML quoting),
+        not `sed -i '/^default_temperature/a api_key = ...'` which corrupts
+        TOML for keys containing \", \\, &, /, or newlines."""
+        # Strip comment lines so the test does not flag the explanatory comment
+        # next to the helper definition.
+        code_only = "\n".join(
+            line for line in script_text.splitlines() if not line.lstrip().startswith("#")
+        )
+        assert "/^default_temperature/a api_key" not in code_only, (
+            "sed-based api_key injection is unsafe; use _inject_api_key helper."
+        )
+        assert "_inject_api_key" in script_text, (
+            "expected _inject_api_key helper for safe TOML key injection"
+        )
+
+    def test_inject_api_key_helper_handles_special_chars(self, tmp_path):
+        """The _inject_api_key Python helper must produce valid TOML for
+        keys containing \", \\, &, /, and newlines."""
+        import tomllib
+
+        cfg = tmp_path / "config.toml"
+        cfg.write_text(
+            'default_provider = "x"\n'
+            'default_model = "y"\n'
+            "default_temperature = 0.1\n"
+            "[other]\n"
+            'foo = "bar"\n'
+        )
+        nasty_key = 'sk-"weird\\value&with/specials\nplus-newline'
+
+        # Extract and run the helper body from the script verbatim.
+        script_text = (REPO_ROOT / "zeroclaw" / "entrypoint.sh").read_text()
+        m = re.search(r"<<'PY'\n(.*?)\nPY", script_text, re.DOTALL)
+        assert m, "could not extract _inject_api_key Python body"
+        helper_body = m.group(1)
+
+        result = subprocess.run(
+            ["python3", "-c", helper_body, nasty_key, str(cfg)],
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, result.stderr
+
+        parsed = tomllib.loads(cfg.read_text())
+        assert parsed["api_key"] == nasty_key
+        # The injection must land before the [other] table, not inside it.
+        assert parsed["other"] == {"foo": "bar"}
+
 
 # ── WhatsApp chat filter patch ───────────────────────────────────
 

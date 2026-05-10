@@ -123,6 +123,8 @@ async def startup():
     app.state.channel_oauth_registry = _channel_oauth_registry
     app.state.channel_oauth_states = {}
     app.state.channel_oauth_states_lock = asyncio.Lock()
+    app.state.tesla_fleet_oauth_states = {}
+    app.state.tesla_fleet_oauth_states_lock = asyncio.Lock()
     app.state.channel_tokens_path = _CHANNEL_TOKENS_PATH
     app.state.tesla_token_cache_path = str(_TESLA_TOKEN_CACHE_PATH)
 

@@ -1,28 +1,41 @@
-fastapi>=0.115.0
-uvicorn[standard]>=0.34.0
-aiohttp>=3.9.0
-certifi>=2024.0.0
-pydantic-settings>=2.0
-pytz>=2021.3
-cryptography>=44.0.0
-slowapi>=0.1.9
-PyJWT>=2.9.0
-bcrypt>=4.0.0
-python-multipart>=0.0.9
+# Top-level Python dependencies, pinned to exact versions for reproducibility
+# and supply-chain protection (L10 in the security audit).
+#
+# Bumping discipline:
+#   1. Open a PR that changes a single `==` pin and explains why.
+#   2. CI must pass with the new pin.
+#   3. Dependabot is configured in .github/dependabot.yml to open weekly PRs
+#      for pip + github-actions; review each one before merging.
+#
+# Transitive dependencies are resolved by pip at install time. For full
+# reproducibility across rebuilds, consider generating a lockfile with
+# `pip-compile` or `uv pip compile requirements.txt -o requirements.lock`.
+
+fastapi==0.136.1
+uvicorn[standard]==0.46.0
+aiohttp==3.13.5
+certifi==2026.4.22
+pydantic-settings==2.14.1
+pytz==2026.2
+cryptography==48.0.0
+slowapi==0.1.9
+PyJWT==2.12.1
+bcrypt==5.0.0
+python-multipart==0.0.27
 
 # Vehicle provider libraries
-bimmer-connected>=0.17.0
-hyundai-kia-connect-api>=3.44.0
-renault-api>=0.5.0
-subarulink>=0.7.0
-weconnect>=0.60.0
-# pymazda — removed from PyPI; Mazda provider uses custom client fallback
-pyporscheconnectapi>=0.2.0
-skodaconnect>=1.3.0
-tesla-fleet-api>=1.4.0
-TeslaPy>=2.9.0
-jlrpy>=1.7.0
-# audiconnectpy — removed from PyPI; Audi provider uses custom client fallback
+bimmer-connected==0.17.4
+hyundai-kia-connect-api==4.11.0
+renault-api==0.5.7
+subarulink==0.7.19
+weconnect==0.60.11
+# pymazda removed from PyPI; Mazda provider uses custom client fallback
+pyporscheconnectapi==0.2.7
+skodaconnect==1.3.11
+tesla-fleet-api==1.4.7
+TeslaPy==2.9.1
+jlrpy==1.7.1
+# audiconnectpy removed from PyPI; Audi provider uses custom client fallback
 
 # Voice assistant extensions
-ask-sdk-core>=1.19.0
+ask-sdk-core==1.19.0

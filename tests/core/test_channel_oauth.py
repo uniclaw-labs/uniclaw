@@ -271,7 +271,9 @@ class TestChannelOAuthCallback:
         mock_resp.__aexit__ = AsyncMock(return_value=False)
 
         mock_session = AsyncMock()
-        mock_session.get = MagicMock(return_value=mock_resp)
+        # M7 in security audit: WhatsApp Business exchanges code via POST (not GET)
+        # so the app_secret travels in the request body, not the query string.
+        mock_session.post = MagicMock(return_value=mock_resp)
         mock_session.__aenter__ = AsyncMock(return_value=mock_session)
         mock_session.__aexit__ = AsyncMock(return_value=False)
         mock_session_cls.return_value = mock_session

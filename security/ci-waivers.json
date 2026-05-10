@@ -1,11 +1,15 @@
 {
   "pip_audit": {
     "ignored_vuln_ids": [
-      "CVE-2026-25645"
+      "CVE-2026-25645",
+      "PYSEC-2025-183"
     ],
-    "note": "Contextual risk accepted because project code does not call requests.utils.extract_zipped_paths and current dependency constraints conflict with requests>=2.33.0.",
+    "notes": {
+      "CVE-2026-25645": "Contextual risk accepted; project code does not call requests.utils.extract_zipped_paths and current dependency constraints conflict with requests>=2.33.0.",
+      "PYSEC-2025-183": "Disputed by PyJWT supplier (alias CVE-2025-45768). No fixed version exists — entire 2.x line is affected and no 3.x release is available. The finding concerns key length enforcement, which is the responsibility of the consuming application, not the library. Accepted until PyJWT 3.x is released."
+    },
     "owner": "security",
-    "review_by": "2026-06-30"
+    "review_by": "2026-12-31"
   },
   "cargo_audit": {
     "ignored_vuln_ids": []

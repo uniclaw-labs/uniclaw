@@ -309,11 +309,11 @@ After every code change:
      client_id = os.environ.get('TESLA_CLIENT_ID', '')
      client_secret = os.environ.get('TESLA_CLIENT_SECRET', '')
      email = os.environ.get('IMAP_EMAIL', '')
-     
-     # ❌ WRONG: Hardcoded (will be rejected in code review)REDACTED-PHONE
-     client_id = 'REDACTED-TESLA-CLIENT-ID'
-     client_secret = 'REDACTED-TESLA-CLIENT-SECRET'
-     email = 'user@example.com'
+
+     # ❌ WRONG: Hardcoded (will be rejected in code review)
+     client_id = 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'  # placeholder UUID
+     client_secret = 'ta-secret.REDACTED'                # placeholder secret
+     email = 'placeholder@example.invalid'               # RFC2606 reserved TLD
      ```
 
 ### UniClaw-Specific Rules
