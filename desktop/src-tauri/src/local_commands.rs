@@ -4,6 +4,39 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tauri::{AppHandle, Emitter, Manager};
 
+/// Build an augmented PATH for child processes spawned from the app bundle.
+///
+/// When launched via macOS LaunchServices the app inherits a minimal PATH
+/// (/usr/bin:/bin:/usr/sbin:/sbin) which excludes Homebrew, the Python.org
+/// framework installer, pyenv, and other common user-managed locations.
+/// Prepending these directories means install-local.sh can locate python3.12+
+/// regardless of how the user originally installed it.
+fn macos_augmented_path() -> String {
+    let base = std::env::var("PATH").unwrap_or_default();
+    let prefixes = [
+        "/usr/local/bin",                                            // Python.org Intel / Homebrew Intel
+        "/opt/homebrew/bin",                                         // Homebrew ARM
+        "/opt/homebrew/sbin",
+        "/Library/Frameworks/Python.framework/Versions/3.13/bin",   // Python.org ARM 3.13
+        "/Library/Frameworks/Python.framework/Versions/3.12/bin",   // Python.org ARM 3.12
+        "/opt/python-3.13/bin",                                      // standalone Python 3.13
+        "/opt/python-3.12/bin",
+        // pyenv shims (common developer setup)
+        &format!("{}/.pyenv/shims", std::env::var("HOME").unwrap_or_default()),
+        &format!("{}/.pyenv/bin", std::env::var("HOME").unwrap_or_default()),
+    ];
+    let extra: Vec<&str> = prefixes
+        .iter()
+        .filter(|p| !p.is_empty() && !base.contains(**p))
+        .copied()
+        .collect();
+    if extra.is_empty() {
+        base
+    } else {
+        format!("{}:{}", extra.join(":"), base)
+    }
+}
+
 fn pid_is_running(pid_file: &Path) -> bool {
     let pid_text = match std::fs::read_to_string(pid_file) {
         Ok(v) => v,
@@ -26,20 +59,11 @@ fn pid_is_running(pid_file: &Path) -> bool {
 /// Absolute path to setup.sh in the embedded Resources bundle,
 /// falling back to a repo-relative path when running in dev mode.
 fn script_path(app: &AppHandle) -> PathBuf {
-    // In production the app bundle ships setup.sh under Resources/.
-    // When tauri.conf.json lists resources as "../../setup.sh" (array form),
-    // Tauri encodes each "../" as "_up_/" so the file lands at
-    // Resources/_up_/_up_/setup.sh.  Check both the flat path (object-form
-    // resources, or future config changes) and the encoded path.
+    // In production the app bundle ships setup.sh under Resources/
     if let Ok(res) = app.path().resource_dir() {
-        let candidates = [
-            res.join("setup.sh"),
-            res.join("_up_").join("_up_").join("setup.sh"),
-        ];
-        for candidate in &candidates {
-            if candidate.exists() {
-                return candidate.clone();
-            }
+        let candidate: PathBuf = res.join("setup.sh");
+        if candidate.exists() {
+            return candidate;
         }
     }
     // Dev / test fallback: walk up the ancestor chain looking for setup.sh
@@ -98,6 +122,7 @@ pub async fn local_install_run(
     if stop_bin.exists() {
         let _ = tokio::process::Command::new("bash")
             .arg(&stop_bin)
+            .env("PATH", macos_augmented_path())
             .output()
             .await;
     }
@@ -116,6 +141,7 @@ pub async fn local_install_run(
         .arg("--dir")
         .arg(&install_dir)
         .arg("--skip-config")
+        .env("PATH", macos_augmented_path())
         .env("TERM", "dumb") // disable colour codes in streamed output
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -176,6 +202,7 @@ pub async fn local_start(app: AppHandle, install_dir: String) -> Result<String, 
             .arg("--dir")
             .arg(&install_dir)
             .arg("--skip-config")
+            .env("PATH", macos_augmented_path())
             .output()
             .await
             .map_err(|e| format!("Failed to run setup.sh: {e}"))?;
@@ -193,12 +220,14 @@ pub async fn local_start(app: AppHandle, install_dir: String) -> Result<String, 
     if stop_bin.exists() {
         let _ = tokio::process::Command::new("bash")
             .arg(&stop_bin)
+            .env("PATH", macos_augmented_path())
             .output()
             .await; // best-effort — ignore errors
     }
 
     let output = tokio::process::Command::new("bash")
         .arg(&start_bin)
+        .env("PATH", macos_augmented_path())
         .output()
         .await
         .map_err(|e| format!("Failed to run bin/start: {e}"))?;
@@ -219,6 +248,7 @@ pub async fn local_stop(install_dir: String) -> Result<(), String> {
     let bin = PathBuf::from(&install_dir).join("bin").join("stop");
     let output = tokio::process::Command::new("bash")
         .arg(&bin)
+        .env("PATH", macos_augmented_path())
         .output()
         .await
         .map_err(|e| format!("Failed to run bin/stop: {e}"))?;
