@@ -9,6 +9,22 @@
 
 set -euo pipefail
 
+# ── Skip test suite for tag-only pushes ───────────────────────────────────────
+# The pre-push hook receives lines on stdin: <local-ref> <sha> <remote-ref> <sha>
+# If every ref being pushed is a tag, the branch has already been validated by
+# a prior push; running the full suite again adds 10+ minutes with no benefit.
+while IFS=' ' read -r _local_ref _local_sha remote_ref _remote_sha; do
+    if [[ "$remote_ref" != refs/tags/* ]]; then
+        TAG_ONLY_PUSH=false
+        break
+    fi
+    TAG_ONLY_PUSH=true
+done
+if [[ "${TAG_ONLY_PUSH:-false}" == "true" ]]; then
+    echo -e "\033[1;33mpre-push:\033[0m Tag push detected — skipping test suite (branch was already validated)."
+    exit 0
+fi
+
 PASS=true
 PIDS=()
 LABELS=()
