@@ -5,7 +5,7 @@
 
 # ── Vehicle API Service ────────────────────────────────────────────────
 
-FROM python:3.12-slim AS vehicle-service
+FROM python:3.14-slim AS vehicle-service
 
 # Pin UID/GID to 999 so volume-mounted files created by earlier builds
 # remain accessible after image rebuilds (avoids PermissionError on /app/data).

@@ -374,7 +374,7 @@ pub fn generate_random_hex(length: usize) -> Result<String, String> {
         return Err("Length must be between 1 and 128".to_string());
     }
     let mut buf = vec![0u8; length];
-    getrandom::getrandom(&mut buf).map_err(|e| format!("Failed to generate random bytes: {e}"))?;
+    getrandom::fill(&mut buf).map_err(|e| format!("Failed to generate random bytes: {e}"))?;
     let mut hex = String::with_capacity(length * 2);
     for byte in &buf {
         write!(hex, "{byte:02x}").unwrap();
