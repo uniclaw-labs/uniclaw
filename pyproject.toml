@@ -24,7 +24,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "httpx", "pytest-asyncio", "pytest-cov", "ruff>=0.15.13", "mypy>=1.13.0"]
+dev = ["pytest", "httpx", "pytest-asyncio", "pytest-cov", "ruff>=0.15.13", "mypy>=2.1.0"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
