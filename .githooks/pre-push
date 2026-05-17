@@ -73,6 +73,17 @@ info "Running full CI suite (this mirrors .github/workflows/ci.yml)"
 info "Escape: git push --no-verify   |   Playwright: PLAYWRIGHT=1 git push"
 echo ""
 
+# ── 0. Self-heal rolldown darwin binding ─────────────────────────────────────
+# `act --bind` mounts the host filesystem into Docker; when the CI container
+# runs `npm ci` it installs Linux ARM64 bindings and overwrites the macOS ones.
+# Detect the missing binding up-front (synchronous, before parallel jobs start)
+# so we don't race between tsc and vitest both touching node_modules.
+if [[ "$(uname)" == "Darwin" ]] && \
+   [[ ! -d "desktop/node_modules/@rolldown/binding-darwin-arm64" ]]; then
+    info "rolldown darwin binding missing (overwritten by act) — reinstalling desktop deps..."
+    (cd desktop && rm -rf node_modules package-lock.json && npm install --silent)
+fi
+
 # ── 1. Python lint ────────────────────────────────────────────────────────────
 run_bg "Python lint (ruff check)" \
     "ruff check src/ tests/"
