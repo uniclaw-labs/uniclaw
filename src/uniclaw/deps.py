@@ -122,12 +122,17 @@ def _providers_write_dep():
 
 
 def _providers_otp_dep():
-    """OTP submission: allow legacy static token in addition to providers:write JWT.
+    """Allow legacy static token in addition to providers:write JWT.
 
-    Submitting an OTP code is a safe, local-process operation — the code
-    arrives in the same message channel (Telegram/email) as the OTP itself
-    and the endpoint is rate-limited to 5/minute.  Legacy token holders who
-    can already read vehicle state are trusted to complete their own auth.
+    Used for two endpoint families with equivalent external security controls:
+    - OTP submission: code arrives via the same trusted channel (Telegram/email)
+      that issued it; endpoint is rate-limited to 5/minute.
+    - Tesla Fleet OAuth callback: protected by PKCE state (CSRF) and
+      code_verifier; requiring a JWT here would block the setup script
+      (tesla_fleet_auth.py) which runs before Desktop OAuth creds exist.
+
+    In both cases, legacy token holders who can already read vehicle state are
+    trusted to complete their own auth.
     """
 
     async def dep(request: Request) -> VehicleRegistry:

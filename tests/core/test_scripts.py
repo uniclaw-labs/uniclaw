@@ -1099,3 +1099,77 @@ class TestDockerComposeStructure:
             f"setup.sh health-checks port {setup_port} but docker-compose.yml "
             f"does not map it to the host"
         )
+
+
+# ── Tesla Fleet public-key Worker check ──────────────────────────────────────
+
+
+class TestTeslaFleetPublicKeyWorkerCheck:
+    """Verify that both setup.sh and install-local.sh check the live Cloudflare
+    Worker URL before prompting for the public key, and that the private key is
+    never persisted to disk (ephemeral-only pattern)."""
+
+    SCRIPTS = [
+        (REPO_ROOT / "setup.sh", "./secrets/tesla_public.pem"),
+        (REPO_ROOT / "install-local.sh", "tesla_public.pem"),
+    ]
+
+    @pytest.mark.parametrize(
+        "script,_pub_hint", SCRIPTS, ids=lambda p: p.name if hasattr(p, "name") else str(p)
+    )
+    def test_worker_url_check_present(self, script, _pub_hint):
+        """Script must curl the live Worker URL before showing the public key."""
+        text = script.read_text()
+        assert ".well-known/appspecific/com.tesla.3p.public-key.pem" in text, (
+            f"{script.name} must check the Cloudflare Worker URL for an existing public key"
+        )
+        assert 'grep -q "BEGIN PUBLIC KEY"' in text, (
+            f"{script.name} must validate the Worker response contains a PEM public key"
+        )
+
+    @pytest.mark.parametrize(
+        "script,_pub_hint", SCRIPTS, ids=lambda p: p.name if hasattr(p, "name") else str(p)
+    )
+    def test_private_key_is_ephemeral(self, script, _pub_hint):
+        """Private key must be generated into a mktemp file and deleted immediately.
+        It must never be written to a persistent path."""
+        text = script.read_text()
+        assert "mktemp" in text, (
+            f"{script.name} must generate the private key into a mktemp temp file"
+        )
+        # The temp file must be deleted right after extracting the public key.
+        assert "rm -f" in text, f"{script.name} must rm -f the temp private key file"
+
+    @pytest.mark.parametrize(
+        "script,_pub_hint", SCRIPTS, ids=lambda p: p.name if hasattr(p, "name") else str(p)
+    )
+    def test_private_key_pem_not_persisted(self, script, _pub_hint):
+        """tesla_private.pem must NOT be written to a persistent secrets path.
+        The var holding the temp path must not be assigned to a fixed file path."""
+        text = script.read_text()
+        # The only reference to tesla_private.pem should be a local variable
+        # name — not a write target for openssl output.
+        # Specifically: openssl -out <path> must never reference tesla_private.pem.
+        for line in text.splitlines():
+            stripped = line.strip()
+            if (
+                "-out" in stripped
+                and "tesla_private.pem" in stripped
+                and not stripped.startswith("#")
+            ):
+                raise AssertionError(
+                    f"{script.name} writes tesla_private.pem to a fixed path — "
+                    "private key must be ephemeral (use mktemp)"
+                )
+
+    @pytest.mark.parametrize(
+        "script,_pub_hint", SCRIPTS, ids=lambda p: p.name if hasattr(p, "name") else str(p)
+    )
+    def test_skip_message_when_key_deployed(self, script, _pub_hint):
+        """When the Worker already serves the public key, the script must log a
+        skip/success message rather than prompting the user."""
+        text = script.read_text()
+        # The curl branch that succeeds must have a positive feedback message.
+        assert "skipping" in text.lower() or "skip" in text.lower(), (
+            f"{script.name} must print a skip message when public key is already deployed"
+        )

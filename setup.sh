@@ -407,26 +407,31 @@ configure_tesla_fleet() {
   TESLA_APP_DOMAIN="${TESLA_APP_DOMAIN#https://}"
   TESLA_APP_DOMAIN="${TESLA_APP_DOMAIN#http://}"
 
-  # Generate a key pair for this app if one doesn't exist yet.
-  # Only prompt to deploy the public key when it is newly generated —
-  # if the key already exists (re-run of setup), Cloudflare is already configured.
-  local _priv="./secrets/tesla_private.pem"
-  local _pub="./secrets/tesla_public.pem"
-  local _new_key=false
-  mkdir -p ./secrets 2>/dev/null || true
-  if [[ ! -f "$_priv" ]]; then
-    if openssl ecparam -name prime256v1 -genkey -noout -out "$_priv" 2>/dev/null \
-        && openssl ec -in "$_priv" -pubout -out "$_pub" 2>/dev/null; then
-      chmod 600 "$_priv"
-      _new_key=true
+  # If the public key is already live at the Cloudflare Worker, the Worker is
+  # already configured — skip key generation and the deploy prompt entirely.
+  local _worker_url="https://${TESLA_APP_DOMAIN}/.well-known/appspecific/com.tesla.3p.public-key.pem"
+  if curl -sf --max-time 5 "$_worker_url" 2>/dev/null | grep -q "BEGIN PUBLIC KEY"; then
+    success "Public key already deployed at ${TESLA_APP_DOMAIN} — skipping"
+  else
+    # Not deployed yet. Public key cached locally; private key is ephemeral
+    # (generated into a tmp file and deleted immediately — never persisted).
+    local _pub="./secrets/tesla_public.pem"
+    mkdir -p ./secrets 2>/dev/null || true
+    if [[ ! -f "$_pub" ]]; then
+      local _tmp_priv
+      _tmp_priv=$(mktemp)
+      if openssl ecparam -name prime256v1 -genkey -noout -out "$_tmp_priv" 2>/dev/null; then
+        openssl ec -in "$_tmp_priv" -pubout -out "$_pub" 2>/dev/null || true
+      fi
+      rm -f "$_tmp_priv"
     fi
-  fi
-  if [[ "$_new_key" == "true" && -f "$_pub" ]]; then
-    printf "\n  ${YELLOW}${BOLD}Deploy this public key to your Cloudflare Worker at:${NC}\n"
-    printf "  ${DIM}GET /.well-known/appspecific/com.tesla.3p.public-key.pem${NC}\n\n"
-    cat "$_pub"
-    printf "\n  Then press Enter to continue.\n"
-    read -r
+    if [[ -f "$_pub" ]]; then
+      printf "\n  ${YELLOW}${BOLD}Deploy this public key to your Cloudflare Worker at:${NC}\n"
+      printf "  ${DIM}GET /.well-known/appspecific/com.tesla.3p.public-key.pem${NC}\n\n"
+      cat "$_pub"
+      printf "\n  Then press Enter to continue.\n"
+      read -r
+    fi
   fi
 }
 

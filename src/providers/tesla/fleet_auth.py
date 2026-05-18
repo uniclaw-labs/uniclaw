@@ -166,6 +166,7 @@ class FleetAPIAuthenticator:
             "client_secret": self.client_secret,
             "code": code,
             "redirect_uri": redirect_uri,
+            "audience": self.fleet_base,
         }
         if code_verifier:
             payload["code_verifier"] = code_verifier
