@@ -164,6 +164,26 @@ docker compose up -d                      # Build & start (encrypts automaticall
 docker compose logs -f zeroclaw           # Watch the logs
 ```
 
+
+### macOS: Allow Unsigned App to Run
+
+
+If you see a warning that the app "cannot be opened because it is from an unidentified developer" or "is damaged and can’t be opened," you need to remove the quarantine attribute. Run this command in your terminal, replacing the path if needed:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/UniClaw.app
+```
+
+Or, if you have the app elsewhere:
+
+```sh
+xattr -dr com.apple.quarantine /path/to/UniClaw.app
+```
+
+After running this, you should be able to open the app normally via Finder or the command line.
+
+---
+
 ### No-Docker / native install (Linux & macOS)
 
 For machines without Docker — or when you prefer a plain Python process with systemd/launchd auto-start:
