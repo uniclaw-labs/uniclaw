@@ -17,7 +17,7 @@ jobs:
     name: Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install ShellCheck
         run: sudo apt-get update -y && sudo apt-get install -y shellcheck
@@ -43,7 +43,7 @@ jobs:
     name: "Tests: core + extensions + functional"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Build test image
         run: docker compose build test
@@ -61,7 +61,7 @@ jobs:
               tests/core/ tests/extensions/ tests/functional/
 
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: ${{ always() && !env.ACT }}
         with:
           name: coverage-report
@@ -69,7 +69,7 @@ jobs:
           retention-days: 30
 
       - name: Upload Python coverage (lcov)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: ${{ always() && !env.ACT }}
         with:
           name: python-coverage
@@ -80,7 +80,7 @@ jobs:
     name: "Tests: contract"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Build test image
         run: docker compose build test
@@ -93,7 +93,7 @@ jobs:
     name: "Tests: providers a-l"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Build test image
         run: docker compose build test
@@ -118,7 +118,7 @@ jobs:
     name: "Tests: providers m-z"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Build test image
         run: docker compose build test
@@ -151,7 +151,7 @@ jobs:
     name: Desktop Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -171,9 +171,9 @@ jobs:
             libjavascriptcoregtk-4.1-dev
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: 22
+          node-version: 24
 
       - name: Install frontend dependencies
         working-directory: desktop
@@ -208,7 +208,7 @@ jobs:
         run: npx playwright test --config e2e/playwright.config.ts
 
       - name: Upload Playwright report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: ${{ always() && !env.ACT }}
         with:
           name: playwright-report
@@ -216,7 +216,7 @@ jobs:
           retention-days: 7
 
       - name: Upload frontend coverage (lcov)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: ${{ always() && !env.ACT }}
         with:
           name: frontend-coverage
@@ -242,7 +242,7 @@ jobs:
           cargo llvm-cov --lcov --output-path rust-lcov.info --ignore-filename-regex='(tray|lib|main|_commands)\.rs'
 
       - name: Upload Rust coverage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: ${{ always() && !env.ACT }}
         with:
           name: rust-coverage
@@ -256,12 +256,12 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
-          python-version: "3.12"
+          python-version: "3.14"
 
       - name: Install Python security tools
         run: |
@@ -374,7 +374,7 @@ jobs:
 
       - name: Upload security reports
         if: ${{ always() && !env.ACT }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: security-reports
           path: |
@@ -461,7 +461,7 @@ jobs:
           lcov --summary combined-lcov.info || true
 
       - name: Upload combined coverage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: ${{ !env.ACT }}
         with:
           name: combined-coverage
@@ -472,7 +472,7 @@ jobs:
     name: Docker Build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Build all images
         run: |
