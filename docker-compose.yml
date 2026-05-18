@@ -1,3 +1,5 @@
+name: uniclaw
+
 services:
   # ── Encrypt + decrypt secrets (runs before other services) ─────
   encrypt-decrypt:
