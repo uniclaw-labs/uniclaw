@@ -191,4 +191,52 @@ envsubst '$VEHICLE_API_TOKEN $VEHICLE_SERVICE_URL' < "$ZC_SOUL_TMPL" > /home/zer
 
 envsubst '$VEHICLE_SERVICE_URL' < /templates/AGENTS.md > /home/zeroclaw/.zeroclaw/workspace/AGENTS.md
 
+# ── Background OAuth2 token refresh ──────────────────────────────────
+# Runs every 5 minutes. Handles both natural JWT expiry (1h TTL) and
+# vehicle-service restarts which immediately invalidate all existing tokens.
+# Updates SOUL.md (LLM instructions) and config.toml (http_request default
+# headers) in-place so ZeroClaw never needs a restart to recover from a 401.
+if [ -n "${OAUTH_ZEROCLAW_CLIENT_ID:-}" ] && [ -n "${OAUTH_ZEROCLAW_CLIENT_SECRET:-}" ]; then
+  _bg_refresh_token() {
+    _zc_id="${OAUTH_ZEROCLAW_CLIENT_ID}"
+    _zc_secret="${OAUTH_ZEROCLAW_CLIENT_SECRET}"
+    _svc_url="${VEHICLE_SERVICE_URL:-http://vehicle-service:8100}"
+    _soul_path="/home/zeroclaw/.zeroclaw/workspace/SOUL.md"
+    _cfg_path="/home/zeroclaw/.zeroclaw/config.toml"
+    while true; do
+      sleep 300
+      _sf=$(mktemp)
+      chmod 600 "$_sf"
+      printf '%s' "${_zc_secret}" > "$_sf"
+      _resp=$(curl -sf -X POST \
+        --data-urlencode "grant_type=client_credentials" \
+        --data-urlencode "client_id=${_zc_id}" \
+        --data-urlencode "client_secret@${_sf}" \
+        --data-urlencode "scope=vehicles:read vehicles:write providers:read providers:write" \
+        "${_svc_url}/oauth/token" 2>/dev/null) || true
+      rm -f "$_sf"
+      _new=$(printf '%s' "$_resp" | jq -r '.access_token // empty' 2>/dev/null)
+      if [ -n "$_new" ]; then
+        NEW_TOKEN="$_new" \
+        SOUL_PATH="$_soul_path" \
+        CFG_PATH="$_cfg_path" \
+        python3 -c "
+import os, re
+new = os.environ['NEW_TOKEN']
+for path in [os.environ['SOUL_PATH'], os.environ['CFG_PATH']]:
+    try:
+        text = open(path).read()
+        m = re.search(r'Bearer ([A-Za-z0-9._-]+)', text)
+        if m and m.group(1) != new:
+            open(path, 'w').write(text.replace(m.group(1), new))
+            print('ZeroClaw: OAuth2 token refreshed (' + path.split('/')[-1] + ')', flush=True)
+    except OSError:
+        pass
+"
+      fi
+    done
+  }
+  _bg_refresh_token &
+fi
+
 exec zeroclaw "$@"

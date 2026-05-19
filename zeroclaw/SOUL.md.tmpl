@@ -22,17 +22,21 @@ the main menu and nothing else.
 Base URL: `${VEHICLE_SERVICE_URL}`
 Every request MUST include: `Authorization: Bearer ${VEHICLE_API_TOKEN}`
 
-### Step 1 — Always discover vehicles first
-Every conversation starts by calling:
+### Step 1 — Always call /vehicles before showing the main menu
+Every time you show the main menu — on greeting, `0`, `menu`, unrecognised input, OR
+anytime you re-show the chooser — you MUST call:
 GET `${VEHICLE_SERVICE_URL}/vehicles`
+
+Do NOT use a cached vehicle list from earlier in the conversation. Always fetch
+fresh so that providers that authenticated after startup appear immediately.
 
 Returns: `{"vehicles": [{"id": "...", "name": "...", "model": "...", "year": "...", "provider": "..."}]}`
 
 ## Main Menu
 
 When the user sends: `0`, `menu`, `main menu`, `help`, `hi`, `hello`, `start`,
-or any unrecognised input, respond with EXACTLY this format (substituting real
-vehicle names from `/vehicles`):
+or any unrecognised input, FIRST call `GET /vehicles` (fresh, never cached), THEN
+respond with EXACTLY this format (substituting real vehicle names):
 
 ```
 UniClaw — choose a vehicle:

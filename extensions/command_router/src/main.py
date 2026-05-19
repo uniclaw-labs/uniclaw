@@ -874,17 +874,29 @@ def _handle_switch_vehicle(session: dict) -> dict:
 
 
 def _handle_main_menu(session: dict) -> dict:
-    """Return to the top-level vehicle selection menu."""
+    """Return to the top-level vehicle selection menu.
+
+    Uses cached vehicle list if available so the chooser appears immediately.
+    If no vehicles are cached yet, triggers a fresh /vehicles discovery so that
+    providers which finished authenticating after startup appear immediately.
+    """
     session.pop("pending_command", None)
     session.pop("vehicle_id", None)
     session.pop("vehicle_name", None)
-
-    vehicles = session.get("vehicles", [])
-    if not vehicles:
-        return _handle_first_interaction(session)
-
-    session["awaiting_vehicle_selection"] = True
-    return _make_text_response(formatter.format_vehicle_menu(vehicles))
+    session.pop("awaiting_vehicle_selection", None)
+    vehicles = session.get("vehicles")
+    if vehicles:
+        if len(vehicles) == 1:
+            v = vehicles[0]
+            session["vehicle_id"] = v["id"]
+            session["vehicle_name"] = v.get("name") or v.get("model") or "Your car"
+            return _make_text_response(
+                f"Connected to {session['vehicle_name']}.\n\n{_menu_text_for_session(session)}"
+            )
+        session["awaiting_vehicle_selection"] = True
+        return _make_text_response(formatter.format_vehicle_menu(vehicles))
+    # No cached vehicles — do a fresh discovery
+    return _handle_first_interaction(session)
 
 
 # ── Tool schema sanitizer (for Ollama compatibility) ─────────────────
@@ -1214,7 +1226,7 @@ async def _handle_gemma_hybrid(body: dict) -> Response | dict:
     if switch is not None:
         return switch
 
-    # Greeting? Respond without hitting Ollama (reliable regardless of Ollama health)
+    # Greeting → acknowledge with current vehicle context
     if _is_greeting(user_text):
         return _greeting_response(session)
 
@@ -1286,7 +1298,7 @@ def _handle_command_mode(body: dict) -> dict:
     if switch is not None:
         return switch
 
-    # Greeting? Show friendly welcome with menu
+    # Greeting → acknowledge with current vehicle context
     if _is_greeting(user_text):
         return _greeting_response(session)
 

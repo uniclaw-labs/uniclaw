@@ -1197,6 +1197,9 @@ _mode_add_channel() {
 
   if docker compose ps 2>/dev/null | grep -qE "zeroclaw.+(Up|running)"; then
     info "Restarting ZeroClaw to activate new channel..."
+    docker compose exec -T zeroclaw \
+      sh -c 'find /home/zeroclaw/.zeroclaw/workspace/sessions -name "*.jsonl" \
+             -exec truncate -s 0 {} \; 2>/dev/null' 2>/dev/null || true
     docker compose restart zeroclaw >/dev/null 2>&1
     success "ZeroClaw restarted"
   elif docker ps 2>/dev/null | grep -q "zeroclaw"; then
@@ -1848,6 +1851,19 @@ PYEOF
   info "Running readiness validation"
   if ! docker compose exec vehicle-service python -m uniclaw.readiness >/dev/null 2>&1; then
     warn "Some readiness checks failed — see logs with: docker compose logs -f"
+  fi
+
+  # ── Clear ZeroClaw session files ──────────────────────────────
+  # Stale sessions cause the LLM to replay a cached vehicle list that was
+  # captured before all providers finished authenticating (e.g. Tesla Fleet
+  # API token refresh takes a few seconds after startup). Clear first, then
+  # restart so ZeroClaw loads the empty sessions from disk on startup.
+  if docker compose ps 2>/dev/null | grep -qE "zeroclaw.+(Up|running)"; then
+    docker compose exec -T zeroclaw \
+      sh -c 'find /home/zeroclaw/.zeroclaw/workspace/sessions -name "*.jsonl" \
+             -exec truncate -s 0 {} \; 2>/dev/null' 2>/dev/null || true
+    docker compose restart zeroclaw >/dev/null 2>&1
+    success "ZeroClaw sessions cleared and restarted — fresh start for all users"
   fi
 
   # ── Done ──────────────────────────────────────────────────────
