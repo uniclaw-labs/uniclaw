@@ -3,18 +3,18 @@ name = "uniclaw"
 version = "0.2.0"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi>=0.136.1",
-    "uvicorn[standard]>=0.47.0",
-    "aiohttp>=3.13.5",
-    "certifi>=2026.4.22",
+    "fastapi>=0.136.3",
+    "uvicorn[standard]>=0.48.0",
+    "aiohttp>=3.14.0",
+    "certifi>=2026.5.20",
     "pydantic-settings>=2.14.1",
     "pytz>=2026.2",
     "cryptography>=48.0.0",
     "slowapi>=0.1.9",
     # Vehicle provider libraries
     "bimmer-connected>=0.17.4",
-    "hyundai-kia-connect-api>=4.12.1",
-    "renault-api>=0.5.8",
+    "hyundai-kia-connect-api>=4.14.1",
+    "renault-api>=0.5.11",
     "subarulink>=0.7.19",
     "weconnect>=0.60.11",
     "pyporscheconnectapi>=0.2.7",
