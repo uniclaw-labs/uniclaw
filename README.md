@@ -651,6 +651,10 @@ Messages from all other chats and DMs will be silently ignored.
 
 ## Security
 
+> **Full security architecture:** see [docs/security-design.md](docs/security-design.md)
+> for the threat model, layered controls, per-action confirmation flow, and the
+> optional mTLS design. Reporting and posture live in [SECURITY.md](SECURITY.md).
+
 ### Channel Privacy
 
 Not all messaging channels are equal when it comes to privacy. Some require access to your personal account and all your messages, while others use a dedicated bot account that only sees messages explicitly sent to it.

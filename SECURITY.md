@@ -15,6 +15,12 @@ You will receive an acknowledgement within 48 hours and a resolution timeline wi
 
 ---
 
+> **Design reference:** For the full defense-in-depth architecture — threat model,
+> layered controls, the per-action confirmation flow, and the optional mTLS design —
+> see [docs/security-design.md](docs/security-design.md).
+
+---
+
 ## Security Model
 
 UniClaw acts as a **personal API gateway** between messaging channels (Telegram, Discord, Slack, WhatsApp) and vehicle provider accounts. The security model is built around three principles:
