@@ -2,6 +2,8 @@
 
 import requests
 
+from uniclaw.endpoints import channel_api_base
+
 
 class TelegramNotificationBackend:
     """Send write-action notifications to configured Telegram user/chat."""
@@ -28,7 +30,7 @@ class TelegramNotificationBackend:
             f"token: {event.token_type}"
         )
         requests.post(
-            f"https://api.telegram.org/bot{token}/sendMessage",
+            f"{channel_api_base('telegram')}/bot{token}/sendMessage",
             json={"chat_id": chat_id, "text": text},
             timeout=3,
         )

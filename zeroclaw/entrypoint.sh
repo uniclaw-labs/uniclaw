@@ -87,9 +87,10 @@ envsubst '$VEHICLE_BEARER_TOKEN' < /templates/config.base.toml > /home/zeroclaw/
 # Both command and gemma route through command-router (custom: provider).
 # - command: deterministic keyword matching, no LLM
 # - gemma: command-router strips tool schemas and proxies to Ollama
+_CMD_ROUTER_URL="${COMMAND_ROUTER_URL:-http://command-router:8200}"
 case "$AI_MODE" in
   command)
-    sed -i 's|^default_provider = .*|default_provider = "custom:http://command-router:8200/v1"|' /home/zeroclaw/.zeroclaw/config.toml
+    sed -i "s|^default_provider = .*|default_provider = \"custom:${_CMD_ROUTER_URL}/v1\"|" /home/zeroclaw/.zeroclaw/config.toml
     sed -i 's/^default_model = .*/default_model = "command-router"/' /home/zeroclaw/.zeroclaw/config.toml
     sed -i 's/^default_temperature = .*/default_temperature = 0.0/' /home/zeroclaw/.zeroclaw/config.toml
     _inject_api_key "not-needed" /home/zeroclaw/.zeroclaw/config.toml
@@ -98,7 +99,7 @@ case "$AI_MODE" in
     ;;
   gemma)
     OLLAMA_MODEL="${OLLAMA_MODEL:-gemma2:2b}"
-    sed -i 's|^default_provider = .*|default_provider = "custom:http://command-router:8200/v1"|' /home/zeroclaw/.zeroclaw/config.toml
+    sed -i "s|^default_provider = .*|default_provider = \"custom:${_CMD_ROUTER_URL}/v1\"|" /home/zeroclaw/.zeroclaw/config.toml
     sed -i "s/^default_model = .*/default_model = \"${OLLAMA_MODEL}\"/" /home/zeroclaw/.zeroclaw/config.toml
     sed -i 's/^default_temperature = .*/default_temperature = 0.1/' /home/zeroclaw/.zeroclaw/config.toml
     _inject_api_key "not-needed" /home/zeroclaw/.zeroclaw/config.toml

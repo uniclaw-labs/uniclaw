@@ -8,6 +8,7 @@ Validates that:
 
 import requests
 
+from uniclaw.endpoints import vehicle_service_url
 from uniclaw.validators.base import CheckResult, ReadinessCheck
 
 
@@ -24,7 +25,7 @@ class VehicleProviderReadinessCheck(ReadinessCheck):
 
     def check(self, env: dict[str, str]) -> CheckResult:
         """Check provider authentication and vehicle count via API."""
-        api_url = (env.get("VEHICLE_API_URL") or env.get("VEHICLE_SERVICE_URL") or "").rstrip("/")
+        api_url = vehicle_service_url(env)
         if not api_url:
             return CheckResult(
                 name=self.name,
@@ -85,7 +86,7 @@ class VehicleProviderReadinessCheck(ReadinessCheck):
         configured built-in client (zeroclaw, command-router, desktop). The
         legacy static VEHICLE_API_TOKEN is no longer accepted.
         """
-        api_url = (env.get("VEHICLE_API_URL") or env.get("VEHICLE_SERVICE_URL") or "").rstrip("/")
+        api_url = vehicle_service_url(env)
         if not api_url:
             return {}
 

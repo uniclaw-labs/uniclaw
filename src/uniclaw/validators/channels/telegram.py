@@ -5,6 +5,7 @@ Validates that the Telegram bot token is valid by calling the Telegram Bot API.
 
 import requests
 
+from uniclaw.endpoints import channel_api_base
 from uniclaw.validators.base import CheckResult, ReadinessCheck
 
 
@@ -33,7 +34,7 @@ class TelegramChannelReadinessCheck(ReadinessCheck):
 
         try:
             response = requests.get(
-                f"https://api.telegram.org/bot{token}/getMe",
+                f"{channel_api_base('telegram')}/bot{token}/getMe",
                 timeout=5,
             )
 
