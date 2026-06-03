@@ -23,6 +23,7 @@ from .errors import (
     VehicleApiError,
 )
 from .logging import configure_logging, get_logger
+from .notify import build_write_notifier
 from .oauth import build_client_registry
 from .registry import ProviderNotFoundError, VehicleNotFoundError, VehicleRegistry
 from .revocation import RevocationStore
@@ -122,6 +123,7 @@ async def startup():
     app.state.oauth_client_registry = _oauth_client_registry
     app.state.revocation_store = RevocationStore()
     app.state.audit_log = AuditLog(settings.audit_log_path)
+    app.state.write_notifier = build_write_notifier(dict(os.environ))
     app.state.oauth_states = {}
     app.state.oauth_states_lock = asyncio.Lock()
     app.state.channel_oauth_registry = _channel_oauth_registry

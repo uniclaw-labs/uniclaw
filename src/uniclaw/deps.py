@@ -2,6 +2,7 @@
 
 import hmac
 import re
+import time
 
 import jwt
 from fastapi import HTTPException, Request
@@ -40,6 +41,27 @@ def _append_write_audit(request: Request, *, actor: str, scope: str, token_type:
         )
     except Exception as e:
         logger.warning("Failed to append write audit event: %s", e)
+
+    if "write_notifier" not in state_dict:
+        return
+    notifier = state_dict.get("write_notifier")
+    if notifier is None:
+        return
+    try:
+        from .notify import WriteNotificationEvent
+
+        notifier.notify(
+            WriteNotificationEvent(
+                actor=actor,
+                scope=scope,
+                method=request.method,
+                path=request.url.path,
+                token_type=token_type,
+                ts=int(time.time()),
+            )
+        )
+    except Exception as e:
+        logger.warning("Failed to dispatch write notification: %s", e)
 
 
 def _extract_bearer(request: Request) -> str:

@@ -22,12 +22,14 @@ class TestRequireScopeAudit:
         mock_settings.get_oauth_jwt_secret.return_value = "jwt-secret"
 
         audit_log = MagicMock()
+        notifier = MagicMock()
         req.app.state = SimpleNamespace(
             settings=mock_settings,
             registry=MagicMock(),
             oauth_client_registry=object(),
             revocation_store=None,
             audit_log=audit_log,
+            write_notifier=notifier,
         )
 
         monkeypatch.setattr(
@@ -51,6 +53,7 @@ class TestRequireScopeAudit:
             path="/vehicles/veh-1/lock",
             token_type="oauth",
         )
+        notifier.notify.assert_called_once()
 
     async def test_jwt_read_scope_does_not_append_audit_event(self, monkeypatch):
         req = MagicMock()
