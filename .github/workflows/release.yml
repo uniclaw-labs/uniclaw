@@ -111,6 +111,9 @@ jobs:
             | tar -xz gitleaks
           ./gitleaks detect --source . --redact --exit-code 1 --config .gitleaks.toml
 
+      - name: Release gate (secret age + audit chain)
+        run: python scripts/release_gate.py
+
       - name: Upload security reports
         if: always()
         uses: actions/upload-artifact@v7

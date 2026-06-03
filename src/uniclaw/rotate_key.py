@@ -23,7 +23,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from .secret_rotation import CLIENT_SECRET_VARS
+from .secret_rotation import CLIENT_SECRET_VARS, DEFAULT_STATE_FILENAME
 
 
 def _resolve_paths() -> tuple[Path, Path]:
@@ -61,8 +61,13 @@ def _rotate_jwt_secret(env_path: Path, key_path: Path) -> None:
     print("Rotating OAuth JWT signing secret...")
     print(f"  Env file:  {env_path}")
 
+    state_path = key_path.parent / DEFAULT_STATE_FILENAME
     try:
-        _, written = rotate_jwt_secret(env_path, key_path if key_path.exists() else None)
+        _, written = rotate_jwt_secret(
+            env_path,
+            key_path if key_path.exists() else None,
+            state_path=state_path,
+        )
     except RotationError as e:
         print(f"Error: {e}")
         sys.exit(1)
@@ -82,9 +87,10 @@ def _rotate_client_secret(env_path: Path, key_path: Path, client: str) -> None:
     print(f"Rotating client secret for '{client}'...")
     print(f"  Env file:  {env_path}")
 
+    state_path = key_path.parent / DEFAULT_STATE_FILENAME
     try:
         secret, env_var, written = rotate_client_secret(
-            env_path, client, key_path if key_path.exists() else None
+            env_path, client, key_path if key_path.exists() else None, state_path=state_path
         )
     except RotationError as e:
         print(f"Error: {e}")

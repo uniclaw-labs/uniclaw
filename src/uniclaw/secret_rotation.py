@@ -20,9 +20,11 @@ only decides *what* to rotate and *when*; all the mutation logic lives here.
 
 from __future__ import annotations
 
+import json
 import os
 import secrets
 import tempfile
+import time
 from pathlib import Path
 
 from .crypto import encrypt_value, load_key
@@ -41,6 +43,10 @@ CLIENT_SECRET_VARS: dict[str, str] = {
 
 JWT_SECRET_VAR = "OAUTH_JWT_SECRET"
 _ENCRYPTED_SUFFIX = "_ENCRYPTED"
+
+# Records the epoch second each secret was last rotated. The release gate
+# (scripts/release_gate.py) reads it to enforce a maximum secret age.
+DEFAULT_STATE_FILENAME = "secret_rotation_state.json"
 
 
 class RotationError(Exception):
@@ -104,6 +110,45 @@ def _atomic_write(path: Path, content: str) -> None:
     os.replace(tmp, str(path))
 
 
+def load_rotation_state(state_path: str | Path) -> dict[str, int]:
+    """Return the recorded ``{var_name: last_rotated_epoch}`` map.
+
+    Returns an empty dict when the state file is absent or unreadable.
+    """
+    p = Path(state_path)
+    if not p.exists():
+        return {}
+    try:
+        data = json.loads(p.read_text())
+    except Exception:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): int(v) for k, v in data.items() if isinstance(v, (int, float))}
+
+
+def record_rotation(
+    state_path: str | Path,
+    var_name: str,
+    ts: int | None = None,
+) -> None:
+    """Record that ``var_name`` was rotated at ``ts`` (default now)."""
+    p = Path(state_path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    state = load_rotation_state(p)
+    state[var_name] = int(ts if ts is not None else time.time())
+    fd, tmp = tempfile.mkstemp(dir=str(p.parent), prefix=".rot_")
+    try:
+        os.write(fd, (json.dumps(state, sort_keys=True, indent=2) + "\n").encode())
+        os.fchmod(fd, 0o600)
+        os.close(fd)
+    except BaseException:
+        os.close(fd)
+        os.unlink(tmp)
+        raise
+    os.replace(tmp, str(p))
+
+
 def set_env_secret(
     env_path: str | Path,
     var_name: str,
@@ -165,10 +210,13 @@ def set_env_secret(
 def rotate_jwt_secret(
     env_path: str | Path,
     key_path: str | Path | None = None,
+    state_path: str | Path | None = None,
 ) -> tuple[str, str]:
     """Rotate ``OAUTH_JWT_SECRET``. Returns ``(new_secret, written_var)``."""
     secret = generate_secret()
     written = set_env_secret(env_path, JWT_SECRET_VAR, secret, key_path)
+    if state_path is not None:
+        record_rotation(state_path, JWT_SECRET_VAR)
     return secret, written
 
 
@@ -176,6 +224,7 @@ def rotate_client_secret(
     env_path: str | Path,
     client: str,
     key_path: str | Path | None = None,
+    state_path: str | Path | None = None,
 ) -> tuple[str, str, str]:
     """Rotate one client's secret. Returns ``(new_secret, env_var, written_var)``."""
     var_name = CLIENT_SECRET_VARS.get(client)
@@ -184,4 +233,6 @@ def rotate_client_secret(
         raise RotationError(f"Unknown client '{client}'. Choose one of: {known}")
     secret = generate_secret()
     written = set_env_secret(env_path, var_name, secret, key_path)
+    if state_path is not None:
+        record_rotation(state_path, var_name)
     return secret, var_name, written

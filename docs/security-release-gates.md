@@ -47,3 +47,30 @@ Use this checklist as a mandatory go/no-go gate before tagging a production rele
 - [ ] Store scanner outputs in release artifacts or CI logs.
 - [ ] Record security sign-off approver and date.
 - [ ] Document blocked items and follow-up issue links.
+
+## Gate H: Automated Release Gate (secret age + audit chain)
+
+Enforced automatically by [`scripts/release_gate.py`](../scripts/release_gate.py),
+wired into the `security-gates` job of `release.yml`. The gate fails the release
+when either condition holds:
+
+- a tracked secret is older than `SECRET_MAX_AGE_DAYS` (default 90), based on the
+  rotation timestamps written by `uniclaw.rotate_key` into
+  `secrets/secret_rotation_state.json`;
+- the hash-chained audit log (`secrets/audit.log`) fails integrity verification.
+
+When the rotation-state file or audit log is absent — as in a clean CI checkout
+that carries no deployment state — the corresponding check is skipped rather than
+failed, so the gate enforces only where there is state to verify.
+
+```bash
+# Run locally against a deployment's secret state before tagging:
+python scripts/release_gate.py \
+    --max-age-days 90 \
+    --secret-state secrets/secret_rotation_state.json \
+    --audit-log secrets/audit.log
+```
+
+- [ ] `python scripts/release_gate.py` exits 0 against the production secret state.
+- [ ] Any secret nearing `SECRET_MAX_AGE_DAYS` is rotated (see `scripts/rotation/`).
+

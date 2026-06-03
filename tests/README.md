@@ -48,6 +48,7 @@ tests/
 │   ├── test_main.py         # Startup lifecycle, provider registration
 │   ├── test_models.py       # Pydantic request/response model validation
 │   ├── test_registry.py     # VehicleRegistry: registration, lookup
+│   ├── test_release_gate.py # Release gate: secret age + audit-chain integrity
 │   ├── test_rotate_key.py   # Encryption key + JWT/client secret rotation CLI
 │   ├── test_security.py     # Security hardening (timing attacks, file perms)
 │   ├── test_formatters.py   # Structured logging formatter and redaction
@@ -252,6 +253,7 @@ tests/
 │   ├── test_main.py         # Startup lifecycle, provider registration
 │   ├── test_models.py       # Pydantic request/response model validation
 │   ├── test_registry.py     # VehicleRegistry: registration, lookup, multi-provider
+│   ├── test_release_gate.py # Release gate: secret age + audit-chain integrity
 │   ├── test_rotate_key.py   # Encryption key + JWT/client secret rotation CLI
 │   ├── test_security.py     # Security hardening (timing attacks, non-root, file perms)
 │   ├── test_formatters.py   # Structured logging formatter and redaction filter tests
