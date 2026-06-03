@@ -73,7 +73,8 @@ tests/
 ├── extensions/              # Unit: voice assistants + command router (489 tests)
 │   ├── test_alexa.py
 │   ├── test_google_home.py
-│   └── test_command_router.py
+│   ├── test_command_router.py
+│   └── test_confirm_buttons.py # Command-router owner-confirm button flow
 │
 ├── functional/              # Functional: full HTTP path, mock provider only (26 tests)
 │   ├── conftest.py          # functional_app_client, make_fake_provider factory
@@ -477,6 +478,15 @@ These tests mock the vehicle API calls (the extensions make HTTP requests to the
 - **Health endpoint** — Liveness and readiness checks
 - **Session management** — Per-user session state, menu navigation, timeouts
 - **Multi-vehicle flow** — Vehicle selection across multiple providers
+
+### Confirm-Button Tests
+
+`tests/extensions/test_confirm_buttons.py` covers the owner-confirm human-in-the-loop gate for sensitive writes:
+
+- **`ConfirmRenderer` discovery** — Auto-discovered channel adapters (Telegram, Slack, Discord) plus the universal numbered-text fallback
+- **Native rendering** — Channel-native interactive payloads (Telegram inline keyboard, Slack Block Kit, Discord components)
+- **Reply parsing** — Button `callback_data` and typed confirm/cancel keyword decisions
+- **Confirm-button gate** — `ENABLE_CONFIRM_BUTTONS` flow: create intent → render → confirm approves+executes, cancel/foreign-intent rejects without executing
 
 ## Cross-Provider Contract Tests
 

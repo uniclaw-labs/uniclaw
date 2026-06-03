@@ -19,7 +19,7 @@ import httpx
 from fastapi import FastAPI, Request, Response
 from pydantic import BaseModel
 
-from . import formatter, router
+from . import channels, formatter, router
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +28,29 @@ app = FastAPI(title="UniClaw Command Router", version="1.0.0")
 VEHICLE_SERVICE_URL = os.environ.get("VEHICLE_SERVICE_URL", "http://vehicle-service:8100")
 OAUTH_COMMAND_ROUTER_CLIENT_ID = os.environ.get("OAUTH_COMMAND_ROUTER_CLIENT_ID", "")
 OAUTH_COMMAND_ROUTER_CLIENT_SECRET = os.environ.get("OAUTH_COMMAND_ROUTER_CLIENT_SECRET", "")
+
+# ── Confirm buttons (owner_confirm / step_up writes) ─────────────────
+# Opt-in human-in-the-loop gate. When enabled, writes the policy engine
+# escalates beyond ``auto`` render a channel-native Confirm/Cancel surface and
+# wait for the next user turn before the approve+execute handshake runs.
+ENABLE_CONFIRM_BUTTONS = os.environ.get("ENABLE_CONFIRM_BUTTONS", "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+# Active channel slug used to select a native confirm renderer; blank → text.
+CONFIRM_CHANNEL = os.environ.get("CONFIRM_CHANNEL", "").strip().lower()
+
+# Human-readable action labels for confirmation prompts.
+_ACTION_LABELS = {
+    router.LOCK: "lock",
+    router.UNLOCK: "unlock",
+    router.CLIMATE_START: "climate start",
+    router.CLIMATE_STOP: "climate stop",
+    router.CHARGE_START: "charge start",
+    router.CHARGE_STOP: "charge stop",
+}
 
 # ── Proxy mode (gemma) ──────────────────────────────────────────────
 # When AI_MODE=gemma, forward requests to Ollama after stripping tools.
@@ -499,8 +522,178 @@ def _response_payload(resp: httpx.Response) -> Any:
         return resp.text
 
 
+def _create_write_intent(command: str, vehicle_id: str) -> tuple[bool, int | None, str, str, Any]:
+    """Create a confirmation intent for a sensitive write.
+
+    Returns ``(ok, status_code, intent_id, policy, detail)``. The intent is left
+    pending — ``_approve_and_execute_intent`` performs the approve + execute step
+    once the owner confirms.
+    """
+    token = _get_oauth_access_token(require_write=True)
+    if not token:
+        return False, 401, "", "", {"detail": "Command Router OAuth write token unavailable"}
+
+    confirmation_action = _confirmation_action_for_command(command)
+    _, _, api_body = router.build_api_call(command, vehicle_id, VEHICLE_SERVICE_URL)
+    headers = {"Authorization": f"Bearer {token}"}
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.post(
+                f"{VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/intent",
+                json={"action": confirmation_action, "params": api_body or {}},
+                headers=headers,
+            )
+            if not 200 <= resp.status_code < 300:
+                return False, resp.status_code, "", "", _response_payload(resp)
+            payload = resp.json()
+            intent_id = str(payload.get("intent_id") or "")
+            policy = str(payload.get("policy") or "")
+            if not intent_id or not policy:
+                return False, 502, "", "", {"detail": "Confirmation intent response was incomplete"}
+            return True, resp.status_code, intent_id, policy, payload
+    except Exception as exc:  # pragma: no cover - defensive runtime path
+        logger.warning("Vehicle intent creation failed: %s", exc)
+        return False, None, "", "", {"detail": str(exc)}
+
+
+def _approve_and_execute_intent(
+    command: str, vehicle_id: str, intent_id: str, policy: str
+) -> tuple[bool, int | None, Any]:
+    """Approve an existing intent and run the gated write command."""
+    token = _get_oauth_access_token(require_write=True)
+    if not token:
+        return False, 401, {"detail": "Command Router OAuth write token unavailable"}
+
+    method, url, api_body = router.build_api_call(command, vehicle_id, VEHICLE_SERVICE_URL)
+    if method != "POST":
+        return False, 502, {"detail": f"Unsupported write method: {method}"}
+
+    headers = {"Authorization": f"Bearer {token}"}
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            approve_resp = client.post(
+                f"{VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/intent/{intent_id}/approve",
+                json={"approval_method": policy},
+                headers=headers,
+            )
+            if not 200 <= approve_resp.status_code < 300:
+                return False, approve_resp.status_code, _response_payload(approve_resp)
+            confirm_token = str(approve_resp.json().get("confirm_token") or "")
+            if not confirm_token:
+                return False, 502, {"detail": "Confirmation approval response was incomplete"}
+
+            headers = {**headers, "X-Confirm-Token": confirm_token}
+            command_resp = client.post(url, json=api_body, headers=headers)
+            payload = _response_payload(command_resp)
+            return 200 <= command_resp.status_code < 300, command_resp.status_code, payload
+    except Exception as exc:  # pragma: no cover - defensive runtime path
+        logger.warning("Vehicle write approve/execute failed: %s", exc)
+        return False, None, {"detail": str(exc)}
+
+
+def _vehicle_label(session: dict) -> str:
+    return str(session.get("vehicle_name") or "your vehicle")
+
+
+def _confirm_prompt_text(payload: dict) -> str:
+    """User-facing confirm text, always carrying reply instructions.
+
+    Native button payloads may not render on every channel, so a typed-reply
+    hint is appended unless the text already explains how to respond.
+    """
+    base = str(payload.get("text") or payload.get("content") or "").strip()
+    instruction = "Reply 'confirm' to proceed or 'cancel' to abort."
+    if not base:
+        return instruction
+    if "reply" in base.lower():
+        return base
+    return f"{base}\n{instruction}"
+
+
+def _make_confirm_response(payload: dict) -> dict:
+    """Build the chat response for a pending confirmation.
+
+    The structured channel-native payload is attached under ``uniclaw_confirm``
+    for channel adapters that can render it; the visible text is the fallback.
+    """
+    response = _make_text_response(_confirm_prompt_text(payload))
+    response["uniclaw_confirm"] = payload
+    return response
+
+
+def _begin_confirm_flow(command: str, session: dict) -> dict:
+    """Create a confirmation intent and render a Confirm/Cancel surface."""
+    vehicle_id = session["vehicle_id"]
+    ok, status_code, intent_id, policy, detail = _create_write_intent(command, vehicle_id)
+    if not ok:
+        return _write_result_response(command, session, False, status_code, detail)
+
+    if policy == "auto":
+        # Policy does not require owner confirmation — execute immediately.
+        ex_ok, ex_status, ex_payload = _approve_and_execute_intent(
+            command, vehicle_id, intent_id, policy
+        )
+        return _write_result_response(command, session, ex_ok, ex_status, ex_payload)
+
+    session["pending_confirm"] = {
+        "intent_id": intent_id,
+        "command": command,
+        "vehicle_id": vehicle_id,
+        "policy": policy,
+    }
+    payload = channels.render_confirm(
+        CONFIRM_CHANNEL,
+        intent_id,
+        _ACTION_LABELS.get(command, command),
+        _vehicle_label(session),
+    )
+    return _make_confirm_response(payload)
+
+
+def _handle_pending_confirm(user_text: str, session: dict) -> dict | None:
+    """Resolve a pending confirmation from the next user turn.
+
+    Returns a response when the reply is a confirm/cancel decision, or ``None``
+    when it is not (so normal command parsing proceeds).
+    """
+    pending = session.get("pending_confirm")
+    if not pending:
+        return None
+
+    decision = channels.parse_confirm_reply(user_text, CONFIRM_CHANNEL)
+    if decision is None:
+        return None
+
+    menu_text = _menu_text_for_session(session)
+    # Button callbacks carry the intent id; reject stale or mismatched ones.
+    if decision.intent_id and decision.intent_id != pending["intent_id"]:
+        session.pop("pending_confirm", None)
+        return _make_text_response(
+            "That confirmation no longer matches a pending command. Please try again.\n\n"
+            + menu_text
+        )
+
+    session.pop("pending_confirm", None)
+    if decision.decision == channels.CANCEL:
+        return _make_text_response("Command cancelled.\n\n" + menu_text)
+
+    command = pending["command"]
+    ok, status_code, payload = _approve_and_execute_intent(
+        command, pending["vehicle_id"], pending["intent_id"], pending["policy"]
+    )
+    return _write_result_response(command, session, ok, status_code, payload)
+
+
 def _handle_write_command(command: str, session: dict) -> dict:
+    if ENABLE_CONFIRM_BUTTONS and _confirmation_action_for_command(command):
+        return _begin_confirm_flow(command, session)
     ok, status_code, payload = _execute_vehicle_write_command(command, session["vehicle_id"])
+    return _write_result_response(command, session, ok, status_code, payload)
+
+
+def _write_result_response(
+    command: str, session: dict, ok: bool, status_code: int | None, payload: Any
+) -> dict:
     menu_text = _menu_text_for_session(session)
     if ok:
         if command in (router.LOCK, router.UNLOCK):
@@ -1336,6 +1529,11 @@ async def _handle_gemma_hybrid(body: dict) -> Response | dict:
     # No vehicle selected yet
     if "vehicle_id" not in session:
         return _handle_first_interaction(session)
+
+    # Pending owner confirmation? Resolve confirm/cancel before normal parsing.
+    confirm_result = _handle_pending_confirm(user_text, session)
+    if confirm_result is not None:
+        return confirm_result
 
     # Try deterministic command matching first
     command = router.parse_command(user_text, powerwall_mode=_is_powerwall_session(session))
