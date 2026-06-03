@@ -43,6 +43,7 @@ os.environ.setdefault("OAUTH_COMMAND_ROUTER_CLIENT_SECRET", "command-router-test
 os.environ.setdefault("OAUTH_DESKTOP_CLIENT_ID", "desktop-test")
 os.environ.setdefault("OAUTH_DESKTOP_CLIENT_SECRET", "desktop-test-secret")
 
+
 def _make_read_token() -> str:
     from uniclaw.oauth import create_access_token
 

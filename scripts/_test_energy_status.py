@@ -1,4 +1,5 @@
 """Quick test: call get_vehicle_status for the Powerwall and print energy."""
+
 import asyncio
 import json
 import os
@@ -24,9 +25,13 @@ def dec(enc, plain):
 
 
 token = dec(getattr(s, "tesla_access_token_encrypted", ""), getattr(s, "tesla_access_token", ""))
-refresh = dec(getattr(s, "tesla_refresh_token_encrypted", ""), getattr(s, "tesla_refresh_token", ""))
+refresh = dec(
+    getattr(s, "tesla_refresh_token_encrypted", ""), getattr(s, "tesla_refresh_token", "")
+)
 client_id = dec(getattr(s, "tesla_client_id_encrypted", ""), getattr(s, "tesla_client_id", ""))
-client_secret = dec(getattr(s, "tesla_client_secret_encrypted", ""), getattr(s, "tesla_client_secret", ""))
+client_secret = dec(
+    getattr(s, "tesla_client_secret_encrypted", ""), getattr(s, "tesla_client_secret", "")
+)
 region = getattr(s, "tesla_fleet_region", "NA")
 
 print("access_token present:", bool(token))
@@ -57,6 +62,7 @@ async def main():
     except Exception as ex:
         print("ERROR:", type(ex).__name__, ex)
         import traceback
+
         traceback.print_exc()
 
 

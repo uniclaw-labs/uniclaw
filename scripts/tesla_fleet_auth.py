@@ -21,6 +21,7 @@ API_TOKEN = sys.argv[2] if len(sys.argv) > 2 else ""
 ENV_FILE = Path(sys.argv[3]) if len(sys.argv) > 3 else Path(".env")
 CALLBACK_TIMEOUT = 300  # seconds
 
+
 def api_get(path):
     req = urllib.request.Request(
         f"{API_BASE}{path}",
@@ -28,6 +29,7 @@ def api_get(path):
     )
     with urllib.request.urlopen(req, timeout=10) as r:
         return json.loads(r.read())
+
 
 def api_post(path, body):
     data = json.dumps(body).encode()
@@ -43,13 +45,17 @@ def api_post(path, body):
     with urllib.request.urlopen(req, timeout=15) as r:
         return json.loads(r.read())
 
+
 def upsert_env(key, value, env_path):
     import re
+
     text = env_path.read_text()
     enc_key = key + "_ENCRYPTED"
     text = re.sub(
         rf"^{re.escape(enc_key)}=.*\n(# {re.escape(key)} removed[^\n]*\n)?",
-        "", text, flags=re.MULTILINE,
+        "",
+        text,
+        flags=re.MULTILINE,
     )
     pattern = rf"^{re.escape(key)}=.*$"
     replacement = f"{key}={value}"
@@ -59,6 +65,7 @@ def upsert_env(key, value, env_path):
         text = text.rstrip("\n") + "\n" + replacement + "\n"
     env_path.write_text(text)
 
+
 def open_browser(url):
     if sys.platform == "darwin":
         subprocess.run(["open", url], check=False)
@@ -66,6 +73,7 @@ def open_browser(url):
         subprocess.run(["xdg-open", url], check=False)
     else:
         subprocess.run(["start", url], shell=True, check=False)
+
 
 def main():
     # Check if already authenticated with a user token *and* has vehicles
@@ -76,11 +84,12 @@ def main():
             # but has no vehicles until the user PKCE flow completes)
             vehicles_resp = api_get("/vehicles")
             tesla_vehicles = [
-                v for v in vehicles_resp.get("vehicles", [])
-                if v.get("provider") == "tesla_fleet"
+                v for v in vehicles_resp.get("vehicles", []) if v.get("provider") == "tesla_fleet"
             ]
             if tesla_vehicles:
-                print(f"  ✓ Tesla Fleet API: already authenticated ({len(tesla_vehicles)} vehicle(s))")
+                print(
+                    f"  ✓ Tesla Fleet API: already authenticated ({len(tesla_vehicles)} vehicle(s))"
+                )
                 return 0
     except Exception:
         pass
@@ -143,7 +152,9 @@ def main():
 
     # Exchange code for tokens
     try:
-        result = api_post("/providers/tesla_fleet/auth/oauth/callback", {"callback_url": callback_url})
+        result = api_post(
+            "/providers/tesla_fleet/auth/oauth/callback", {"callback_url": callback_url}
+        )
     except Exception as e:
         print(f"  ✗ Token exchange failed: {e}")
         return 1
@@ -168,6 +179,7 @@ def main():
         print("    (Add these to your .env)")
 
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

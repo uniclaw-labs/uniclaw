@@ -9,6 +9,7 @@ Three modes (tried in order):
 Run from the repo root:
     python scripts/test_fleet_products.py
 """
+
 import asyncio
 import json
 import sys
@@ -59,7 +60,9 @@ async def test_products(access_token: str, region: str, label: str) -> None:
     for p in products:
         energy_site_id = p.get("energy_site_id")
         if energy_site_id:
-            print(f"  [ENERGY] site_id={energy_site_id}  type={p.get('resource_type')}  name={p.get('site_name')}")
+            print(
+                f"  [ENERGY] site_id={energy_site_id}  type={p.get('resource_type')}  name={p.get('site_name')}"
+            )
         else:
             print(f"  [CAR]    id={p.get('id')}  vin={p.get('vin')}  name={p.get('display_name')}")
 
@@ -94,6 +97,7 @@ async def main() -> None:
 
     # Mode 3: partner token (expected to return 0)
     import httpx
+
     client_id = settings.get_tesla_client_id()
     client_secret = settings.get_tesla_client_secret()
     fleet_base = FLEET_BASES.get(region, FLEET_BASES["na"])
@@ -199,9 +203,13 @@ async def main() -> None:
         for p in products:
             energy_site_id = p.get("energy_site_id")
             if energy_site_id:
-                print(f"  [ENERGY] site_id={energy_site_id}  type={p.get('resource_type')}  name={p.get('site_name')}")
+                print(
+                    f"  [ENERGY] site_id={energy_site_id}  type={p.get('resource_type')}  name={p.get('site_name')}"
+                )
             else:
-                print(f"  [CAR]    id={p.get('id')}  vin={p.get('vin')}  name={p.get('display_name')}")
+                print(
+                    f"  [CAR]    id={p.get('id')}  vin={p.get('vin')}  name={p.get('display_name')}"
+                )
         print()
         print("RESULT: partner token CAN see products — no user OAuth needed!")
 

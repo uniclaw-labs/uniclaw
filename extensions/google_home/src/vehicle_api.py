@@ -24,8 +24,7 @@ _VALID_ID = re.compile(r"^[a-zA-Z0-9_\-]+$")
 
 
 class _OAuthTokenManager:
-    """Fetches and refreshes OAuth2 client credentials tokens asynchronously.
-    """
+    """Fetches and refreshes OAuth2 client credentials tokens asynchronously."""
 
     def __init__(self) -> None:
         self._token: str = ""

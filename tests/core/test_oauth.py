@@ -664,9 +664,7 @@ class TestTokenRevocation:
         assert (await app_client.get("/vehicles", headers=header)).status_code == 200
 
         jti = _decode(token)["jti"]
-        rev = await app_client.post(
-            "/oauth/revoke", headers=WRITE_AUTH_HEADER, json={"jti": jti}
-        )
+        rev = await app_client.post("/oauth/revoke", headers=WRITE_AUTH_HEADER, json={"jti": jti})
         assert rev.status_code == 200
         assert (await app_client.get("/vehicles", headers=header)).status_code == 401
 
@@ -703,4 +701,3 @@ class TestTokenExpiry:
         token = create_access_token("c", ["vehicles:read"], _JWT_SECRET, expires_in=120)
         payload = _decode(token)
         assert payload["exp"] - payload["iat"] == 120
-

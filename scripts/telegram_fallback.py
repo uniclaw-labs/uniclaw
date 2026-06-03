@@ -34,7 +34,9 @@ TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_ALLOWED_USER", "")
 VEHICLE_API_BASE = os.environ.get("VEHICLE_SERVICE_URL", "http://127.0.0.1:8100")
 ZEROCLAW_API_BASE = os.environ.get("ZEROCLAW_API_BASE", "http://127.0.0.1:3000")
 ENV_FILE = Path(os.environ.get("ENV_FILE", str(INSTALL_DIR / ".env")))
-SECRETS_KEY_PATH = Path(os.environ.get("SECRETS_KEY_PATH", str(INSTALL_DIR / "secrets" / "encryption.key")))
+SECRETS_KEY_PATH = Path(
+    os.environ.get("SECRETS_KEY_PATH", str(INSTALL_DIR / "secrets" / "encryption.key"))
+)
 DEPLOY_MODE = os.environ.get("UNICLAW_DEPLOY_MODE", "local").strip().lower()
 
 _OAUTH_TOKEN = ""
@@ -235,7 +237,9 @@ def _vehicle_rows(payload):
 
 
 def _session_file() -> Path | None:
-    candidates = sorted(SESSION_DIR.glob("telegram_*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)
+    candidates = sorted(
+        SESSION_DIR.glob("telegram_*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True
+    )
     if not candidates:
         return None
     if TELEGRAM_CHAT_ID:
@@ -343,7 +347,12 @@ def _vehicle_label(row: dict) -> str:
 def _is_powerwall_row(row: dict) -> bool:
     model = str(row.get("model") or "").lower()
     rid = str(_vehicle_id(row) or "").lower()
-    return "powerwall" in model or "battery" in model or rid.startswith("tesla_pw_") or rid.startswith("energy_")
+    return (
+        "powerwall" in model
+        or "battery" in model
+        or rid.startswith("tesla_pw_")
+        or rid.startswith("energy_")
+    )
 
 
 def _fmt_num(value, digits: int = 2) -> str:
@@ -495,7 +504,9 @@ def _format_kia_status(row: dict, status: dict) -> str:
     battery = _pick(status, ["battery_percent", "battery"])
     ev_range = _pick(status, ["ev_range_miles", "range_miles", "range"])
     is_charging = bool(_pick(status, ["is_charging", "charging"]))
-    charge_eta = _fmt_charge_eta(_pick(status, ["charge_remaining_minutes", "remaining_charge_minutes"]))
+    charge_eta = _fmt_charge_eta(
+        _pick(status, ["charge_remaining_minutes", "remaining_charge_minutes"])
+    )
     charge_limits = status.get("charge_limits") if isinstance(status, dict) else None
     doors_locked = bool(_pick(status, ["doors_locked", "locked", "is_locked"]))
     doors = status.get("doors") if isinstance(status, dict) else None
@@ -514,7 +525,9 @@ def _format_kia_status(row: dict, status: dict) -> str:
 
     if battery is not None:
         if ev_range is not None:
-            lines.append(f"🔋 Battery: {round(float(battery))}% — {_fmt_miles(ev_range)} miles of range")
+            lines.append(
+                f"🔋 Battery: {round(float(battery))}% — {_fmt_miles(ev_range)} miles of range"
+            )
         else:
             lines.append(f"🔋 Battery: {round(float(battery))}%")
 
@@ -546,7 +559,7 @@ def _format_kia_status(row: dict, status: dict) -> str:
         lat = location.get("lat")
         lon = location.get("lon")
         if lat is not None and lon is not None:
-            maps_line = f"📍 Location: <a href=\"https://maps.google.com/?q={lat},{lon}\">Maps</a>"
+            maps_line = f'📍 Location: <a href="https://maps.google.com/?q={lat},{lon}">Maps</a>'
     lines.append(maps_line)
 
     if odometer is not None:
@@ -566,9 +579,7 @@ def _format_powerwall_status(row: dict, status: dict, include_menu: bool) -> str
     today = periods.get("today") or {}
 
     # site_name: prefer backend site.name, fall back to vehicle row name
-    site_name = str(
-        (site_meta or {}).get("name") or row.get("name") or "My Home"
-    )
+    site_name = str((site_meta or {}).get("name") or row.get("name") or "My Home")
     battery_percent = _pick(status, ["battery_percent", "battery"])
     home_load = (power or {}).get("home_load_kw")
     solar_kw = (power or {}).get("solar_kw")
@@ -628,7 +639,17 @@ def _format_powerwall_status(row: dict, status: dict, include_menu: bool) -> str
 
 
 def _format_generic_status(row: dict, status: dict) -> str:
-    battery = _pick(status, ["battery_percent", "battery", "battery_level", "soc", "state_of_charge", "battery_percentage"])
+    battery = _pick(
+        status,
+        [
+            "battery_percent",
+            "battery",
+            "battery_level",
+            "soc",
+            "state_of_charge",
+            "battery_percentage",
+        ],
+    )
     ev_range = _pick(status, ["ev_range_miles", "range_miles", "range", "distance_to_empty"])
     total_range = _pick(status, ["total_range_miles", "total_range"])
     fuel_range = _pick(status, ["fuel_range_miles", "fuel_range"])
@@ -713,7 +734,11 @@ def _powerwall_menu_response(row: dict, status: dict, text: str) -> str | None:
         if not vid:
             return "I could not resolve the selected vehicle."
         result = _api_request_json(f"/vehicles/{vid}/refresh", method="POST", body=None)
-        message = str(result.get("message") or "Refresh requested") if isinstance(result, dict) else "Refresh requested"
+        message = (
+            str(result.get("message") or "Refresh requested")
+            if isinstance(result, dict)
+            else "Refresh requested"
+        )
         return f"{message}\n\n{_format_powerwall_status(row, _api_request_json(f'/vehicles/{vid}/status'), include_menu=True)}"
     return None
 
@@ -820,8 +845,9 @@ def _handle_message(user_message: str) -> str:
 
         # Greetings always return the vehicle chooser so the user can select
         # their vehicle immediately.
-        if text in {"hi", "hello", "hey", "howdy", "hiya", "yo", "sup"} or \
-                (len(rows) > 1 and _is_status_command(text) and len(text.split()) == 1):
+        if text in {"hi", "hello", "hey", "howdy", "hiya", "yo", "sup"} or (
+            len(rows) > 1 and _is_status_command(text) and len(text.split()) == 1
+        ):
             return _vehicles_help(rows, header="UniClaw — choose a vehicle:")
 
         target, select_notice = _get_target_vehicle(rows, text)
@@ -846,7 +872,24 @@ def _handle_message(user_message: str) -> str:
 
         # Powerwall submenu (1-6/keywords) after explicit selection.
         if _is_powerwall_row(target) and _HAS_ACTIVE_SELECTION and not select_notice:
-            if text in {"1", "2", "3", "4", "5", "6", "current", "current power", "power", "today", "week", "month", "impact", "impact summary", "refresh", "refresh data"}:
+            if text in {
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6",
+                "current",
+                "current power",
+                "power",
+                "today",
+                "week",
+                "month",
+                "impact",
+                "impact summary",
+                "refresh",
+                "refresh data",
+            }:
                 pw_status = _api_request_json(f"/vehicles/{_vehicle_id(target)}/status")
                 pw_reply = _powerwall_menu_response(target, pw_status, text)
                 if pw_reply:
@@ -877,15 +920,16 @@ def _handle_message(user_message: str) -> str:
             if not vid:
                 return "I could not resolve the selected vehicle."
             result = _api_request_json(f"/vehicles/{vid}{suffix}", method=method, body=body)
-            message = str(result.get("message") or result.get("status") or "Command sent") if isinstance(result, dict) else "Command sent"
+            message = (
+                str(result.get("message") or result.get("status") or "Command sent")
+                if isinstance(result, dict)
+                else "Command sent"
+            )
             if select_notice:
                 return f"{select_notice}\n{message}"
             return message
 
-        return (
-            "I did not recognize that command.\n"
-            f"{_help_text(rows)}"
-        )
+        return f"I did not recognize that command.\n{_help_text(rows)}"
     except (HTTPError, URLError, TimeoutError, ValueError, json.JSONDecodeError, PermissionError):
         return "Trouble reaching your vehicle right now. Please try again shortly."
 
@@ -920,15 +964,41 @@ def _is_vehicle_command(text: str) -> bool:
     if t.isdigit():
         return True
     # Known single-word commands
-    if t in {"status", "lock", "unlock", "refresh", "menu", "help", "commands",
-             "0", "main", "current", "power", "today", "week", "month", "impact"}:
+    if t in {
+        "status",
+        "lock",
+        "unlock",
+        "refresh",
+        "menu",
+        "help",
+        "commands",
+        "0",
+        "main",
+        "current",
+        "power",
+        "today",
+        "week",
+        "month",
+        "impact",
+    }:
         return True
     # Multi-word commands
-    if any(t.startswith(p) for p in (
-        "start charg", "stop charg", "start clim", "stop clim",
-        "select ", "use ", "vehicle ", "status ",
-        "refresh data", "current power", "impact summary",
-    )):
+    if any(
+        t.startswith(p)
+        for p in (
+            "start charg",
+            "stop charg",
+            "start clim",
+            "stop clim",
+            "select ",
+            "use ",
+            "vehicle ",
+            "status ",
+            "refresh data",
+            "current power",
+            "impact summary",
+        )
+    ):
         return True
     # Single-word inputs: always handle locally — ZeroClaw NLP is useless for bare words.
     # _handle_message will either match a vehicle name/provider or show help.

@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import json
 import os
-import time
 import sys
+import time
 from pathlib import Path
 
 INSTALL_DIR = Path(os.environ.get("INSTALL_DIR", "."))
@@ -43,7 +43,9 @@ def main() -> int:
         return 0
 
     offsets: dict[str, int] = _read_json(OFFSETS_FILE, {})
-    summary = _read_json(SUMMARY_FILE, {"total_suppressed": 0, "by_channel": {}, "last_updated": None})
+    summary = _read_json(
+        SUMMARY_FILE, {"total_suppressed": 0, "by_channel": {}, "last_updated": None}
+    )
 
     while True:
         try:
