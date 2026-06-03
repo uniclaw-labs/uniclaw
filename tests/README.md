@@ -464,6 +464,8 @@ These tests mock the vehicle API calls (the extensions make HTTP requests to the
 `tests/extensions/test_command_router.py` covers the command mode extension, which provides a numbered menu system with no LLM dependency. Test classes cover:
 
 - **`parse_command`** — Input parsing for numbered menu selections and free-text commands
+- **`classify`** — Confidence-scored intent classification with prompt-injection resistance (injected writes never execute; conflicting writes flagged ambiguous)
+- **`resolve_vehicle`** — Fuzzy single-vehicle resolution from free text
 - **`build_api_call`** — Translating menu selections into vehicle API calls
 - **`format_status`** — Formatting vehicle status responses for display
 - **`format_location`** — Formatting location data with map links
