@@ -41,7 +41,7 @@ uniclaw/
       channel_oauth.py      # Channel OAuth2 client implementations
       encrypt.py            # CLI tool to encrypt secrets in .env
       migrate_secrets.py    # CLI tool to migrate plaintext secrets at setup
-      validators/           # Readiness validators (vehicles, channels, security)
+      validators/           # Readiness validators (vehicles, channels, network, security)
       logging/              # Structured logging (JSON + console formatters)
     providers/              # Vehicle provider implementations (peer package)
       _utils.py             # Shared helpers (safe_float, safe_int, km_to_miles)

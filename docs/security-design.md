@@ -77,6 +77,9 @@ The design below maps each layer to the threats it addresses.
 - **OAuth2 client-credentials only.** The legacy static `VEHICLE_API_TOKEN` is
   removed. Every caller (ZeroClaw, command-router, Alexa, Google Home, desktop)
   authenticates with a `client_id` + `client_secret` and receives a signed JWT.
+- **Agent containment.** ZeroClaw is read-only (`vehicles:read`, `providers:read`).
+  Command Router uses separate credentials for vehicle writes and must complete
+  confirmation-token handshakes before physical commands.
 - **15-minute JWT expiry** with silent machine-to-machine refresh. Shorter expiry
   shrinks the usable window of a leaked token (T5). It does **not** defend against
   a leaked secret (T6) — that is what revocation and rotation are for.

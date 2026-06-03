@@ -11,6 +11,7 @@ from os import environ as env_dict
 
 from uniclaw.validators.base import CheckResult, ReadinessCheck
 from uniclaw.validators.channels import get_channel_validators
+from uniclaw.validators.network import get_network_validators
 from uniclaw.validators.security import get_security_validators
 from uniclaw.validators.vehicles import VehicleProviderReadinessCheck
 
@@ -44,6 +45,7 @@ def get_all_validators() -> list[ReadinessCheck]:
         VehicleProviderReadinessCheck(),
     ]
     validators.extend(get_channel_validators())
+    validators.extend(get_network_validators())
     validators.extend(get_security_validators())
     return validators
 

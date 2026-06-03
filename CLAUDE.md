@@ -130,7 +130,9 @@ The CI scan uses `--config .gitleaks.toml` exclusively — there is no fallback 
 supported method. Orchestrators and clients exchange `OAUTH_<NAME>_CLIENT_ID` +
 `OAUTH_<NAME>_CLIENT_SECRET` (decrypting the `*_ENCRYPTED` form with the Fernet
 key when needed) for a scoped, short-lived JWT at `POST /oauth/token`. There is
-no static `VEHICLE_API_TOKEN`.
+no static `VEHICLE_API_TOKEN`. ZeroClaw is read-only (`vehicles:read`,
+`providers:read`); Command Router owns command/gemma vehicle writes with its
+separate `vehicles:read` + `vehicles:write` OAuth client and confirmation tokens.
 
 ## CI Pipeline
 

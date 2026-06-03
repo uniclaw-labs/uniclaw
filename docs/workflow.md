@@ -247,7 +247,9 @@ flowchart LR
 ## 6. OAuth2 Token Issuance
 
 Every service client (ZeroClaw, Alexa, Google Home, Command Router, Desktop)
-authenticates to the Vehicle Service using Client Credentials grant.
+authenticates to the Vehicle Service using Client Credentials grant. ZeroClaw
+is issued read-only scopes; Command Router is the write-capable vehicle client
+for command/gemma AI flows.
 
 ```mermaid
 sequenceDiagram
@@ -278,6 +280,15 @@ sequenceDiagram
 | `vehicles:write` | All `POST` vehicle commands (lock, unlock, climate, charge) |
 | `providers:read` | `GET /providers`, `GET /providers/{id}/auth/status` |
 | `providers:write` | `POST /providers/{id}/auth/*` |
+
+**Built-in client scope split:**
+
+| Client | Scopes | Notes |
+|--------|--------|-------|
+| ZeroClaw | `vehicles:read`, `providers:read` | May read vehicle/provider state only |
+| Command Router | `vehicles:read`, `vehicles:write` | Executes command/gemma writes and confirmation-token handshakes |
+| Desktop | all scopes | User-facing management and provider auth |
+| Alexa / Google Home | `vehicles:read`, `vehicles:write` | Voice command extensions |
 
 OAuth2 client credentials are the only supported authentication method. There
 is no static super-token — every caller exchanges its `client_id` +
@@ -431,11 +442,11 @@ flowchart TD
 
 | Mode | How it works |
 |------|-------------|
-| `command` | Pure string matching — no AI. Maps numbered replies and keywords to REST calls. Deterministic, private, offline-capable. |
+| `command` | Pure string matching — no AI. Maps numbered replies and keywords to REST calls. Deterministic, private, offline-capable. Writes are executed by Command Router with its own OAuth client and confirmation tokens. |
 | `anthropic` | Claude LLM with `http_request` tool. Understands natural language, handles multi-vehicle selection. |
 | `openai` | GPT-4 / GPT-4o with `http_request` tool. |
 | `google` | Gemini with `http_request` tool. |
-| `gemma` | Routes through Ollama (local inference). Command Router strips JSON Schema union types that Ollama cannot parse. |
+| `gemma` | Routes through Ollama (local inference). Command Router strips JSON Schema union types that Ollama cannot parse and keeps vehicle writes inside the router-owned OAuth client. |
 
 **ZeroClaw channel config files** (`zeroclaw/config.<channel>.toml.tmpl`):
 Telegram, WhatsApp (personal + Business API), Discord, Slack, Mattermost,
