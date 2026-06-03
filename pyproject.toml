@@ -10,6 +10,7 @@ dependencies = [
     "pydantic-settings>=2.14.1",
     "pytz>=2026.2",
     "cryptography>=48.0.0",
+    "keyring>=25.7.0",
     "slowapi>=0.1.9",
     # Vehicle provider libraries
     "bimmer-connected>=0.17.4",

@@ -337,10 +337,11 @@ class Settings(BaseSettings):
         return decrypt_value(encrypted_value, key)
 
     def _get_or_decrypt(self, plain: str, encrypted: str, name: str, required: bool = False) -> str:
-        if plain:
-            return plain
-        if encrypted:
-            return self._decrypt(encrypted)
+        from .secret_resolver import resolve_secret
+
+        value = resolve_secret(name, encrypted=encrypted, plain=plain, decrypt=self._decrypt)
+        if value:
+            return value
         if required:
             raise ValueError(f"Set {name} or {name}_ENCRYPTED in your .env")
         return ""

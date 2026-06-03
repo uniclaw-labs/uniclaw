@@ -32,6 +32,7 @@ uniclaw/
       models.py             # Pydantic request/response models
       errors.py             # Exception classes (AuthError, RateError, etc.)
       crypto.py             # Fernet encryption helpers
+      secret_resolver.py    # Secret lookup chain: keyring -> Fernet -> plaintext
       oauth.py              # OAuth2 authorization server (JWT + scoped tokens)
       channel_oauth.py      # Channel OAuth2 client implementations
       encrypt.py            # CLI tool to encrypt secrets in .env
