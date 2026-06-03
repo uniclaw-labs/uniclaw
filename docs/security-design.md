@@ -83,7 +83,10 @@ The design below maps each layer to the threats it addresses.
 - **`jti` claim + in-memory revocation.** Every JWT carries a unique id. A
   revocation store allows instant kill of a single token (`revoke <jti>`) or all
   tokens for a client (`revoke --client zeroclaw`). This is the real "expire now"
-  control; expiry length is a coarse backstop.
+  control; expiry length is a coarse backstop. The kill switch is exposed as an
+  admin endpoint, `POST /oauth/revoke` (requires the `providers:write` scope),
+  accepting `{"jti": ...}` and/or `{"client_id": ...}`. Client revocation records
+  a monotonic cutoff so every token issued at or before that instant is rejected.
 - **bcrypt-hashed client secrets** (rounds=12), never stored in plaintext.
 
 ### Layer 3 — Per-action authorization  *(T3, T4)*

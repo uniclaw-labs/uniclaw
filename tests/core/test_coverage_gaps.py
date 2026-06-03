@@ -608,6 +608,7 @@ class TestVerifyTokenDirect:
         req.app.state.oauth_client_registry = (
             build_client_registry(app_settings) if oauth_registry_set else None
         )
+        req.app.state.revocation_store = None
         return req
 
     async def test_valid_jwt_returns_registry(self):

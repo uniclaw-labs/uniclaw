@@ -24,6 +24,7 @@ from .errors import (
 from .logging import configure_logging, get_logger
 from .oauth import build_client_registry
 from .registry import ProviderNotFoundError, VehicleNotFoundError, VehicleRegistry
+from .revocation import RevocationStore
 from .routes.channels import router as channels_router
 from .routes.health import router as health_router
 from .routes.oauth import router as oauth_router
@@ -118,6 +119,7 @@ async def startup():
     app.state.settings = settings
     app.state.registry = registry
     app.state.oauth_client_registry = _oauth_client_registry
+    app.state.revocation_store = RevocationStore()
     app.state.oauth_states = {}
     app.state.oauth_states_lock = asyncio.Lock()
     app.state.channel_oauth_registry = _channel_oauth_registry

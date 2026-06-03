@@ -227,6 +227,7 @@ def functional_app_client():
         from uniclaw.channel_oauth import build_channel_oauth_registry
         from uniclaw.main import app
         from uniclaw.oauth import build_client_registry
+        from uniclaw.revocation import RevocationStore as _RevocationStore
 
         # Disable rate limiter
         try:
@@ -244,6 +245,7 @@ def functional_app_client():
         app.state.settings = main_mod.settings
         app.state.registry = registry
         app.state.oauth_client_registry = main_mod._oauth_client_registry
+        app.state.revocation_store = _RevocationStore()
         app.state.oauth_states = {}
         app.state.oauth_states_lock = asyncio.Lock()
         app.state.channel_oauth_registry = main_mod._channel_oauth_registry

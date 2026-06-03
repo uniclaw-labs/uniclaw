@@ -19,6 +19,7 @@ Security notes:
 """
 
 import time
+import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -26,6 +27,7 @@ import bcrypt
 import jwt
 
 from .logging import get_logger
+from .revocation import RevocationStore
 
 logger = get_logger(__name__)
 
@@ -57,6 +59,8 @@ class TokenPayload:
     client_id: str
     scopes: list[str]
     exp: int
+    jti: str = ""
+    iat: int = 0
 
 
 # ── Client registry ──────────────────────────────────────────────────
@@ -106,7 +110,11 @@ def create_access_token(
     jwt_secret: str,
     expires_in: int = TOKEN_EXPIRY_SECONDS,
 ) -> str:
-    """Sign and return a JWT access token."""
+    """Sign and return a JWT access token.
+
+    Every token carries a unique ``jti`` so it can be individually revoked
+    (see ``RevocationStore``).
+    """
     now = int(time.time())
     payload = {
         "sub": client_id,
@@ -115,23 +123,35 @@ def create_access_token(
         "aud": JWT_AUDIENCE,
         "iat": now,
         "exp": now + expires_in,
+        "jti": uuid.uuid4().hex,
     }
     return jwt.encode(payload, jwt_secret, algorithm="HS256")
 
 
-def verify_access_token(token: str, jwt_secret: str) -> TokenPayload:
+def verify_access_token(
+    token: str, jwt_secret: str, revocation: RevocationStore | None = None
+) -> TokenPayload:
     """Decode and verify a JWT access token.
 
-    Raises jwt.InvalidTokenError on any failure (expired, bad sig, etc.).
+    Raises jwt.InvalidTokenError on any failure (expired, bad sig, revoked).
+    When ``revocation`` is provided, a token whose ``jti`` has been revoked, or
+    whose client has a cutoff at/after its ``iat``, is rejected as invalid.
     """
     payload = jwt.decode(
         token, jwt_secret, algorithms=["HS256"], audience=JWT_AUDIENCE, issuer=JWT_ISSUER
     )
-    return TokenPayload(
+    result = TokenPayload(
         client_id=payload["sub"],
         scopes=payload.get("scopes", []),
         exp=payload["exp"],
+        jti=payload.get("jti", ""),
+        iat=int(payload.get("iat", 0)),
     )
+    if revocation is not None and revocation.is_revoked(
+        jti=result.jti, client_id=result.client_id, iat=result.iat
+    ):
+        raise jwt.InvalidTokenError("Token has been revoked")
+    return result
 
 
 # ── Scope enforcement ─────────────────────────────────────────────────

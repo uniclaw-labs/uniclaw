@@ -44,7 +44,8 @@ async def verify_token(request: Request) -> VehicleRegistry:
     if request.app.state.oauth_client_registry is not None:
         try:
             jwt_secret = settings.get_oauth_jwt_secret()
-            verify_access_token(token, jwt_secret)
+            revocation = getattr(request.app.state, "revocation_store", None)
+            verify_access_token(token, jwt_secret, revocation)
             return registry
         except jwt.ExpiredSignatureError:
             raise HTTPException(status_code=401, detail="Access token expired") from None
@@ -78,7 +79,8 @@ async def _require_scope(request: Request, scope: str) -> VehicleRegistry:
     if request.app.state.oauth_client_registry is not None:
         try:
             jwt_secret = settings.get_oauth_jwt_secret()
-            payload = verify_access_token(token, jwt_secret)
+            revocation = getattr(request.app.state, "revocation_store", None)
+            payload = verify_access_token(token, jwt_secret, revocation)
             if scope not in payload.scopes:
                 raise HTTPException(
                     status_code=403,

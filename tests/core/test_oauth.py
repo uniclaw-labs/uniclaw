@@ -635,3 +635,73 @@ class TestProviderOAuth2Flow:
         )
         # JSON body is not acceptable for OAuth2 token endpoint — must be form-encoded
         assert resp.status_code in (400, 422)
+
+
+# ===========================================================================
+# Token revocation (jti claim + /oauth/revoke)
+# ===========================================================================
+
+
+def _decode(token: str) -> dict:
+    return jwt.decode(
+        token, _JWT_SECRET, algorithms=["HS256"], audience="uniclaw-api", issuer="uniclaw"
+    )
+
+
+class TestTokenRevocation:
+    async def _issue(self, app_client, client_id, client_secret):
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": client_id,
+                "client_secret": client_secret,
+            },
+        )
+        assert resp.status_code == 200
+        return resp.json()["access_token"]
+
+    async def test_issued_token_carries_jti(self, app_client):
+        token = await self._issue(app_client, _CLIENT_ID, _CLIENT_SECRET)
+        payload = _decode(token)
+        assert payload.get("jti")
+        assert len(payload["jti"]) >= 16
+
+    async def test_two_tokens_have_distinct_jti(self, app_client):
+        t1 = await self._issue(app_client, _CLIENT_ID, _CLIENT_SECRET)
+        t2 = await self._issue(app_client, _CLIENT_ID, _CLIENT_SECRET)
+        assert _decode(t1)["jti"] != _decode(t2)["jti"]
+
+    async def test_revoke_requires_auth(self, app_client):
+        resp = await app_client.post("/oauth/revoke", json={"jti": "abc"})
+        assert resp.status_code == 401
+
+    async def test_revoke_requires_jti_or_client(self, app_client):
+        resp = await app_client.post("/oauth/revoke", headers=WRITE_AUTH_HEADER, json={})
+        assert resp.status_code == 400
+
+    async def test_revoked_jti_rejected_on_protected_route(self, app_client):
+        token = await self._issue(app_client, _DESKTOP_CLIENT_ID, _DESKTOP_CLIENT_SECRET)
+        header = {"Authorization": f"Bearer {token}"}
+        assert (await app_client.get("/vehicles", headers=header)).status_code == 200
+
+        jti = _decode(token)["jti"]
+        rev = await app_client.post(
+            "/oauth/revoke", headers=WRITE_AUTH_HEADER, json={"jti": jti}
+        )
+        assert rev.status_code == 200
+        assert (await app_client.get("/vehicles", headers=header)).status_code == 401
+
+    async def test_revoke_client_invalidates_existing_tokens(self, app_client):
+        token = await self._issue(app_client, _DESKTOP_CLIENT_ID, _DESKTOP_CLIENT_SECRET)
+        header = {"Authorization": f"Bearer {token}"}
+        assert (await app_client.get("/vehicles", headers=header)).status_code == 200
+
+        rev = await app_client.post(
+            "/oauth/revoke",
+            headers=WRITE_AUTH_HEADER,
+            json={"client_id": _DESKTOP_CLIENT_ID},
+        )
+        assert rev.status_code == 200
+        assert (await app_client.get("/vehicles", headers=header)).status_code == 401
+
