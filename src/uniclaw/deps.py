@@ -22,6 +22,26 @@ _VALID_PROVIDER_ID = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 _VALID_CHANNEL_ID = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 
 
+def _append_write_audit(request: Request, *, actor: str, scope: str, token_type: str) -> None:
+    """Best-effort write audit append; never blocks request flow."""
+    state_dict = getattr(request.app.state, "__dict__", {})
+    if "audit_log" not in state_dict:
+        return
+    audit_log = state_dict.get("audit_log")
+    if audit_log is None:
+        return
+    try:
+        audit_log.append_event(
+            actor=actor,
+            scope=scope,
+            method=request.method,
+            path=request.url.path,
+            token_type=token_type,
+        )
+    except Exception as e:
+        logger.warning("Failed to append write audit event: %s", e)
+
+
 def _extract_bearer(request: Request) -> str:
     auth_header = request.headers.get("authorization", "")
     if not auth_header.startswith("Bearer "):
@@ -73,6 +93,7 @@ async def _require_scope(request: Request, scope: str) -> VehicleRegistry:
                 status_code=403,
                 detail=f"Legacy token does not grant write scope '{scope}'",
             )
+        _append_write_audit(request, actor="legacy-static-token", scope=scope, token_type="legacy")
         return registry
 
     # 2. OAuth2 JWT → check scope
@@ -85,6 +106,13 @@ async def _require_scope(request: Request, scope: str) -> VehicleRegistry:
                 raise HTTPException(
                     status_code=403,
                     detail=f"Insufficient scope — '{scope}' required",
+                )
+            if scope.endswith(":write"):
+                _append_write_audit(
+                    request,
+                    actor=payload.client_id,
+                    scope=scope,
+                    token_type="oauth",
                 )
             return registry
         except jwt.ExpiredSignatureError:
@@ -143,6 +171,12 @@ def _providers_otp_dep():
         registry = request.app.state.registry
         legacy_token = settings.get_vehicle_api_token()
         if legacy_token and hmac.compare_digest(token, legacy_token):
+            _append_write_audit(
+                request,
+                actor="legacy-static-token",
+                scope="providers:write",
+                token_type="legacy",
+            )
             return registry
         return await _require_scope(request, "providers:write")
 

@@ -12,6 +12,7 @@ from slowapi.errors import RateLimitExceeded
 
 from providers import DemoProvider, KiaProvider  # others imported lazily at startup
 
+from .audit import AuditLog
 from .channel_oauth import build_channel_oauth_registry
 from .config import Settings
 from .deps import limiter
@@ -120,6 +121,7 @@ async def startup():
     app.state.registry = registry
     app.state.oauth_client_registry = _oauth_client_registry
     app.state.revocation_store = RevocationStore()
+    app.state.audit_log = AuditLog(settings.audit_log_path)
     app.state.oauth_states = {}
     app.state.oauth_states_lock = asyncio.Lock()
     app.state.channel_oauth_registry = _channel_oauth_registry

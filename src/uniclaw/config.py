@@ -251,6 +251,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("TOKEN_PERSIST_PATH", "KIA_TOKEN_PATH"),
     )
     secrets_key_path: str = "/app/secrets/encryption.key"
+    audit_log_path: str = "/app/secrets/audit.log"
 
     # Demo provider
     demo_enabled: bool = False
