@@ -7,6 +7,8 @@ import time
 
 import requests
 
+from .mtls import requests_kwargs
+
 logger = logging.getLogger(__name__)
 
 VEHICLE_SERVICE_URL = os.environ.get("VEHICLE_SERVICE_URL", "http://vehicle-service:8100")
@@ -18,6 +20,10 @@ OAUTH_CLIENT_SECRET = os.environ.get("OAUTH_ALEXA_CLIENT_SECRET", "")
 # Validate VEHICLE_SERVICE_URL at startup
 if not VEHICLE_SERVICE_URL.startswith(("http://", "https://")):
     raise RuntimeError("VEHICLE_SERVICE_URL must start with http:// or https://")
+
+# Mutual-TLS client material for vehicle-service calls. Enabled by default in
+# Docker mode; a no-op locally unless UNICLAW_MTLS=1.
+_MTLS_KWARGS = requests_kwargs()
 
 _TIMEOUT = 30
 _VALID_ID = re.compile(r"^[a-zA-Z0-9_\-]+$")
@@ -57,6 +63,7 @@ class _OAuthTokenManager:
                     "scope": "vehicles:read vehicles:write",
                 },
                 timeout=_TIMEOUT,
+                **_MTLS_KWARGS,
             )
             resp.raise_for_status()
             data = resp.json()
@@ -79,6 +86,10 @@ class VehicleApiClient:
     def __init__(self):
         self._session = requests.Session()
         self._session.timeout = _TIMEOUT
+        if _MTLS_KWARGS.get("cert"):
+            self._session.cert = _MTLS_KWARGS["cert"]
+        if "verify" in _MTLS_KWARGS:
+            self._session.verify = _MTLS_KWARGS["verify"]
 
     def _auth_headers(self) -> dict:
         token = _token_manager.get_token()

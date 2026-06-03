@@ -7,6 +7,8 @@ import time
 
 import aiohttp
 
+from .mtls import ssl_context
+
 logger = logging.getLogger(__name__)
 
 VEHICLE_SERVICE_URL = os.environ.get("VEHICLE_SERVICE_URL", "http://vehicle-service:8100")
@@ -21,6 +23,19 @@ if not VEHICLE_SERVICE_URL.startswith(("http://", "https://")):
 
 _TIMEOUT = aiohttp.ClientTimeout(total=30)
 _VALID_ID = re.compile(r"^[a-zA-Z0-9_\-]+$")
+
+# Mutual-TLS client material for vehicle-service calls. Enabled by default in
+# Docker mode; a no-op locally unless UNICLAW_MTLS=1.
+_SSL_CONTEXT = ssl_context()
+
+
+def _make_session() -> aiohttp.ClientSession:
+    """Build an aiohttp session, pinning the mTLS client cert when enabled."""
+    if _SSL_CONTEXT is not None:
+        return aiohttp.ClientSession(
+            timeout=_TIMEOUT, connector=aiohttp.TCPConnector(ssl=_SSL_CONTEXT)
+        )
+    return aiohttp.ClientSession(timeout=_TIMEOUT)
 
 
 class _OAuthTokenManager:
@@ -45,7 +60,7 @@ class _OAuthTokenManager:
 
     async def _refresh(self) -> str:
         try:
-            async with aiohttp.ClientSession(timeout=_TIMEOUT) as session:
+            async with _make_session() as session:
                 async with session.post(
                     f"{VEHICLE_SERVICE_URL}/oauth/token",
                     data={
@@ -77,7 +92,7 @@ class VehicleApiClient:
 
     async def _ensure_session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
-            self._session = aiohttp.ClientSession(timeout=_TIMEOUT)
+            self._session = _make_session()
         return self._session
 
     async def _get_headers(self) -> dict:

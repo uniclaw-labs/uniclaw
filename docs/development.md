@@ -33,6 +33,7 @@ uniclaw/
       errors.py             # Exception classes (AuthError, RateError, etc.)
       crypto.py             # Fernet encryption helpers
       secret_resolver.py    # Secret lookup chain: keyring -> Fernet -> plaintext
+      mtls.py               # Mutual-TLS config + server/client wiring helpers
       audit.py              # Append-only hash-chained write audit log
       notify.py             # Out-of-band write notifications (backend auto-discovery)
       oauth.py              # OAuth2 authorization server (JWT + scoped tokens)

@@ -47,6 +47,7 @@ COPY --chown=vehicle:vehicle extensions/ extensions/
 COPY --chown=vehicle:vehicle setup.sh ./
 COPY --chown=vehicle:vehicle zeroclaw/entrypoint.sh zeroclaw/entrypoint.sh
 COPY --chown=vehicle:vehicle zeroclaw/whatsapp_chat_filter.patch zeroclaw/whatsapp_chat_filter.patch
+COPY --chown=vehicle:vehicle zeroclaw/stunnel.conf zeroclaw/stunnel.conf
 COPY --chown=vehicle:vehicle zeroclaw/SOUL.md.tmpl zeroclaw/SOUL.md.tmpl
 COPY --chown=vehicle:vehicle zeroclaw/config.base.toml.tmpl zeroclaw/config.base.toml.tmpl
 COPY --chown=vehicle:vehicle Dockerfile ./

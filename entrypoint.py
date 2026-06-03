@@ -99,7 +99,29 @@ if __name__ == "__main__":
         )
         sys.exit(1)
 
+    # Mutual-TLS for internal service-to-service traffic. Enabled by default in
+    # Docker mode; opt-in locally. The guard fails fast if the certificate
+    # material is missing so a misconfigured deployment never serves plaintext.
+    from uniclaw.mtls import resolve_mtls_config, uvicorn_ssl_args, verify_server_ready
+
+    mtls_config = resolve_mtls_config(os.environ)
+    try:
+        verify_server_ready(mtls_config)
+    except Exception as e:
+        print(f"Error: {e}", file=sys.stderr)
+        sys.exit(1)
+    if mtls_config.enabled:
+        print("VehicleService: mTLS enabled — client certificates required", file=sys.stderr)
+
     os.execvp(
         "uvicorn",
-        ["uvicorn", "uniclaw.main:app", "--host", bind_host, "--port", bind_port],
+        [
+            "uvicorn",
+            "uniclaw.main:app",
+            "--host",
+            bind_host,
+            "--port",
+            bind_port,
+            *uvicorn_ssl_args(mtls_config),
+        ],
     )

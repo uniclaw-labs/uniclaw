@@ -47,6 +47,7 @@ tests/
 │   ├── test_encrypt.py      # Secret encryption CLI
 │   ├── test_main.py         # Startup lifecycle, provider registration
 │   ├── test_models.py       # Pydantic request/response model validation
+│   ├── test_mtls.py         # mTLS config resolution + server/client wiring
 │   ├── test_registry.py     # VehicleRegistry: registration, lookup
 │   ├── test_release_gate.py # Release gate: secret age + audit-chain integrity
 │   ├── test_rotate_key.py   # Encryption key + JWT/client secret rotation CLI
@@ -252,6 +253,7 @@ tests/
 │   ├── test_encrypt.py      # Secret encryption CLI
 │   ├── test_main.py         # Startup lifecycle, provider registration
 │   ├── test_models.py       # Pydantic request/response model validation
+│   ├── test_mtls.py         # mTLS config resolution + server/client wiring
 │   ├── test_registry.py     # VehicleRegistry: registration, lookup, multi-provider
 │   ├── test_release_gate.py # Release gate: secret age + audit-chain integrity
 │   ├── test_rotate_key.py   # Encryption key + JWT/client secret rotation CLI

@@ -38,6 +38,23 @@ services:
     networks:
       - internal
 
+  # ── mTLS certificate init (runs before vehicle-service) ─────────
+  # Generates the internal CA, server, and client certificates into
+  # ./secrets/mtls on first run. Idempotent: a no-op once certs exist.
+  mtls-init:
+    image: alpine:3.20
+    container_name: uniclaw-mtls-init
+    volumes:
+      - ./secrets:/app/secrets
+      - ./scripts/gen_mtls_certs.sh:/usr/local/bin/gen_mtls_certs.sh:ro
+    command: sh -c "apk add --no-cache openssl >/dev/null && sh /usr/local/bin/gen_mtls_certs.sh /app/secrets/mtls"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - internal
+
   vehicle-service:
     build:
       context: .
@@ -64,6 +81,8 @@ services:
         condition: service_completed_successfully
       teslapy-cache-init:
         condition: service_completed_successfully
+      mtls-init:
+        condition: service_completed_successfully
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -72,7 +91,11 @@ services:
     mem_limit: 512m
     cpus: 1.0
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health')"]
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import ssl,urllib.request; ctx=ssl.create_default_context(cafile='/app/secrets/mtls/ca.crt'); ctx.load_cert_chain('/app/secrets/mtls/client.crt','/app/secrets/mtls/client.key'); urllib.request.urlopen('https://127.0.0.1:8100/health',context=ctx)"
       interval: 30s
       timeout: 10s
       retries: 3
@@ -90,7 +113,7 @@ services:
     env_file:
       - .env
     environment:
-      - VEHICLE_SERVICE_URL=http://vehicle-service:8100
+      - VEHICLE_SERVICE_URL=http://zeroclaw-mtls-proxy:8100
       - OAUTH_ZEROCLAW_CLIENT_ID=${OAUTH_ZEROCLAW_CLIENT_ID}
       - OAUTH_ZEROCLAW_CLIENT_SECRET=${OAUTH_ZEROCLAW_CLIENT_SECRET}
       - AI_MODE=${AI_MODE:-anthropic}
@@ -131,6 +154,8 @@ services:
     depends_on:
       encrypt-decrypt:
         condition: service_completed_successfully
+      zeroclaw-mtls-proxy:
+        condition: service_started
       vehicle-service:
         condition: service_healthy
     restart: unless-stopped
@@ -149,6 +174,34 @@ services:
     networks:
       - internal
 
+  # ── ZeroClaw mTLS egress proxy ───────────────────────────────────
+  # ZeroClaw is built from an external, pinned upstream binary whose HTTP
+  # client cannot be modified to present a client certificate. This stunnel
+  # sidecar terminates plaintext from ZeroClaw and re-originates the connection
+  # to vehicle-service as mTLS, so ZeroClaw's hop over the network still carries
+  # a client certificate. ZeroClaw talks to it via VEHICLE_SERVICE_URL.
+  zeroclaw-mtls-proxy:
+    image: alpine:3.20
+    container_name: uniclaw-zeroclaw-mtls-proxy
+    volumes:
+      - ./secrets:/app/secrets:ro
+      - ./zeroclaw/stunnel.conf:/app/stunnel.conf:ro
+    command: sh -c "apk add --no-cache stunnel >/dev/null && exec stunnel /app/stunnel.conf"
+    depends_on:
+      mtls-init:
+        condition: service_completed_successfully
+      vehicle-service:
+        condition: service_healthy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 64m
+    cpus: 0.25
+    networks:
+      - internal
+
   # ── Alexa Skill (on-demand) ────────────────────────────────────
   alexa:
     build: extensions/alexa
@@ -160,10 +213,14 @@ services:
       - path: ./secrets/runtime.env
         required: false
     environment:
-      - VEHICLE_SERVICE_URL=http://vehicle-service:8100
+      - VEHICLE_SERVICE_URL=https://vehicle-service:8100
+      - UNICLAW_DEPLOY_MODE=docker
+      - UNICLAW_MTLS=1
       - ALEXA_SKILL_ID=${ALEXA_SKILL_ID}
       - OAUTH_ALEXA_CLIENT_ID=${OAUTH_ALEXA_CLIENT_ID}
       - OAUTH_ALEXA_CLIENT_SECRET=${OAUTH_ALEXA_CLIENT_SECRET}
+    volumes:
+      - ./secrets:/app/secrets:ro
     depends_on:
       encrypt-decrypt:
         condition: service_completed_successfully
@@ -198,11 +255,15 @@ services:
       - path: ./secrets/runtime.env
         required: false
     environment:
-      - VEHICLE_SERVICE_URL=http://vehicle-service:8100
+      - VEHICLE_SERVICE_URL=https://vehicle-service:8100
+      - UNICLAW_DEPLOY_MODE=docker
+      - UNICLAW_MTLS=1
       - GOOGLE_PROJECT_ID=${GOOGLE_PROJECT_ID}
       - GOOGLE_HOME_TOKEN=${GOOGLE_HOME_TOKEN}
       - OAUTH_GOOGLE_HOME_CLIENT_ID=${OAUTH_GOOGLE_HOME_CLIENT_ID}
       - OAUTH_GOOGLE_HOME_CLIENT_SECRET=${OAUTH_GOOGLE_HOME_CLIENT_SECRET}
+    volumes:
+      - ./secrets:/app/secrets:ro
     depends_on:
       encrypt-decrypt:
         condition: service_completed_successfully
@@ -239,7 +300,9 @@ services:
       - path: ./secrets/runtime.env
         required: false
     environment:
-      - VEHICLE_SERVICE_URL=http://vehicle-service:8100
+      - VEHICLE_SERVICE_URL=https://vehicle-service:8100
+      - UNICLAW_DEPLOY_MODE=docker
+      - UNICLAW_MTLS=1
       - OAUTH_COMMAND_ROUTER_CLIENT_ID=${OAUTH_COMMAND_ROUTER_CLIENT_ID}
       - OAUTH_COMMAND_ROUTER_CLIENT_SECRET=${OAUTH_COMMAND_ROUTER_CLIENT_SECRET}
       - AI_MODE=${AI_MODE:-command}

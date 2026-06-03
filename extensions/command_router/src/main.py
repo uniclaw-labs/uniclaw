@@ -19,6 +19,8 @@ import httpx
 from fastapi import FastAPI, Request, Response
 from pydantic import BaseModel
 
+from uniclaw.mtls import httpx_client_kwargs, resolve_mtls_config, verify_client_ready
+
 from . import channels, formatter, router
 
 logger = logging.getLogger(__name__)
@@ -28,6 +30,19 @@ app = FastAPI(title="UniClaw Command Router", version="1.0.0")
 VEHICLE_SERVICE_URL = os.environ.get("VEHICLE_SERVICE_URL", "http://vehicle-service:8100")
 OAUTH_COMMAND_ROUTER_CLIENT_ID = os.environ.get("OAUTH_COMMAND_ROUTER_CLIENT_ID", "")
 OAUTH_COMMAND_ROUTER_CLIENT_SECRET = os.environ.get("OAUTH_COMMAND_ROUTER_CLIENT_SECRET", "")
+
+# Mutual-TLS client material for calling the vehicle service. Enabled by default
+# in Docker mode; a no-op locally unless UNICLAW_MTLS=1. verify_client_ready
+# fails fast at import time if mTLS is on but the certificates are missing.
+_MTLS_CONFIG = resolve_mtls_config()
+verify_client_ready(_MTLS_CONFIG)
+_MTLS_CLIENT_KWARGS = httpx_client_kwargs(_MTLS_CONFIG)
+
+
+def _vehicle_client() -> httpx.Client:
+    """Build an httpx client for vehicle-service calls, with mTLS when enabled."""
+    return httpx.Client(timeout=10.0, **_MTLS_CLIENT_KWARGS)
+
 
 # ── Confirm buttons (owner_confirm / step_up writes) ─────────────────
 # Opt-in human-in-the-loop gate. When enabled, writes the policy engine
@@ -263,7 +278,7 @@ def _get_oauth_access_token(*, require_write: bool) -> str:
 
     scope = "vehicles:read vehicles:write" if require_write else "vehicles:read"
     try:
-        with httpx.Client(timeout=10.0) as client:
+        with _vehicle_client() as client:
             resp = client.post(
                 f"{VEHICLE_SERVICE_URL}/oauth/token",
                 data={
@@ -474,7 +489,7 @@ def _execute_vehicle_write_command(command: str, vehicle_id: str) -> tuple[bool,
     confirmation_action = _confirmation_action_for_command(command)
 
     try:
-        with httpx.Client(timeout=10.0) as client:
+        with _vehicle_client() as client:
             if confirmation_action is not None:
                 params = api_body or {}
                 intent_resp = client.post(
@@ -537,7 +552,7 @@ def _create_write_intent(command: str, vehicle_id: str) -> tuple[bool, int | Non
     _, _, api_body = router.build_api_call(command, vehicle_id, VEHICLE_SERVICE_URL)
     headers = {"Authorization": f"Bearer {token}"}
     try:
-        with httpx.Client(timeout=10.0) as client:
+        with _vehicle_client() as client:
             resp = client.post(
                 f"{VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/intent",
                 json={"action": confirmation_action, "params": api_body or {}},
@@ -570,7 +585,7 @@ def _approve_and_execute_intent(
 
     headers = {"Authorization": f"Bearer {token}"}
     try:
-        with httpx.Client(timeout=10.0) as client:
+        with _vehicle_client() as client:
             approve_resp = client.post(
                 f"{VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/intent/{intent_id}/approve",
                 json={"approval_method": policy},
