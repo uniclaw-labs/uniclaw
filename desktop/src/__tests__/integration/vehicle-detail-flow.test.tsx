@@ -78,6 +78,28 @@ function setupMocks() {
     // Track POST calls (commands)
     if (method === "POST") {
       commandCalls.push({ url, method });
+      if (url.endsWith("/vehicles/ev9/intent")) {
+        return new Response(
+          JSON.stringify({
+            intent_id: "intent-1",
+            policy: "owner_confirm",
+            expires_in: 60,
+            status: "pending",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/vehicles/ev9/intent/intent-1/approve")) {
+        return new Response(
+          JSON.stringify({
+            confirm_token: "ct-1",
+            expires_in: 60,
+            policy: "owner_confirm",
+            status: "approved",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
       return new Response(
         JSON.stringify({ status: "ok", message: "Command sent" }),
         { status: 200, headers: { "content-type": "application/json" } },
@@ -196,11 +218,13 @@ describe("Vehicle detail integration flow", () => {
     await user.click(screen.getByText("Lock"));
 
     await waitFor(() => {
-      expect(commandCalls.length).toBe(1);
+      expect(commandCalls.length).toBe(3);
     });
 
-    expect(commandCalls[0].url).toContain("/vehicles/ev9/lock");
-    expect(commandCalls[0].method).toBe("POST");
+    expect(commandCalls[0].url).toContain("/vehicles/ev9/intent");
+    expect(commandCalls[1].url).toContain("/vehicles/ev9/intent/intent-1/approve");
+    expect(commandCalls[2].url).toContain("/vehicles/ev9/lock");
+    expect(commandCalls[2].method).toBe("POST");
 
     // Success feedback
     await waitFor(() => {

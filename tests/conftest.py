@@ -129,6 +129,7 @@ async def app_client(mock_registry):
     """An async HTTP test client with a mocked registry and OAuth2 server."""
     import uniclaw.main as main_mod
     from uniclaw.channel_oauth import build_channel_oauth_registry
+    from uniclaw.confirmations import ConfirmationStore
     from uniclaw.main import app
     from uniclaw.oauth import build_client_registry
     from uniclaw.revocation import RevocationStore as _RevocationStore
@@ -144,6 +145,7 @@ async def app_client(mock_registry):
     app.state.registry = mock_registry
     app.state.oauth_client_registry = main_mod._oauth_client_registry
     app.state.revocation_store = _RevocationStore()
+    app.state.confirmation_store = ConfirmationStore()
     app.state.oauth_states = {}
     app.state.oauth_states_lock = asyncio.Lock()
     app.state.channel_oauth_registry = main_mod._channel_oauth_registry

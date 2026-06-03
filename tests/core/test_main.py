@@ -14,6 +14,24 @@ from tests.conftest import AUTH_HEADER, WRITE_AUTH_HEADER
 pytestmark = pytest.mark.asyncio
 
 
+async def _confirm_headers(app_client, action: str, params: dict | None = None) -> dict[str, str]:
+    intent = await app_client.post(
+        "/vehicles/TEST123/intent",
+        headers=WRITE_AUTH_HEADER,
+        json={"action": action, "params": params or {}},
+    )
+    assert intent.status_code == 200
+    intent_data = intent.json()
+
+    approved = await app_client.post(
+        f"/vehicles/TEST123/intent/{intent_data['intent_id']}/approve",
+        headers=WRITE_AUTH_HEADER,
+        json={"approval_method": intent_data["policy"]},
+    )
+    assert approved.status_code == 200
+    return {**WRITE_AUTH_HEADER, "X-Confirm-Token": approved.json()["confirm_token"]}
+
+
 @pytest.fixture(autouse=True)
 def _restore_kia_provider_properties():
     """Save and restore KiaProvider class-level property descriptors.
@@ -437,7 +455,8 @@ async def test_error_handler_action_in_progress(app_client, mock_registry):
     provider = mock_registry._providers["kia"]
     provider.lock = AsyncMock(side_effect=ActionAlreadyInProgressError("Lock already pending"))
 
-    resp = await app_client.post("/vehicles/TEST123/lock", headers=WRITE_AUTH_HEADER)
+    headers = await _confirm_headers(app_client, "lock")
+    resp = await app_client.post("/vehicles/TEST123/lock", headers=headers)
     assert resp.status_code == 409
     data = resp.json()
     assert data["error"] == "action_in_progress"
@@ -1072,7 +1091,8 @@ async def test_error_handler_auth_error_via_lock(app_client, mock_registry):
     provider = mock_registry._providers["kia"]
     provider.lock = AsyncMock(side_effect=AuthError("Session expired"))
 
-    resp = await app_client.post("/vehicles/TEST123/lock", headers=WRITE_AUTH_HEADER)
+    headers = await _confirm_headers(app_client, "lock")
+    resp = await app_client.post("/vehicles/TEST123/lock", headers=headers)
     assert resp.status_code == 401
     assert resp.json()["error"] == "auth_error"
 
@@ -1084,7 +1104,8 @@ async def test_error_handler_rate_error_via_unlock(app_client, mock_registry):
     provider = mock_registry._providers["kia"]
     provider.unlock = AsyncMock(side_effect=RateError("Rate limit hit"))
 
-    resp = await app_client.post("/vehicles/TEST123/unlock", headers=WRITE_AUTH_HEADER)
+    headers = await _confirm_headers(app_client, "unlock")
+    resp = await app_client.post("/vehicles/TEST123/unlock", headers=headers)
     assert resp.status_code == 429
     assert resp.json()["error"] == "rate_limited"
 
@@ -1096,9 +1117,10 @@ async def test_error_handler_vehicle_api_error_via_climate(app_client, mock_regi
     provider = mock_registry._providers["kia"]
     provider.start_climate = AsyncMock(side_effect=VehicleApiError("Climate API down"))
 
+    headers = await _confirm_headers(app_client, "climate_start", {"temp": 72})
     resp = await app_client.post(
         "/vehicles/TEST123/climate/start",
-        headers=WRITE_AUTH_HEADER,
+        headers=headers,
         json={"temp": 72},
     )
     assert resp.status_code == 502

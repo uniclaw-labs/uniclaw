@@ -97,16 +97,19 @@ Authentication proves *who* is calling. It does not prove the owner approved
 
 ```
 POST /vehicles/{id}/intent   { "action": "unlock" }
-  → { "ct": "<HMAC>", "expires_in": 60, "policy": "step_up" }
+  → { "intent_id": "<id>", "expires_in": 60, "policy": "step_up" }
+
+POST /vehicles/{id}/intent/{intent_id}/approve
+  → { "confirm_token": "<HMAC>", "expires_in": 60, "policy": "step_up" }
 
 POST /vehicles/{id}/unlock   header: X-Confirm-Token: <ct>
   → 200 OK   (or 412 Precondition Required if CT missing/expired/mismatched)
 ```
 
-The CT is an HMAC over `(client_id, vehicle_id, action, params_hash, nonce, exp)`,
-single-use, 60-second TTL, signed with a server-side key. Because it is enforced
-in the service, **a direct `curl` with a stolen JWT still cannot act** — it has no
-CT, and minting one triggers the confirmation flow.
+The CT is an HMAC over `(client_id, vehicle_id, action, params_hash, policy,
+nonce, exp)`, single-use, 60-second TTL, signed with a server-side key. Because
+it is enforced in the service, **a direct `curl` with a stolen JWT still cannot
+act** — it has no CT, and minting one requires an approved intent.
 
 ### Layer 4 — Confirmation UX  *(T3, T4)*
 

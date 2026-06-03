@@ -120,6 +120,13 @@ class TestVehicleApiClient:
         ctx.__aexit__ = AsyncMock(return_value=False)
         return ctx
 
+    def _confirmed_post_responses(self):
+        return [
+            self._make_response_ctx({"intent_id": "intent-1", "policy": "owner_confirm"}),
+            self._make_response_ctx({"confirm_token": "ct-1"}),
+            self._make_response_ctx({"status": "ok"}),
+        ]
+
     async def test_list_vehicles(self, mock_session):
         from extensions.google_home.src.vehicle_api import VehicleApiClient
 
@@ -148,7 +155,7 @@ class TestVehicleApiClient:
     async def test_lock(self, mock_session):
         from extensions.google_home.src.vehicle_api import VehicleApiClient
 
-        mock_session.post = MagicMock(return_value=self._make_response_ctx({"status": "ok"}))
+        mock_session.post = MagicMock(side_effect=self._confirmed_post_responses())
 
         client = VehicleApiClient()
         client._session = mock_session
@@ -161,7 +168,7 @@ class TestVehicleApiClient:
     async def test_unlock(self, mock_session):
         from extensions.google_home.src.vehicle_api import VehicleApiClient
 
-        mock_session.post = MagicMock(return_value=self._make_response_ctx({"status": "ok"}))
+        mock_session.post = MagicMock(side_effect=self._confirmed_post_responses())
 
         client = VehicleApiClient()
         client._session = mock_session
@@ -174,7 +181,7 @@ class TestVehicleApiClient:
     async def test_start_climate(self, mock_session):
         from extensions.google_home.src.vehicle_api import VehicleApiClient
 
-        mock_session.post = MagicMock(return_value=self._make_response_ctx({"status": "ok"}))
+        mock_session.post = MagicMock(side_effect=self._confirmed_post_responses())
 
         client = VehicleApiClient()
         client._session = mock_session
@@ -188,7 +195,7 @@ class TestVehicleApiClient:
     async def test_stop_climate(self, mock_session):
         from extensions.google_home.src.vehicle_api import VehicleApiClient
 
-        mock_session.post = MagicMock(return_value=self._make_response_ctx({"status": "ok"}))
+        mock_session.post = MagicMock(side_effect=self._confirmed_post_responses())
 
         client = VehicleApiClient()
         client._session = mock_session
@@ -201,7 +208,7 @@ class TestVehicleApiClient:
     async def test_start_charge(self, mock_session):
         from extensions.google_home.src.vehicle_api import VehicleApiClient
 
-        mock_session.post = MagicMock(return_value=self._make_response_ctx({"status": "ok"}))
+        mock_session.post = MagicMock(side_effect=self._confirmed_post_responses())
 
         client = VehicleApiClient()
         client._session = mock_session
@@ -214,7 +221,7 @@ class TestVehicleApiClient:
     async def test_stop_charge(self, mock_session):
         from extensions.google_home.src.vehicle_api import VehicleApiClient
 
-        mock_session.post = MagicMock(return_value=self._make_response_ctx({"status": "ok"}))
+        mock_session.post = MagicMock(side_effect=self._confirmed_post_responses())
 
         client = VehicleApiClient()
         client._session = mock_session

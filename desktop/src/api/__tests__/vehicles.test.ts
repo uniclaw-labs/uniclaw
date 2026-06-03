@@ -37,22 +37,46 @@ describe("vehicles API", () => {
   });
 
   it("sendVehicleCommand sends POST with correct path", async () => {
-    mockApiFetch.mockResolvedValue({ status: "ok", message: "Locked" });
+    mockApiFetch
+      .mockResolvedValueOnce({ intent_id: "intent-1", policy: "owner_confirm" })
+      .mockResolvedValueOnce({ confirm_token: "ct-1" })
+      .mockResolvedValueOnce({ status: "ok", message: "Locked" });
     const result = await sendVehicleCommand("tok", "v1", "lock");
-    expect(mockApiFetch).toHaveBeenCalledWith("/vehicles/v1/lock", {
+    expect(mockApiFetch).toHaveBeenNthCalledWith(1, "/vehicles/v1/intent", {
       method: "POST",
       token: "tok",
+      body: { action: "lock", params: {} },
+    });
+    expect(mockApiFetch).toHaveBeenNthCalledWith(
+      2,
+      "/vehicles/v1/intent/intent-1/approve",
+      {
+        method: "POST",
+        token: "tok",
+        body: { approval_method: "owner_confirm" },
+      },
+    );
+    expect(mockApiFetch).toHaveBeenNthCalledWith(3, "/vehicles/v1/lock", {
+      method: "POST",
+      token: "tok",
+      headers: { "X-Confirm-Token": "ct-1" },
     });
     expect(result.message).toBe("Locked");
   });
 
   it("sendVehicleCommand URL-encodes vehicle ID", async () => {
-    mockApiFetch.mockResolvedValue({ status: "ok", message: "done" });
+    mockApiFetch
+      .mockResolvedValueOnce({ intent_id: "intent/1", policy: "owner_confirm" })
+      .mockResolvedValueOnce({ confirm_token: "ct-1" })
+      .mockResolvedValueOnce({ status: "ok", message: "done" });
     await sendVehicleCommand("tok", "a/b", "unlock");
-    expect(mockApiFetch).toHaveBeenCalledWith(
-      "/vehicles/a%2Fb/unlock",
+    expect(mockApiFetch).toHaveBeenNthCalledWith(1, "/vehicles/a%2Fb/intent", expect.any(Object));
+    expect(mockApiFetch).toHaveBeenNthCalledWith(
+      2,
+      "/vehicles/a%2Fb/intent/intent%2F1/approve",
       expect.any(Object),
     );
+    expect(mockApiFetch).toHaveBeenNthCalledWith(3, "/vehicles/a%2Fb/unlock", expect.any(Object));
   });
 
   it("deleteVehicle sends DELETE with token", async () => {

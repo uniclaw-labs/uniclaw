@@ -337,16 +337,31 @@ sequenceDiagram
     participant Caller as Any Client\n(desktop / zeroclaw / alexa)
     participant VS as Vehicle Service
     participant Dep as deps.py (auth)
+    participant CT as ConfirmationStore
     participant Reg as VehicleRegistry
     participant Prov as Provider Adapter
     participant OEM as OEM Cloud API
 
-    Caller->>VS: POST /vehicles/{id}/lock\nAuthorization: Bearer <jwt>
+    Caller->>VS: POST /vehicles/{id}/intent\n{action: "lock"}
     VS->>Dep: verify_token(token)
     Dep->>Dep: jwt.decode(token, OAUTH_JWT_SECRET)\ncheck 'vehicles:write' scope
     alt Token invalid / expired
         Dep-->>VS: 401 Unauthorized
         VS-->>Caller: 401
+    end
+    VS->>CT: store intent(client, vehicle, action, params_hash)
+    VS-->>Caller: 200 {intent_id, policy, expires_in}
+
+    Caller->>VS: POST /vehicles/{id}/intent/{intent_id}/approve
+    VS->>CT: issue single-use Confirm-Token
+    VS-->>Caller: 200 {confirm_token, expires_in}
+
+    Caller->>VS: POST /vehicles/{id}/lock\nX-Confirm-Token: <ct>
+    VS->>Dep: verify_token(token) + check vehicles:write
+    VS->>CT: verify CT matches client, vehicle, action, params
+    alt CT missing / expired / replayed / mismatched
+        CT-->>VS: reject
+        VS-->>Caller: 412 Precondition Required
     end
 
     VS->>Reg: registry.get_provider_for_vehicle(id)
@@ -364,6 +379,8 @@ sequenceDiagram
 |----------|--------|-----------|-------|
 | `/vehicles` | GET | 30/min | `vehicles:read` |
 | `/vehicles/{id}/status` | GET | 30/min | `vehicles:read` |
+| `/vehicles/{id}/intent` | POST | 10/min | `vehicles:write` |
+| `/vehicles/{id}/intent/{intent_id}/approve` | POST | 10/min | `vehicles:write` |
 | `/vehicles/{id}/lock` | POST | 10/min | `vehicles:write` |
 | `/vehicles/{id}/unlock` | POST | 10/min | `vehicles:write` |
 | `/vehicles/{id}/climate/start` | POST | 10/min | `vehicles:write` |

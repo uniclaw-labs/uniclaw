@@ -7,6 +7,24 @@ from tests.conftest import AUTH_HEADER, WRITE_AUTH_HEADER
 pytestmark = pytest.mark.asyncio
 
 
+async def _confirm_headers(app_client, action: str, params: dict | None = None) -> dict[str, str]:
+    intent = await app_client.post(
+        "/vehicles/TEST123/intent",
+        headers=WRITE_AUTH_HEADER,
+        json={"action": action, "params": params or {}},
+    )
+    assert intent.status_code == 200
+    intent_data = intent.json()
+
+    approved = await app_client.post(
+        f"/vehicles/TEST123/intent/{intent_data['intent_id']}/approve",
+        headers=WRITE_AUTH_HEADER,
+        json={"approval_method": intent_data["policy"]},
+    )
+    assert approved.status_code == 200
+    return {**WRITE_AUTH_HEADER, "X-Confirm-Token": approved.json()["confirm_token"]}
+
+
 async def test_health(app_client):
     resp = await app_client.get("/health")
     assert resp.status_code == 200
@@ -83,23 +101,32 @@ async def test_vehicle_not_found(app_client):
 
 
 async def test_vehicle_lock(app_client, mock_kia_client):
-    resp = await app_client.post("/vehicles/TEST123/lock", headers=WRITE_AUTH_HEADER)
+    resp = await app_client.post(
+        "/vehicles/TEST123/lock", headers=await _confirm_headers(app_client, "lock")
+    )
     assert resp.status_code == 200
     assert "Lock" in resp.json()["message"]
     mock_kia_client.lock.assert_called_once_with("TEST123")
 
 
 async def test_vehicle_unlock(app_client, mock_kia_client):
-    resp = await app_client.post("/vehicles/TEST123/unlock", headers=WRITE_AUTH_HEADER)
+    resp = await app_client.post(
+        "/vehicles/TEST123/unlock", headers=await _confirm_headers(app_client, "unlock")
+    )
     assert resp.status_code == 200
     assert "Unlock" in resp.json()["message"]
     mock_kia_client.unlock.assert_called_once_with("TEST123")
 
 
 async def test_climate_start_defaults(app_client, mock_kia_client):
+    headers = await _confirm_headers(
+        app_client,
+        "climate_start",
+        {"temp": 72},
+    )
     resp = await app_client.post(
         "/vehicles/TEST123/climate/start",
-        headers=WRITE_AUTH_HEADER,
+        headers=headers,
         json={"temp": 72},
     )
     assert resp.status_code == 200
@@ -108,28 +135,38 @@ async def test_climate_start_defaults(app_client, mock_kia_client):
 
 
 async def test_climate_stop(app_client, mock_kia_client):
-    resp = await app_client.post("/vehicles/TEST123/climate/stop", headers=WRITE_AUTH_HEADER)
+    resp = await app_client.post(
+        "/vehicles/TEST123/climate/stop",
+        headers=await _confirm_headers(app_client, "climate_stop"),
+    )
     assert resp.status_code == 200
     mock_kia_client.stop_climate.assert_called_once_with("TEST123")
 
 
 async def test_charge_start(app_client, mock_kia_client):
-    resp = await app_client.post("/vehicles/TEST123/charge/start", headers=WRITE_AUTH_HEADER)
+    resp = await app_client.post(
+        "/vehicles/TEST123/charge/start",
+        headers=await _confirm_headers(app_client, "charge_start"),
+    )
     assert resp.status_code == 200
     mock_kia_client.start_charge.assert_called_once_with("TEST123")
 
 
 async def test_charge_stop(app_client, mock_kia_client):
-    resp = await app_client.post("/vehicles/TEST123/charge/stop", headers=WRITE_AUTH_HEADER)
+    resp = await app_client.post(
+        "/vehicles/TEST123/charge/stop",
+        headers=await _confirm_headers(app_client, "charge_stop"),
+    )
     assert resp.status_code == 200
     mock_kia_client.stop_charge.assert_called_once_with("TEST123")
 
 
 async def test_charge_limits(app_client, mock_kia_client):
+    body = {"ac": 80, "dc": 90}
     resp = await app_client.post(
         "/vehicles/TEST123/charge/limits",
-        headers=WRITE_AUTH_HEADER,
-        json={"ac": 80, "dc": 90},
+        headers=await _confirm_headers(app_client, "charge_limits", body),
+        json=body,
     )
     assert resp.status_code == 200
     assert "80%" in resp.json()["message"]

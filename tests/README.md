@@ -53,6 +53,7 @@ tests/
 │   ├── test_formatters.py   # Structured logging formatter and redaction
 │   ├── test_scripts.py      # CLI utility and entrypoint script tests
 │   ├── test_oauth.py        # OAuth2 authorization server (JWT, scopes)
+│   ├── test_vehicle_confirmation.py # Confirm-token intent/approval gates
 │   ├── test_channel_oauth.py # Channel OAuth2 (Slack, Discord, WA Business)
 │   ├── test_startup.py      # Startup sequence and provider registration
 │   ├── test_coverage_gaps.py

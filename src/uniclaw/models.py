@@ -1,5 +1,6 @@
 import ipaddress
 import socket
+from typing import Any
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, field_validator
@@ -24,6 +25,16 @@ class ClimateStartRequest(BaseModel):
 class ChargeLimitsRequest(BaseModel):
     ac: int = Field(default=90, ge=50, le=100)
     dc: int = Field(default=90, ge=50, le=100)
+
+
+class VehicleIntentRequest(BaseModel):
+    action: str = Field(..., pattern=r"^[a-z_]+$")
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+class VehicleIntentApproveRequest(BaseModel):
+    approval_method: str | None = Field(default=None, pattern=r"^[a-z_]+$")
+    step_up_proof: str | None = Field(default=None, max_length=4096)
 
 
 class ProviderRegistrationRequest(BaseModel):

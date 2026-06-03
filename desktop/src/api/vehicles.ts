@@ -89,9 +89,49 @@ export interface CommandResult {
   message: string;
 }
 
+interface VehicleIntentResponse {
+  intent_id: string;
+  policy: string;
+  expires_in: number;
+  status: "pending";
+}
+
+interface VehicleIntentApprovalResponse {
+  confirm_token: string;
+  expires_in: number;
+  policy: string;
+  status: "approved";
+}
+
 export async function fetchVehicles(token: string): Promise<VehicleSummary[]> {
   const resp = await apiFetch<{ vehicles: VehicleSummary[] }>("/vehicles", { token });
   return resp.vehicles;
+}
+
+async function getConfirmToken(
+  token: string,
+  id: string,
+  command: string,
+): Promise<string> {
+  const vehicleId = encodeURIComponent(id);
+  const action = command.replaceAll("/", "_");
+  const intent = await apiFetch<VehicleIntentResponse>(
+    `/vehicles/${vehicleId}/intent`,
+    {
+      method: "POST",
+      token,
+      body: { action, params: {} },
+    },
+  );
+  const approved = await apiFetch<VehicleIntentApprovalResponse>(
+    `/vehicles/${vehicleId}/intent/${encodeURIComponent(intent.intent_id)}/approve`,
+    {
+      method: "POST",
+      token,
+      body: { approval_method: intent.policy },
+    },
+  );
+  return approved.confirm_token;
 }
 
 export function fetchVehicleStatus(
@@ -104,14 +144,15 @@ export function fetchVehicleStatus(
   );
 }
 
-export function sendVehicleCommand(
+export async function sendVehicleCommand(
   token: string,
   id: string,
   command: string,
 ): Promise<CommandResult> {
+  const confirmToken = await getConfirmToken(token, id, command);
   return apiFetch<CommandResult>(
     `/vehicles/${encodeURIComponent(id)}/${command}`,
-    { method: "POST", token },
+    { method: "POST", token, headers: { "X-Confirm-Token": confirmToken } },
   );
 }
 

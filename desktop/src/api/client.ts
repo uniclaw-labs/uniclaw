@@ -5,6 +5,7 @@ interface RequestOptions {
   body?: unknown;
   token?: string;
   timeout?: number;
+  headers?: Record<string, string>;
 }
 
 export class ApiError extends Error {
@@ -21,7 +22,7 @@ export async function apiFetch<T>(
   path: string,
   opts: RequestOptions = {},
 ): Promise<T> {
-  const { method = "GET", body, token, timeout = 10_000 } = opts;
+  const { method = "GET", body, token, timeout = 10_000, headers: extraHeaders } = opts;
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -29,7 +30,7 @@ export async function apiFetch<T>(
     controller.abort();
   }, timeout);
 
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...(extraHeaders ?? {}) };
   if (token) headers["Authorization"] = `Bearer ${token}`;
   if (body) headers["Content-Type"] = "application/json";
 

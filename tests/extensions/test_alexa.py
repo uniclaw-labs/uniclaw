@@ -345,6 +345,13 @@ class TestVehicleApiClient:
         resp.raise_for_status = MagicMock()
         return resp
 
+    def _confirmed_post_responses(self):
+        return [
+            self._make_response({"intent_id": "intent-1", "policy": "owner_confirm"}),
+            self._make_response({"confirm_token": "ct-1"}),
+            self._make_response({"status": "ok"}),
+        ]
+
     def test_list_vehicles(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
@@ -378,7 +385,7 @@ class TestVehicleApiClient:
     def test_lock(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
-        mock_session.post.return_value = self._make_response({"status": "ok"})
+        mock_session.post.side_effect = self._confirmed_post_responses()
 
         client = VehicleApiClient()
         client._session = mock_session
@@ -391,7 +398,7 @@ class TestVehicleApiClient:
     def test_unlock(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
-        mock_session.post.return_value = self._make_response({"status": "ok"})
+        mock_session.post.side_effect = self._confirmed_post_responses()
 
         client = VehicleApiClient()
         client._session = mock_session
@@ -404,7 +411,7 @@ class TestVehicleApiClient:
     def test_start_climate(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
-        mock_session.post.return_value = self._make_response({"status": "ok"})
+        mock_session.post.side_effect = self._confirmed_post_responses()
 
         client = VehicleApiClient()
         client._session = mock_session
@@ -419,7 +426,7 @@ class TestVehicleApiClient:
     def test_stop_climate(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
-        mock_session.post.return_value = self._make_response({"status": "ok"})
+        mock_session.post.side_effect = self._confirmed_post_responses()
 
         client = VehicleApiClient()
         client._session = mock_session
@@ -432,7 +439,7 @@ class TestVehicleApiClient:
     def test_start_charge(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
-        mock_session.post.return_value = self._make_response({"status": "ok"})
+        mock_session.post.side_effect = self._confirmed_post_responses()
 
         client = VehicleApiClient()
         client._session = mock_session
@@ -445,7 +452,7 @@ class TestVehicleApiClient:
     def test_stop_charge(self, mock_session):
         from extensions.alexa.src.vehicle_api import VehicleApiClient
 
-        mock_session.post.return_value = self._make_response({"status": "ok"})
+        mock_session.post.side_effect = self._confirmed_post_responses()
 
         client = VehicleApiClient()
         client._session = mock_session

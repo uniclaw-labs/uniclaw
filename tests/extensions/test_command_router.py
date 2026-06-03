@@ -1594,6 +1594,43 @@ class TestChatCompletionsEndpoint:
         assert "/vehicles/v1/status" in args["url"]
         assert _sessions[key]["pending_command"] == "_verify_unlock"
 
+    async def test_tool_result_write_confirmation_required(self, client):
+        """HTTP 412 from vehicle service should ask the user for confirmation."""
+        from extensions.command_router.src.main import _session_key_from_messages, _sessions
+
+        sys_msg = _system_msg()
+        key = _session_key_from_messages([sys_msg])
+        _sessions[key] = {
+            "_ts": time.time(),
+            "vehicle_id": "v1",
+            "vehicle_name": "Test EV9",
+            "pending_command": "lock",
+        }
+
+        tool_content = 'Status: 412 Precondition Failed\nResponse Body:\n{"detail":"Confirmation token required"}'
+        body = _chat_request(
+            [
+                sys_msg,
+                _user_msg("2"),
+                _assistant_msg(
+                    tool_calls=[
+                        {
+                            "id": "c1",
+                            "type": "function",
+                            "function": {"name": "http_request", "arguments": "{}"},
+                        }
+                    ]
+                ),
+                _tool_msg(tool_content, "c1"),
+            ]
+        )
+
+        resp = await client.post("/v1/chat/completions", json=body)
+        content = resp.json()["choices"][0]["message"]["content"]
+
+        assert "Confirmation required" in content
+        assert "approve" in content.lower()
+
     async def test_verify_unlock_first_mismatch_retries_status_once(self, client):
         """First stale status mismatch after unlock should trigger one automatic re-check."""
         from extensions.command_router.src.main import _session_key_from_messages, _sessions

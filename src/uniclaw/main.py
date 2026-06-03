@@ -15,6 +15,7 @@ from providers import DemoProvider, KiaProvider  # others imported lazily at sta
 from .audit import AuditLog
 from .channel_oauth import build_channel_oauth_registry
 from .config import Settings
+from .confirmations import ConfirmationStore
 from .deps import limiter
 from .errors import (
     ActionAlreadyInProgressError,
@@ -122,6 +123,7 @@ async def startup():
     app.state.registry = registry
     app.state.oauth_client_registry = _oauth_client_registry
     app.state.revocation_store = RevocationStore()
+    app.state.confirmation_store = ConfirmationStore()
     app.state.audit_log = AuditLog(settings.audit_log_path)
     app.state.write_notifier = build_write_notifier(dict(os.environ))
     app.state.oauth_states = {}

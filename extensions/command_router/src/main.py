@@ -503,11 +503,22 @@ def _handle_tool_result(messages: list[dict], command: str, session: dict) -> di
         else:
             data = nested
 
+    if status_code == 412 and _is_write_command(command):
+        return _make_text_response(
+            "Confirmation required. Please approve this vehicle command and try again.\n\n"
+            + menu_text
+        )
+
     if data is None:
         error_code = _extract_http_error_code(content if isinstance(content, str) else "")
         if error_code == 403 and _is_write_command(command):
             return _make_text_response(
                 "Write command was rejected (403). Command Router needs OAuth write scope (vehicles:write).\n\n"
+                + menu_text
+            )
+        if error_code == 412 and _is_write_command(command):
+            return _make_text_response(
+                "Confirmation required. Please approve this vehicle command and try again.\n\n"
                 + menu_text
             )
         if error_code == 401:
@@ -537,6 +548,11 @@ def _handle_tool_result(messages: list[dict], command: str, session: dict) -> di
         if error_code == 403 and _is_write_command(command):
             return _make_text_response(
                 "Write command was rejected (403). Command Router needs OAuth write scope (vehicles:write).\n\n"
+                + menu_text
+            )
+        if error_code == 412 and _is_write_command(command):
+            return _make_text_response(
+                "Confirmation required. Please approve this vehicle command and try again.\n\n"
                 + menu_text
             )
         if error_code == 401:

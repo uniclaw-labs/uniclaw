@@ -422,6 +422,8 @@ All endpoints require `Authorization: Bearer YOUR_TOKEN` header.
 | GET | `/health` | Health check (no auth) |
 | GET | `/vehicles` | List all vehicles across all providers |
 | GET | `/vehicles/{vehicle_id}/status` | Battery, doors, climate, location |
+| POST | `/vehicles/{vehicle_id}/intent` | Create a confirmation intent for a physical write |
+| POST | `/vehicles/{vehicle_id}/intent/{intent_id}/approve` | Issue a single-use confirmation token |
 | POST | `/vehicles/{vehicle_id}/lock` | Lock doors |
 | POST | `/vehicles/{vehicle_id}/unlock` | Unlock doors |
 | POST | `/vehicles/{vehicle_id}/climate/start` | Start climate control |

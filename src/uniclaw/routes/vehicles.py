@@ -1,11 +1,24 @@
 """Vehicle endpoints."""
 
 import re
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from ..confirmations import (
+    create_confirmation_intent,
+    get_confirmation_store,
+    get_token_payload,
+    issue_confirmation_token,
+    require_vehicle_confirmation,
+)
 from ..deps import _read_dep, _write_dep, get_provider, limiter
-from ..models import ChargeLimitsRequest, ClimateStartRequest
+from ..models import (
+    ChargeLimitsRequest,
+    ClimateStartRequest,
+    VehicleIntentApproveRequest,
+    VehicleIntentRequest,
+)
 from ..registry import VehicleNotFoundError, VehicleRegistry
 
 _VALID_VEHICLE_ID = re.compile(r"^[a-zA-Z0-9_\-]+$")
@@ -60,11 +73,63 @@ async def vehicle_refresh(
     }
 
 
+@router.post("/vehicles/{vehicle_id}/intent")
+@limiter.limit("10/minute")
+async def vehicle_intent(
+    request: Request,
+    vehicle_id: str,
+    body: VehicleIntentRequest,
+    reg: VehicleRegistry = Depends(_write_dep("vehicles:write")),
+):
+    payload = get_token_payload(request)
+    intent = create_confirmation_intent(
+        client_id=payload.client_id,
+        vehicle_id=vehicle_id,
+        action=body.action,
+        params=body.params,
+    )
+    get_confirmation_store(request).put_intent(intent)
+    return {
+        "intent_id": intent.intent_id,
+        "policy": intent.policy,
+        "expires_in": max(0, intent.expires_at - int(time.time())),
+        "status": "pending",
+    }
+
+
+@router.post("/vehicles/{vehicle_id}/intent/{intent_id}/approve")
+@limiter.limit("10/minute")
+async def vehicle_intent_approve(
+    request: Request,
+    vehicle_id: str,
+    intent_id: str,
+    body: VehicleIntentApproveRequest | None = None,
+    reg: VehicleRegistry = Depends(_write_dep("vehicles:write")),
+):
+    payload = get_token_payload(request)
+    intent = get_confirmation_store(request).pop_intent(intent_id)
+    if intent is None or intent.vehicle_id != vehicle_id:
+        raise HTTPException(status_code=404, detail="Confirmation intent not found")
+    if intent.client_id != payload.client_id:
+        raise HTTPException(status_code=403, detail="Confirmation intent belongs to another client")
+    if body and body.approval_method and body.approval_method != intent.policy:
+        raise HTTPException(status_code=400, detail="Approval method does not satisfy policy")
+
+    token = issue_confirmation_token(intent, request.app.state.settings.get_oauth_jwt_secret())
+    return {
+        "confirm_token": token,
+        "expires_in": 60,
+        "policy": intent.policy,
+        "status": "approved",
+    }
+
+
 @router.post("/vehicles/{vehicle_id}/lock")
 @limiter.limit("10/minute")
 async def vehicle_lock(
     request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
 ):
+    await require_vehicle_confirmation(request, vehicle_id=vehicle_id, action="lock")
     provider = await get_provider(vehicle_id, reg)
     await provider.lock(vehicle_id)
     return {"status": "ok", "message": "Lock command sent"}
@@ -75,6 +140,7 @@ async def vehicle_lock(
 async def vehicle_unlock(
     request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
 ):
+    await require_vehicle_confirmation(request, vehicle_id=vehicle_id, action="unlock")
     provider = await get_provider(vehicle_id, reg)
     await provider.unlock(vehicle_id)
     return {"status": "ok", "message": "Unlock command sent"}
@@ -88,6 +154,12 @@ async def vehicle_climate_start(
     body: ClimateStartRequest,
     reg: VehicleRegistry = Depends(_write_dep("vehicles:write")),
 ):
+    await require_vehicle_confirmation(
+        request,
+        vehicle_id=vehicle_id,
+        action="climate_start",
+        params=body.model_dump(mode="json", exclude_unset=True),
+    )
     provider = await get_provider(vehicle_id, reg)
     await provider.start_climate(
         vehicle_id=vehicle_id,
@@ -109,6 +181,7 @@ async def vehicle_climate_start(
 async def vehicle_climate_stop(
     request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
 ):
+    await require_vehicle_confirmation(request, vehicle_id=vehicle_id, action="climate_stop")
     provider = await get_provider(vehicle_id, reg)
     await provider.stop_climate(vehicle_id)
     return {"status": "ok", "message": "Climate stopped"}
@@ -119,6 +192,7 @@ async def vehicle_climate_stop(
 async def vehicle_charge_start(
     request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
 ):
+    await require_vehicle_confirmation(request, vehicle_id=vehicle_id, action="charge_start")
     provider = await get_provider(vehicle_id, reg)
     await provider.start_charge(vehicle_id)
     return {"status": "ok", "message": "Charging started"}
@@ -129,6 +203,7 @@ async def vehicle_charge_start(
 async def vehicle_charge_stop(
     request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
 ):
+    await require_vehicle_confirmation(request, vehicle_id=vehicle_id, action="charge_stop")
     provider = await get_provider(vehicle_id, reg)
     await provider.stop_charge(vehicle_id)
     return {"status": "ok", "message": "Charging stopped"}
@@ -142,6 +217,12 @@ async def vehicle_charge_limits(
     body: ChargeLimitsRequest,
     reg: VehicleRegistry = Depends(_write_dep("vehicles:write")),
 ):
+    await require_vehicle_confirmation(
+        request,
+        vehicle_id=vehicle_id,
+        action="charge_limits",
+        params=body.model_dump(mode="json", exclude_unset=True),
+    )
     provider = await get_provider(vehicle_id, reg)
     await provider.set_charge_limits(vehicle_id=vehicle_id, ac=body.ac, dc=body.dc)
     return {

@@ -106,6 +106,38 @@ class VehicleApiClient:
         resp.raise_for_status()
         return resp.json()
 
+    def _confirmed_post(
+        self, vehicle_id: str, action: str, path: str, body: dict | None = None
+    ) -> dict:
+        headers = self._auth_headers()
+        intent = self._session.post(
+            f"{VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/intent",
+            json={"action": action, "params": body or {}},
+            headers=headers,
+            timeout=_TIMEOUT,
+        )
+        intent.raise_for_status()
+        intent_data = intent.json()
+
+        approved = self._session.post(
+            f"{VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/intent/{intent_data['intent_id']}/approve",
+            json={"approval_method": intent_data["policy"]},
+            headers=headers,
+            timeout=_TIMEOUT,
+        )
+        approved.raise_for_status()
+        confirm_token = approved.json()["confirm_token"]
+
+        command_headers = {**headers, "X-Confirm-Token": confirm_token}
+        resp = self._session.post(
+            f"{VEHICLE_SERVICE_URL}{path}",
+            json=body or {},
+            headers=command_headers,
+            timeout=_TIMEOUT,
+        )
+        resp.raise_for_status()
+        return resp.json()
+
     def list_vehicles(self) -> list[dict]:
         data = self._get("/vehicles")
         return data.get("vehicles", [])
@@ -123,30 +155,28 @@ class VehicleApiClient:
 
     def lock(self, vehicle_id: str) -> dict:
         vid = self._validate_id(vehicle_id)
-        return self._post(f"/vehicles/{vid}/lock")
+        return self._confirmed_post(vid, "lock", f"/vehicles/{vid}/lock")
 
     def unlock(self, vehicle_id: str) -> dict:
         vid = self._validate_id(vehicle_id)
-        return self._post(f"/vehicles/{vid}/unlock")
+        return self._confirmed_post(vid, "unlock", f"/vehicles/{vid}/unlock")
 
     def start_climate(self, vehicle_id: str, temp: int = 72, duration: int = 10) -> dict:
         vid = self._validate_id(vehicle_id)
-        return self._post(
-            f"/vehicles/{vid}/climate/start",
-            {"temp": temp, "defrost": False, "heating": False, "duration": duration},
-        )
+        body = {"temp": temp, "defrost": False, "heating": False, "duration": duration}
+        return self._confirmed_post(vid, "climate_start", f"/vehicles/{vid}/climate/start", body)
 
     def stop_climate(self, vehicle_id: str) -> dict:
         vid = self._validate_id(vehicle_id)
-        return self._post(f"/vehicles/{vid}/climate/stop")
+        return self._confirmed_post(vid, "climate_stop", f"/vehicles/{vid}/climate/stop")
 
     def start_charge(self, vehicle_id: str) -> dict:
         vid = self._validate_id(vehicle_id)
-        return self._post(f"/vehicles/{vid}/charge/start")
+        return self._confirmed_post(vid, "charge_start", f"/vehicles/{vid}/charge/start")
 
     def stop_charge(self, vehicle_id: str) -> dict:
         vid = self._validate_id(vehicle_id)
-        return self._post(f"/vehicles/{vid}/charge/stop")
+        return self._confirmed_post(vid, "charge_stop", f"/vehicles/{vid}/charge/stop")
 
     def get_location(self, vehicle_id: str) -> dict:
         status = self.get_status(vehicle_id)
