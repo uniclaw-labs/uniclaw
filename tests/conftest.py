@@ -12,7 +12,6 @@ from httpx import ASGITransport, AsyncClient
 os.environ.setdefault("KIA_USERNAME", "test@example.com")
 os.environ.setdefault("KIA_PASSWORD", "testpass")
 os.environ.setdefault("KIA_VEHICLE_ID", "TEST123")
-os.environ.setdefault("VEHICLE_API_TOKEN", "test-token")
 os.environ.setdefault("KIA_OTP_NOTIFY_TYPE", "EMAIL")
 os.environ.setdefault("TOKEN_PERSIST_PATH", "/tmp/test_vehicle_session.json")
 os.environ.setdefault("DEMO_ENABLED", "false")
@@ -161,7 +160,19 @@ async def app_client(mock_registry):
     main_mod._channel_oauth_registry = None
 
 
-AUTH_HEADER = {"Authorization": "Bearer test-token"}
+def _make_read_token() -> str:
+    """Create an OAuth2 JWT with read scopes for testing."""
+    from uniclaw.oauth import create_access_token
+
+    return create_access_token(
+        client_id="desktop-test",
+        scopes=["vehicles:read", "providers:read"],
+        jwt_secret=os.environ["OAUTH_JWT_SECRET"],
+        expires_in=10 * 365 * 24 * 3600,
+    )
+
+
+AUTH_HEADER = {"Authorization": f"Bearer {_make_read_token()}"}
 
 
 def _make_write_token() -> str:

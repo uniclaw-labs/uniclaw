@@ -14,8 +14,6 @@ Security notes:
   - Client secrets are stored as bcrypt hashes (never plaintext)
   - JWTs are signed with HS256 using OAUTH_JWT_SECRET
   - Tokens expire after 1 hour by default
-  - The legacy VEHICLE_API_TOKEN is accepted as a supertoken (all scopes)
-    for backward compatibility during migration
 """
 
 import time

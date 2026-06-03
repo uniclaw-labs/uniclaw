@@ -1,6 +1,5 @@
 """Shared dependencies and helpers for route handlers."""
 
-import hmac
 import re
 import time
 
@@ -72,17 +71,12 @@ def _extract_bearer(request: Request) -> str:
 
 
 async def verify_token(request: Request) -> VehicleRegistry:
-    """Verify bearer token — supports both OAuth2 JWT tokens and legacy static token."""
+    """Verify bearer token via OAuth2 JWT."""
     token = _extract_bearer(request)
     settings = request.app.state.settings
     registry = request.app.state.registry
 
-    # 1. Try legacy static token first (backward compat, constant-time compare)
-    legacy_token = settings.get_vehicle_api_token()
-    if legacy_token and hmac.compare_digest(token, legacy_token):
-        return registry
-
-    # 2. Try OAuth2 JWT token
+    # OAuth2 JWT token
     if request.app.state.oauth_client_registry is not None:
         try:
             jwt_secret = settings.get_oauth_jwt_secret()
@@ -100,25 +94,13 @@ async def verify_token(request: Request) -> VehicleRegistry:
 async def _require_scope(request: Request, scope: str) -> VehicleRegistry:
     """Verify bearer token and enforce a specific OAuth2 scope.
 
-    Legacy static token holders are restricted to read-only scopes.
     JWT holders must have the requested scope explicitly.
     """
     token = _extract_bearer(request)
     settings = request.app.state.settings
     registry = request.app.state.registry
 
-    # 1. Legacy static token → read-only scopes only
-    legacy_token = settings.get_vehicle_api_token()
-    if legacy_token and hmac.compare_digest(token, legacy_token):
-        if scope.endswith(":write"):
-            raise HTTPException(
-                status_code=403,
-                detail=f"Legacy token does not grant write scope '{scope}'",
-            )
-        _append_write_audit(request, actor="legacy-static-token", scope=scope, token_type="legacy")
-        return registry
-
-    # 2. OAuth2 JWT → check scope
+    # OAuth2 JWT → check scope
     if request.app.state.oauth_client_registry is not None:
         try:
             jwt_secret = settings.get_oauth_jwt_secret()
@@ -174,32 +156,9 @@ def _providers_write_dep():
 
 
 def _providers_otp_dep():
-    """Allow legacy static token in addition to providers:write JWT.
-
-    Used for two endpoint families with equivalent external security controls:
-    - OTP submission: code arrives via the same trusted channel (Telegram/email)
-      that issued it; endpoint is rate-limited to 5/minute.
-    - Tesla Fleet OAuth callback: protected by PKCE state (CSRF) and
-      code_verifier; requiring a JWT here would block the setup script
-      (tesla_fleet_auth.py) which runs before Desktop OAuth creds exist.
-
-    In both cases, legacy token holders who can already read vehicle state are
-    trusted to complete their own auth.
-    """
+    """Require providers:write scope for OTP and provider-auth callbacks."""
 
     async def dep(request: Request) -> VehicleRegistry:
-        token = _extract_bearer(request)
-        settings = request.app.state.settings
-        registry = request.app.state.registry
-        legacy_token = settings.get_vehicle_api_token()
-        if legacy_token and hmac.compare_digest(token, legacy_token):
-            _append_write_audit(
-                request,
-                actor="legacy-static-token",
-                scope="providers:write",
-                token_type="legacy",
-            )
-            return registry
         return await _require_scope(request, "providers:write")
 
     return dep

@@ -66,18 +66,16 @@ class TestAuthentication:
         resp = await app_client.get("/vehicles", headers=AUTH_HEADER)
         assert resp.status_code == 200
 
-    def test_token_comparison_uses_hmac_compare_digest(self):
-        """verify_token must use hmac.compare_digest, not ==, to prevent
-        timing side-channel attacks."""
+    def test_verify_token_uses_oauth_jwt_validation(self):
+        """verify_token should validate OAuth JWTs via verify_access_token."""
         from uniclaw.deps import verify_token
 
         source = inspect.getsource(verify_token)
-        assert "hmac.compare_digest" in source, (
-            "verify_token should use hmac.compare_digest for constant-time comparison"
+        assert "verify_access_token" in source, (
+            "verify_token should call verify_access_token for OAuth JWT validation"
         )
-        # Ensure no plain '==' comparison against the token
-        assert "== settings.get_vehicle_api_token()" not in source, (
-            "verify_token must NOT use == for token comparison (timing attack risk)"
+        assert "get_vehicle_api_token" not in source, (
+            "verify_token should not depend on legacy static token settings"
         )
 
 
@@ -1084,37 +1082,21 @@ class TestCallbackUrlValidation:
 
 
 # ===========================================================================
-# 16. OAuth-Only Mode — No ValueError on missing VEHICLE_API_TOKEN
+# 16. OAuth-Only Mode
 # ===========================================================================
 
 
 class TestOAuthOnlyMode:
-    """In OAuth2-only deployments, VEHICLE_API_TOKEN may be absent.
-    get_vehicle_api_token() must return '' rather than raise ValueError (HIGH-4 fix)."""
-
-    def test_get_vehicle_api_token_returns_empty_string_when_absent(self):
-        from uniclaw.config import Settings
-
-        s = Settings.model_construct(
-            vehicle_api_token="",
-            vehicle_api_token_encrypted="",
-            secrets_key_path="secrets/encryption.key",
-        )
-        result = s.get_vehicle_api_token()
-        assert result == "", (
-            "get_vehicle_api_token() must return '' in OAuth-only mode, not raise ValueError"
-        )
+    """Auth dependencies should only rely on OAuth bearer tokens."""
 
     def test_verify_token_does_not_raise_500_when_no_api_token(self):
-        """verify_token must not propagate ValueError when VEHICLE_API_TOKEN is absent."""
+        """verify_token should not reference static token resolution in OAuth-only mode."""
         import inspect as _inspect
 
         from uniclaw.deps import verify_token
 
         src = _inspect.getsource(verify_token)
-        # Ensure there's no uncaught call chain that would raise ValueError
-        # The safeguard is that get_vehicle_api_token() now returns '' not raises
-        assert "get_vehicle_api_token()" in src, "verify_token must call get_vehicle_api_token()"
+        assert "get_vehicle_api_token" not in src
 
 
 # ===========================================================================

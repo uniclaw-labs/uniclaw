@@ -31,7 +31,6 @@ from httpx import ASGITransport, AsyncClient
 
 # ── Auth header (mirrors tests/conftest.py) ──────────────────────────
 
-os.environ.setdefault("VEHICLE_API_TOKEN", "test-token")
 os.environ.setdefault("OAUTH_JWT_SECRET", "test-jwt-secret-32-chars-minimum!")
 os.environ.setdefault("OAUTH_ZEROCLAW_CLIENT_ID", "zeroclaw-test")
 os.environ.setdefault("OAUTH_ZEROCLAW_CLIENT_SECRET", "zeroclaw-test-secret")
@@ -44,11 +43,21 @@ os.environ.setdefault("OAUTH_COMMAND_ROUTER_CLIENT_SECRET", "command-router-test
 os.environ.setdefault("OAUTH_DESKTOP_CLIENT_ID", "desktop-test")
 os.environ.setdefault("OAUTH_DESKTOP_CLIENT_SECRET", "desktop-test-secret")
 
-AUTH_HEADER = {"Authorization": "Bearer test-token"}
+def _make_read_token() -> str:
+    from uniclaw.oauth import create_access_token
+
+    return create_access_token(
+        client_id="desktop-test",
+        scopes=["vehicles:read", "providers:read"],
+        jwt_secret=os.environ["OAUTH_JWT_SECRET"],
+        expires_in=10 * 365 * 24 * 3600,
+    )
+
+
+AUTH_HEADER = {"Authorization": f"Bearer {_make_read_token()}"}
 
 
 # Write-scoped JWT signed with the test secret — valid for 10 years in tests.
-# The route layer enforces vehicles:write scope; the legacy static token is read-only.
 def _make_write_token() -> str:
     import time
 

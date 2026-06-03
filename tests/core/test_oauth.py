@@ -4,7 +4,6 @@ Covers:
   - Client Credentials grant (/oauth/token)
   - JWT access token validation
   - Scope enforcement on vehicle and provider endpoints
-  - Legacy VEHICLE_API_TOKEN backward compatibility
   - Provider OAuth2 consent flow endpoints (authorize + callback)
   - Invalid/expired token handling
   - Bcrypt secret verification
@@ -232,28 +231,7 @@ class TestJwtTokenAccess:
 
 
 # ===========================================================================
-# 3. Legacy Token Backward Compatibility
-# ===========================================================================
-
-
-class TestLegacyTokenBackwardCompat:
-    async def test_legacy_token_still_works(self, app_client):
-        """VEHICLE_API_TOKEN=test-token must continue to work as a supertoken."""
-        resp = await app_client.get("/vehicles", headers=AUTH_HEADER)
-        assert resp.status_code == 200
-
-    async def test_legacy_token_blocks_write_operations(self, app_client):
-        """Legacy static token must not grant write scopes."""
-        resp = await app_client.post("/vehicles/TEST123/lock", headers=AUTH_HEADER)
-        assert resp.status_code == 403
-
-    async def test_legacy_token_allows_providers_endpoints(self, app_client):
-        resp = await app_client.get("/providers", headers=AUTH_HEADER)
-        assert resp.status_code == 200
-
-
-# ===========================================================================
-# 4. OAuth2 Module Unit Tests
+# 3. OAuth2 Module Unit Tests
 # ===========================================================================
 
 

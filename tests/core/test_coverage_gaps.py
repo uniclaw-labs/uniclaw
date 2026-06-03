@@ -601,7 +601,6 @@ class TestVerifyTokenDirect:
         req.headers = {"authorization": f"Bearer {token}"}
         # Use a plain MagicMock for settings so we can set method return values freely
         mock_settings = MagicMock()
-        mock_settings.get_vehicle_api_token.return_value = "real-static-token"
         mock_settings.get_oauth_jwt_secret.return_value = app_settings.get_oauth_jwt_secret()
         req.app.state.settings = mock_settings
         req.app.state.registry = MagicMock()
@@ -619,8 +618,6 @@ class TestVerifyTokenDirect:
 
         secret = app_settings.get_oauth_jwt_secret()
         token = create_access_token("test-client", ["vehicles:read"], secret)
-        # _make_request returns mock_settings with a different static token,
-        # so the legacy path won't match and the JWT path (lines 44+) is taken.
         req = self._make_request(token)
         result = await verify_token(req)
         assert result is req.app.state.registry
@@ -661,7 +658,7 @@ class TestVerifyTokenDirect:
         assert exc.value.status_code == 401
 
     async def test_no_oauth_registry_and_invalid_token_raises_401(self):
-        """No oauth_client_registry + invalid legacy token → 401 (line 54)."""
+        """No oauth_client_registry + non-JWT bearer token returns 401."""
         from fastapi import HTTPException
 
         from uniclaw.deps import verify_token
@@ -670,15 +667,6 @@ class TestVerifyTokenDirect:
         with pytest.raises(HTTPException) as exc:
             await verify_token(req)
         assert exc.value.status_code == 401
-
-    async def test_legacy_token_skips_jwt_path(self):
-        """Matching legacy token returns registry without evaluating JWT (lines 38-41)."""
-        from uniclaw.deps import verify_token
-
-        req = self._make_request("real-static-token")
-        # The mock_settings already returns "real-static-token" for get_vehicle_api_token
-        result = await verify_token(req)
-        assert result is req.app.state.registry
 
 
 # ===========================================================================
