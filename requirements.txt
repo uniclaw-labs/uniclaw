@@ -23,6 +23,7 @@ slowapi==0.1.9
 PyJWT==2.13.0
 bcrypt==5.0.0
 python-multipart==0.0.29
+webauthn==2.7.1
 
 # Vehicle provider libraries
 bimmer-connected==0.17.4

@@ -247,6 +247,7 @@ class Settings(BaseSettings):
     )
     secrets_key_path: str = "/app/secrets/encryption.key"
     audit_log_path: str = "/app/secrets/audit.log"
+    webauthn_credentials_path: str = "/app/secrets/webauthn_credentials.json"
 
     # Demo provider
     demo_enabled: bool = False

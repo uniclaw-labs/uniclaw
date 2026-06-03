@@ -37,6 +37,12 @@ class VehicleIntentApproveRequest(BaseModel):
     step_up_proof: str | None = Field(default=None, max_length=4096)
 
 
+class WebAuthnFinishRequest(BaseModel):
+    """A completed WebAuthn registration response (client-side credential)."""
+
+    credential: dict[str, Any] = Field(...)
+
+
 class ProviderRegistrationRequest(BaseModel):
     """Request to register and authenticate a provider with credentials."""
 

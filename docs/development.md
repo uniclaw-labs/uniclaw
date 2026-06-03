@@ -518,6 +518,7 @@ Key settings for development:
 | `VEHICLE_SERVICE_HOST` | `127.0.0.1` | Bind host for local dev |
 | `VEHICLE_SERVICE_PORT` | `8100` | Bind port |
 | `SECRETS_KEY_PATH` | `/app/secrets/encryption.key` | Fernet key file path |
+| `WEBAUTHN_EXTRA_ORIGINS` | `tauri://localhost,https://tauri.localhost` | Extra WebAuthn origins trusted for step-up assertions |
 | `LOG_LEVEL` | `INFO` | Logging level (DEBUG, INFO, WARNING, ERROR) |
 | `LOG_FORMAT` | `console` | Log output format (`console` or `json`) |
 

@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { getStepUpProof } from "./webauthn";
 
 /** Summary returned by GET /vehicles */
 export interface VehicleSummary {
@@ -104,7 +105,9 @@ interface VehicleIntentApprovalResponse {
 }
 
 export async function fetchVehicles(token: string): Promise<VehicleSummary[]> {
-  const resp = await apiFetch<{ vehicles: VehicleSummary[] }>("/vehicles", { token });
+  const resp = await apiFetch<{ vehicles: VehicleSummary[] }>("/vehicles", {
+    token,
+  });
   return resp.vehicles;
 }
 
@@ -123,12 +126,18 @@ async function getConfirmToken(
       body: { action, params: {} },
     },
   );
+  const approveBody: { approval_method: string; step_up_proof?: string } = {
+    approval_method: intent.policy,
+  };
+  if (intent.policy === "step_up") {
+    approveBody.step_up_proof = await getStepUpProof(token);
+  }
   const approved = await apiFetch<VehicleIntentApprovalResponse>(
     `/vehicles/${vehicleId}/intent/${encodeURIComponent(intent.intent_id)}/approve`,
     {
       method: "POST",
       token,
-      body: { approval_method: intent.policy },
+      body: approveBody,
     },
   );
   return approved.confirm_token;
@@ -138,10 +147,9 @@ export function fetchVehicleStatus(
   token: string,
   id: string,
 ): Promise<VehicleStatus> {
-  return apiFetch<VehicleStatus>(
-    `/vehicles/${encodeURIComponent(id)}/status`,
-    { token },
-  );
+  return apiFetch<VehicleStatus>(`/vehicles/${encodeURIComponent(id)}/status`, {
+    token,
+  });
 }
 
 export async function sendVehicleCommand(
@@ -160,8 +168,8 @@ export function deleteVehicle(
   token: string,
   id: string,
 ): Promise<CommandResult> {
-  return apiFetch<CommandResult>(
-    `/vehicles/${encodeURIComponent(id)}`,
-    { method: "DELETE", token },
-  );
+  return apiFetch<CommandResult>(`/vehicles/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    token,
+  });
 }

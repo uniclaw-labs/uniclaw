@@ -34,6 +34,7 @@ from .routes.health import router as health_router
 from .routes.oauth import router as oauth_router
 from .routes.providers import router as providers_router
 from .routes.vehicles import router as vehicles_router
+from .routes.webauthn import router as webauthn_router
 
 configure_logging()
 logger = get_logger(__name__)
@@ -94,6 +95,7 @@ app.include_router(vehicles_router)
 app.include_router(providers_router)
 app.include_router(oauth_router)
 app.include_router(channels_router)
+app.include_router(webauthn_router)
 
 
 # ── Startup / Shutdown ──────────────────────────────────────────────

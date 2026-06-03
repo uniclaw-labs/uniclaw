@@ -22,6 +22,7 @@ from ..models import (
 )
 from ..policy import PolicyRejection
 from ..registry import VehicleNotFoundError, VehicleRegistry
+from ..webauthn import WebAuthnError, get_webauthn_service
 
 _VALID_VEHICLE_ID = re.compile(r"^[a-zA-Z0-9_\-]+$")
 
@@ -139,6 +140,19 @@ async def vehicle_intent_approve(
         raise HTTPException(status_code=403, detail="Confirmation intent belongs to another client")
     if body and body.approval_method and body.approval_method != intent.policy:
         raise HTTPException(status_code=400, detail="Approval method does not satisfy policy")
+
+    if intent.policy == "step_up":
+        service = get_webauthn_service(request)
+        if service.has_credentials():
+            proof = body.step_up_proof if body else None
+            if not proof:
+                raise HTTPException(
+                    status_code=401, detail="WebAuthn assertion required for step-up approval"
+                )
+            try:
+                service.verify_assertion(client_id=payload.client_id, assertion=proof)
+            except WebAuthnError as exc:
+                raise HTTPException(status_code=401, detail=str(exc)) from None
 
     get_policy_engine(request).record_approval(
         client_id=payload.client_id,

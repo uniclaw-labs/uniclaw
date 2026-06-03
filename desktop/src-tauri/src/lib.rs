@@ -13,6 +13,7 @@ mod docker_commands;
 mod local_commands;
 mod tesla_oauth_commands;
 mod tray;
+mod webauthn_commands;
 
 pub fn run() {
     tauri::Builder::default()
@@ -58,6 +59,8 @@ pub fn run() {
             local_commands::local_status,
             local_commands::local_write_env_entries,
             local_commands::local_read_env_values,
+            // WebAuthn / biometric step-up
+            webauthn_commands::webauthn_assert,
         ])
         .setup(|app| {
             // Extract bundled resources to app data dir on first launch so that

@@ -38,6 +38,9 @@ tempfile = "3"
 [features]
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
+# Opt-in native biometric step-up fallback; default builds (incl. CI without a
+# Secure Enclave/TPM) use the WebAuthn webview path instead.
+biometric = []
 
 [profile.release]
 strip = true

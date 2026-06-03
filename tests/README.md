@@ -56,6 +56,7 @@ tests/
 │   ├── test_agent_containment_validator.py # Agent read/write containment readiness
 │   ├── test_loopback_bind_validator.py # Network exposure (loopback-bind) readiness
 │   ├── test_vehicle_confirmation.py # Confirm-token intent/approval gates
+│   ├── test_webauthn.py     # WebAuthn step-up relying party (Touch ID)
 │   ├── test_policy.py       # Write-confirmation policy engine (escalation rules)
 │   ├── test_channel_oauth.py # Channel OAuth2 (Slack, Discord, WA Business)
 │   ├── test_startup.py      # Startup sequence and provider registration

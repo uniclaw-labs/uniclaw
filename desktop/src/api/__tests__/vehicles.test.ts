@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fetchVehicles, fetchVehicleStatus, sendVehicleCommand, deleteVehicle } from "../vehicles";
+import {
+  fetchVehicles,
+  fetchVehicleStatus,
+  sendVehicleCommand,
+  deleteVehicle,
+} from "../vehicles";
 import * as client from "../client";
+import * as webauthn from "../webauthn";
 
 vi.mock("../client", () => ({
   apiFetch: vi.fn(),
@@ -11,6 +17,10 @@ vi.mock("../client", () => ({
       this.status = status;
     }
   },
+}));
+
+vi.mock("../webauthn", () => ({
+  getStepUpProof: vi.fn(),
 }));
 
 const mockApiFetch = vi.mocked(client.apiFetch);
@@ -70,17 +80,28 @@ describe("vehicles API", () => {
       .mockResolvedValueOnce({ confirm_token: "ct-1" })
       .mockResolvedValueOnce({ status: "ok", message: "done" });
     await sendVehicleCommand("tok", "a/b", "unlock");
-    expect(mockApiFetch).toHaveBeenNthCalledWith(1, "/vehicles/a%2Fb/intent", expect.any(Object));
+    expect(mockApiFetch).toHaveBeenNthCalledWith(
+      1,
+      "/vehicles/a%2Fb/intent",
+      expect.any(Object),
+    );
     expect(mockApiFetch).toHaveBeenNthCalledWith(
       2,
       "/vehicles/a%2Fb/intent/intent%2F1/approve",
       expect.any(Object),
     );
-    expect(mockApiFetch).toHaveBeenNthCalledWith(3, "/vehicles/a%2Fb/unlock", expect.any(Object));
+    expect(mockApiFetch).toHaveBeenNthCalledWith(
+      3,
+      "/vehicles/a%2Fb/unlock",
+      expect.any(Object),
+    );
   });
 
   it("deleteVehicle sends DELETE with token", async () => {
-    mockApiFetch.mockResolvedValue({ status: "ok", message: "Vehicle removed" });
+    mockApiFetch.mockResolvedValue({
+      status: "ok",
+      message: "Vehicle removed",
+    });
     const result = await deleteVehicle("tok", "v1");
     expect(mockApiFetch).toHaveBeenCalledWith("/vehicles/v1", {
       method: "DELETE",
@@ -90,7 +111,10 @@ describe("vehicles API", () => {
   });
 
   it("deleteVehicle URL-encodes vehicle ID", async () => {
-    mockApiFetch.mockResolvedValue({ status: "ok", message: "Vehicle removed" });
+    mockApiFetch.mockResolvedValue({
+      status: "ok",
+      message: "Vehicle removed",
+    });
     await deleteVehicle("tok", "a/b");
     expect(mockApiFetch).toHaveBeenCalledWith(
       "/vehicles/a%2Fb",
@@ -99,7 +123,75 @@ describe("vehicles API", () => {
   });
 
   it("deleteVehicle propagates API errors", async () => {
-    mockApiFetch.mockRejectedValue(new client.ApiError(404, "Vehicle not found"));
-    await expect(deleteVehicle("tok", "missing")).rejects.toThrow("Vehicle not found");
+    mockApiFetch.mockRejectedValue(
+      new client.ApiError(404, "Vehicle not found"),
+    );
+    await expect(deleteVehicle("tok", "missing")).rejects.toThrow(
+      "Vehicle not found",
+    );
+  });
+});
+
+describe("vehicles API step-up", () => {
+  const mockGetStepUpProof = vi.mocked(webauthn.getStepUpProof);
+
+  beforeEach(() => {
+    mockApiFetch.mockReset();
+    mockGetStepUpProof.mockReset();
+  });
+
+  it("attaches a WebAuthn proof when policy is step_up", async () => {
+    mockGetStepUpProof.mockResolvedValue("proof-json");
+    mockApiFetch
+      .mockResolvedValueOnce({ intent_id: "intent-9", policy: "step_up" })
+      .mockResolvedValueOnce({ confirm_token: "ct-9" })
+      .mockResolvedValueOnce({ status: "ok", message: "Unlocked" });
+
+    await sendVehicleCommand("tok", "v1", "unlock");
+
+    expect(mockGetStepUpProof).toHaveBeenCalledWith("tok");
+    expect(mockApiFetch).toHaveBeenNthCalledWith(
+      2,
+      "/vehicles/v1/intent/intent-9/approve",
+      {
+        method: "POST",
+        token: "tok",
+        body: { approval_method: "step_up", step_up_proof: "proof-json" },
+      },
+    );
+  });
+
+  it("does not request a proof for owner_confirm policy", async () => {
+    mockApiFetch
+      .mockResolvedValueOnce({ intent_id: "intent-1", policy: "owner_confirm" })
+      .mockResolvedValueOnce({ confirm_token: "ct-1" })
+      .mockResolvedValueOnce({ status: "ok", message: "Locked" });
+
+    await sendVehicleCommand("tok", "v1", "lock");
+
+    expect(mockGetStepUpProof).not.toHaveBeenCalled();
+    expect(mockApiFetch).toHaveBeenNthCalledWith(
+      2,
+      "/vehicles/v1/intent/intent-1/approve",
+      {
+        method: "POST",
+        token: "tok",
+        body: { approval_method: "owner_confirm" },
+      },
+    );
+  });
+
+  it("propagates a cancelled biometric prompt", async () => {
+    mockGetStepUpProof.mockRejectedValue(
+      new Error("Biometric verification was cancelled."),
+    );
+    mockApiFetch.mockResolvedValueOnce({
+      intent_id: "intent-9",
+      policy: "step_up",
+    });
+
+    await expect(sendVehicleCommand("tok", "v1", "unlock")).rejects.toThrow(
+      "Biometric verification was cancelled.",
+    );
   });
 });
