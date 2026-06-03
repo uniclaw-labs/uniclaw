@@ -96,6 +96,9 @@ class TestMainSetupStructure:
     def test_encrypts_credentials(self, script_text):
         assert "encrypt-decrypt" in script_text
 
+    def test_migrates_plaintext_secrets_before_encrypt(self, script_text):
+        assert "-m uniclaw.migrate_secrets --mode docker" in script_text
+
     def test_sets_secrets_dir_permissions(self, script_text):
         assert "chmod 700 secrets" in script_text
 
@@ -577,6 +580,9 @@ class TestLocalInstallReadiness:
         """Setup should call check_readiness.py script, not inline validation."""
         assert "scripts/check_readiness.py" in script_text
         assert "127.0.0.1:8100" in script_text
+
+    def test_local_setup_migrates_plaintext_secrets(self, script_text):
+        assert "python_bin -m uniclaw.migrate_secrets --mode local" in script_text
 
     def test_post_setup_validation_functions_removed(self, script_text):
         """Old per-channel validation functions should be removed."""

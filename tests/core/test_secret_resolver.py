@@ -8,6 +8,7 @@ from uniclaw.secret_resolver import (
     keyring_available,
     reset_keyring_cache,
     resolve_secret,
+    store_secret,
 )
 
 
@@ -149,3 +150,39 @@ class TestKeyringGet:
 
     def test_empty_name_returns_none(self):
         assert secret_resolver._keyring_get("") is None
+
+
+class TestStoreSecret:
+    def test_stores_when_backend_available(self, monkeypatch):
+        import keyring
+
+        class _DummyBackend:
+            pass
+
+        seen = {}
+
+        def _set_password(service, name, value):
+            seen["service"] = service
+            seen["name"] = name
+            seen["value"] = value
+
+        monkeypatch.setattr(keyring, "get_keyring", lambda: _DummyBackend())
+        monkeypatch.setattr(keyring, "set_password", _set_password)
+        assert store_secret("KIA_PASSWORD", "pw") is True
+        assert seen == {"service": KEYRING_SERVICE, "name": "KIA_PASSWORD", "value": "pw"}
+
+    def test_returns_false_when_backend_unavailable(self, monkeypatch):
+        monkeypatch.setattr(secret_resolver, "keyring_available", lambda: False)
+        assert store_secret("KIA_PASSWORD", "pw") is False
+
+    def test_returns_false_on_backend_error(self, monkeypatch):
+        import keyring
+
+        class _DummyBackend:
+            pass
+
+        monkeypatch.setattr(keyring, "get_keyring", lambda: _DummyBackend())
+        monkeypatch.setattr(
+            keyring, "set_password", lambda *_args: (_ for _ in ()).throw(RuntimeError)
+        )
+        assert store_secret("KIA_PASSWORD", "pw") is False

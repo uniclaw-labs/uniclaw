@@ -120,6 +120,22 @@ ask_secret() {
 python_bin() { "$VENV_DIR/bin/python3" "$@"; }
 pip_bin()    { "$VENV_DIR/bin/pip" "$@"; }
 
+_local_migrate_and_encrypt_env() {
+  local env_file="${1:-$INSTALL_DIR/.env}"
+  mkdir -p "$SECRETS_DIR"
+  chmod 700 "$SECRETS_DIR"
+  PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
+    TOKEN_PERSIST_PATH="$DATA_DIR/vehicle_session.json" \
+    SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
+    ENV_FILE="$env_file" \
+    python_bin -m uniclaw.migrate_secrets --mode local
+  PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
+    TOKEN_PERSIST_PATH="$DATA_DIR/vehicle_session.json" \
+    SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
+    ENV_FILE="$env_file" \
+    python_bin -m uniclaw.encrypt
+}
+
 # Resolve OS + CPU arch for binary downloads
 detect_platform() {
   local os arch
@@ -627,12 +643,8 @@ cmd_setup() {
   mkdir -p "$SECRETS_DIR"
   chmod 700 "$SECRETS_DIR"
 
-  info "Encrypting secrets in .env ..."
-  PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
-    TOKEN_PERSIST_PATH="$DATA_DIR/vehicle_session.json" \
-    SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
-    ENV_FILE="$INSTALL_DIR/.env" \
-    python_bin -m uniclaw.encrypt
+  info "Migrating plaintext secrets and encrypting .env ..."
+  _local_migrate_and_encrypt_env "$INSTALL_DIR/.env"
   success "Secrets encrypted — key stored in $SECRETS_DIR/encryption.key"
 
   # ── Step 5: ZeroClaw binary ───────────────────────────────────────
@@ -2088,13 +2100,7 @@ cmd_add_provider() {
 
   # Re-encrypt
   step "─" "Re-encrypting credentials"
-  mkdir -p "$SECRETS_DIR"
-  chmod 700 "$SECRETS_DIR"
-  PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
-    TOKEN_PERSIST_PATH="$DATA_DIR/vehicle_session.json" \
-    SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
-    ENV_FILE="$env_file" \
-    python_bin -m uniclaw.encrypt
+  _local_migrate_and_encrypt_env "$env_file"
   success "Credentials encrypted"
 
   # Restart services so the new provider is loaded before auth
@@ -2209,11 +2215,7 @@ cmd_remove_provider() {
 
   # Re-encrypt so no stale ciphertext lingers
   step "─" "Re-encrypting credentials"
-  PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
-    TOKEN_PERSIST_PATH="$DATA_DIR/vehicle_session.json" \
-    SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
-    ENV_FILE="$env_file" \
-    python_bin -m uniclaw.encrypt
+  _local_migrate_and_encrypt_env "$env_file"
   success "Credentials re-encrypted"
 
   # Restart if services are running
@@ -2265,11 +2267,7 @@ cmd_reset_providers() {
 
   # Re-encrypt the now-empty values
   step "─" "Re-encrypting credentials"
-  PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
-    TOKEN_PERSIST_PATH="$DATA_DIR/vehicle_session.json" \
-    SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
-    ENV_FILE="$env_file" \
-    python_bin -m uniclaw.encrypt
+  _local_migrate_and_encrypt_env "$env_file"
   success "Credentials re-encrypted"
 
   # Now offer to add providers back
@@ -2285,11 +2283,7 @@ cmd_reset_providers() {
 
   # Re-encrypt again after re-adding (fresh plaintext values need encrypting)
   step "─" "Encrypting new credentials"
-  PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
-    TOKEN_PERSIST_PATH="$DATA_DIR/vehicle_session.json" \
-    SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
-    ENV_FILE="$env_file" \
-    python_bin -m uniclaw.encrypt
+  _local_migrate_and_encrypt_env "$env_file"
   success "New credentials encrypted"
 
   # Restart if services are running
@@ -2321,13 +2315,7 @@ cmd_add_channel() {
 
   # Re-encrypt
   step "─" "Re-encrypting credentials"
-  mkdir -p "$SECRETS_DIR"
-  chmod 700 "$SECRETS_DIR"
-  PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
-    TOKEN_PERSIST_PATH="$DATA_DIR/vehicle_session.json" \
-    SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
-    ENV_FILE="$env_file" \
-    python_bin -m uniclaw.encrypt
+  _local_migrate_and_encrypt_env "$env_file"
   success "Credentials encrypted"
 
   # Restart if services are running

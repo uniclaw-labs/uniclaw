@@ -71,6 +71,19 @@ def _keyring_get(name: str) -> str | None:
         return None
 
 
+def store_secret(name: str, value: str) -> bool:
+    """Store ``value`` under ``name`` in OS keyring. Returns False if unavailable."""
+    if not name or not value or not keyring_available():
+        return False
+    try:
+        import keyring
+
+        keyring.set_password(KEYRING_SERVICE, name, value)
+        return True
+    except Exception:
+        return False
+
+
 def known_secret_env_names() -> set[str]:
     """Return the upper-case env var names UniClaw treats as secrets.
 

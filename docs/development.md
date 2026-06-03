@@ -36,6 +36,7 @@ uniclaw/
       oauth.py              # OAuth2 authorization server (JWT + scoped tokens)
       channel_oauth.py      # Channel OAuth2 client implementations
       encrypt.py            # CLI tool to encrypt secrets in .env
+      migrate_secrets.py    # CLI tool to migrate plaintext secrets at setup
       validators/           # Readiness validators (vehicles, channels, security)
       logging/              # Structured logging (JSON + console formatters)
     providers/              # Vehicle provider implementations (peer package)
@@ -180,7 +181,7 @@ The wizard will:
 1. Check prerequisites (Python ≥ 3.12, git, curl)
 2. Create `./venv/` and install all Python dependencies
 3. Ask for AI mode (Anthropic / OpenAI / Google / Ollama / command) and channel (Telegram / WhatsApp / Discord / Slack)
-4. Encrypt secrets into `./secrets/`
+4. Migrate plaintext secrets to keyring (local mode) and encrypt fallback values into `./secrets/`
 5. Install the ZeroClaw binary:
    - **With Rust installed**: builds from source and applies the WhatsApp chat-filter patch
    - **Without Rust**: downloads the latest release binary from GitHub

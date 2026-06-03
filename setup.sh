@@ -929,8 +929,10 @@ _upsert_env_line() {
 
 # ── Re-encrypt .env via the Docker encrypt-decrypt service ───────────────────
 _docker_reencrypt() {
-  info "Re-encrypting credentials..."
+  info "Migrating plaintext secrets..."
   docker compose build --quiet encrypt-decrypt 2>/dev/null || true
+  docker compose run --rm --entrypoint python encrypt-decrypt -m uniclaw.migrate_secrets --mode docker
+  info "Re-encrypting credentials..."
   docker compose run --rm encrypt-decrypt
   success "Credentials re-encrypted"
 }
@@ -1536,8 +1538,7 @@ PYEOF
     info "Skipping (using existing configuration)"
   else
     info "Building encryption tool..."
-    docker compose build --quiet encrypt-decrypt 2>/dev/null
-    docker compose run --rm encrypt-decrypt
+    _docker_reencrypt
     success "Secrets encrypted (encryption key saved to secrets/)"
   fi
 

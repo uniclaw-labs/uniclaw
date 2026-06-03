@@ -334,9 +334,10 @@ docker compose --profile alexa --profile google-home up -d  # Both
 ## Encrypting Secrets
 
 Encryption runs automatically on every `docker compose up`. The `encrypt-decrypt` service:
-1. Generates an encryption key in `secrets/encryption.key` (if not already present)
-2. Detects and encrypts any sensitive env vars (passwords, tokens, usernames, emails, phone numbers, etc.) — replacing each with its `*_ENCRYPTED` variant in `.env`
-3. Generates `secrets/runtime.env` with decrypted values for container use
+1. Migrates any plaintext secret env vars into secure storage (keyring in local mode, Fernet in Docker/headless mode)
+2. Generates an encryption key in `secrets/encryption.key` (if not already present)
+3. Detects and encrypts any sensitive env vars (passwords, tokens, usernames, emails, phone numbers, etc.) — replacing each with its `*_ENCRYPTED` variant in `.env`
+4. Generates `secrets/runtime.env` with decrypted values for container use
 
 To encrypt manually (without starting other services):
 

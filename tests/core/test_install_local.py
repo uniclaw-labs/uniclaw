@@ -103,12 +103,12 @@ class TestScriptSafety:
         )
 
     def test_encryption_runs_unconditionally_in_step4(self, text):
-        """Step 4 must call uniclaw.encrypt without a condition gate."""
-        # Find the Step 4 block and verify encrypt runs right after the mkdir/chmod block
+        """Step 4 must call the migration+encryption helper without a condition gate."""
+        # Find the Step 4 block and verify helper runs right after the mkdir/chmod block
         step4_idx = text.index('"Encrypting secrets')
-        encrypt_idx = text.index("uniclaw.encrypt", step4_idx)
-        # There should be no `if [[ -z` gate between step4 header and the encrypt call
-        between = text[step4_idx:encrypt_idx]
+        helper_idx = text.index('_local_migrate_and_encrypt_env "$INSTALL_DIR/.env"', step4_idx)
+        # There should be no SKIP_CONFIG gate between step4 header and the helper call.
+        between = text[step4_idx:helper_idx]
         assert "SKIP_CONFIG" not in between, "Encryption is still gated on SKIP_CONFIG flags"
 
 
