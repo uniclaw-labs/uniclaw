@@ -36,6 +36,7 @@ uniclaw/
       oauth.py              # OAuth2 authorization server (JWT + scoped tokens)
       channel_oauth.py      # Channel OAuth2 client implementations
       encrypt.py            # CLI tool to encrypt secrets in .env
+      validators/           # Readiness validators (vehicles, channels, security)
       logging/              # Structured logging (JSON + console formatters)
     providers/              # Vehicle provider implementations (peer package)
       _utils.py             # Shared helpers (safe_float, safe_int, km_to_miles)

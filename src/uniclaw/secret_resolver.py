@@ -71,6 +71,26 @@ def _keyring_get(name: str) -> str | None:
         return None
 
 
+def known_secret_env_names() -> set[str]:
+    """Return the upper-case env var names UniClaw treats as secrets.
+
+    A field is considered a secret if the ``Settings`` model declares both
+    ``<field>`` and ``<field>_encrypted`` — the presence of an encrypted twin
+    is the model's own declaration that the value is sensitive. Deriving the
+    set from the model (rather than a hand-maintained list) means new provider
+    secrets are covered automatically with no second registry to update.
+    """
+    from .config import Settings
+
+    fields = set(Settings.model_fields)
+    suffix = "_encrypted"
+    return {
+        field[: -len(suffix)].upper()
+        for field in fields
+        if field.endswith(suffix) and field[: -len(suffix)] in fields
+    }
+
+
 def resolve_secret(
     name: str,
     *,
