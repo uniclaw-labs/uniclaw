@@ -947,6 +947,58 @@ class TestMainHelpers:
             main_mod._oauth_token_cache["read"] = original_cache["read"]
             main_mod._oauth_token_cache["write"] = original_cache["write"]
 
+    def test_write_command_executes_confirmation_flow(self):
+        from extensions.command_router.src import main as main_mod
+
+        class _FakeResp:
+            def __init__(self, status_code, payload):
+                self.status_code = status_code
+                self._payload = payload
+                self.text = json.dumps(payload)
+
+            def json(self):
+                return self._payload
+
+        class _FakeClient:
+            calls: list[tuple[str, dict | None, dict | None]] = []
+
+            def __init__(self, timeout=None):
+                self.timeout = timeout
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def post(self, url, json=None, headers=None):
+                self.calls.append((url, json, headers))
+                if url.endswith("/vehicles/v1/intent"):
+                    return _FakeResp(200, {"intent_id": "intent-1", "policy": "owner_confirm"})
+                if url.endswith("/vehicles/v1/intent/intent-1/approve"):
+                    return _FakeResp(200, {"confirm_token": "confirm-1"})
+                if url.endswith("/vehicles/v1/lock"):
+                    assert headers["Authorization"] == "Bearer write-token"
+                    assert headers["X-Confirm-Token"] == "confirm-1"
+                    return _FakeResp(200, {"status": "ok"})
+                return _FakeResp(404, {"detail": "unexpected"})
+
+        original_client = main_mod.httpx.Client
+        original_get = main_mod._get_oauth_access_token
+        try:
+            main_mod.httpx.Client = _FakeClient
+            main_mod._get_oauth_access_token = lambda *, require_write: "write-token"
+            ok, status_code, payload = main_mod._execute_vehicle_write_command("lock", "v1")
+            assert ok is True
+            assert status_code == 200
+            assert payload == {"status": "ok"}
+            assert _FakeClient.calls[0][1] == {"action": "lock", "params": {}}
+            assert _FakeClient.calls[1][1] == {"approval_method": "owner_confirm"}
+            assert _FakeClient.calls[2][1] is None
+        finally:
+            main_mod.httpx.Client = original_client
+            main_mod._get_oauth_access_token = original_get
+
 
 # =========================================================================
 # Main app tests: tool result handling
@@ -1472,8 +1524,9 @@ class TestChatCompletionsEndpoint:
         content = data["choices"][0]["message"]["content"]
         assert "UniClaw Commands" in content
 
-    async def test_lock_command_produces_tool_call(self, client):
-        """Lock command should produce a POST tool call."""
+    async def test_lock_command_executes_write_then_requests_status(self, client):
+        """Lock command should not expose a write tool call to ZeroClaw."""
+        from extensions.command_router.src import main as main_mod
         from extensions.command_router.src.main import _session_key_from_messages, _sessions
 
         sys_msg = _system_msg()
@@ -1484,16 +1537,30 @@ class TestChatCompletionsEndpoint:
             "vehicle_name": "Test EV9",
         }
 
-        body = _chat_request([sys_msg, _user_msg("2")])
-        resp = await client.post("/v1/chat/completions", json=body)
-        data = resp.json()
-        tc = data["choices"][0]["message"]["tool_calls"][0]
-        args = json.loads(tc["function"]["arguments"])
-        assert args["method"] == "POST"
-        assert "/vehicles/v1/lock" in args["url"]
+        original_execute = main_mod._execute_vehicle_write_command
+        original_get = main_mod._get_oauth_access_token
+        try:
+            main_mod._execute_vehicle_write_command = lambda command, vehicle_id: (
+                True,
+                200,
+                {"status": "ok"},
+            )
+            main_mod._get_oauth_access_token = lambda *, require_write: "read-token"
+            body = _chat_request([sys_msg, _user_msg("2")])
+            resp = await client.post("/v1/chat/completions", json=body)
+            data = resp.json()
+            tc = data["choices"][0]["message"]["tool_calls"][0]
+            args = json.loads(tc["function"]["arguments"])
+            assert args["method"] == "GET"
+            assert "/vehicles/v1/status" in args["url"]
+            assert "/lock" not in args["url"]
+        finally:
+            main_mod._execute_vehicle_write_command = original_execute
+            main_mod._get_oauth_access_token = original_get
 
-    async def test_climate_start_includes_body(self, client):
-        """Climate start should include temp/defrost/duration in the tool call body."""
+    async def test_climate_start_executes_inside_command_router(self, client):
+        """Climate start should complete without a writable ZeroClaw tool call."""
+        from extensions.command_router.src import main as main_mod
         from extensions.command_router.src.main import _session_key_from_messages, _sessions
 
         sys_msg = _system_msg()
@@ -1504,15 +1571,27 @@ class TestChatCompletionsEndpoint:
             "vehicle_name": "Test EV9",
         }
 
-        body = _chat_request([sys_msg, _user_msg("4")])
-        resp = await client.post("/v1/chat/completions", json=body)
-        data = resp.json()
-        tc = data["choices"][0]["message"]["tool_calls"][0]
-        args = json.loads(tc["function"]["arguments"])
-        assert args["method"] == "POST"
-        assert "/climate/start" in args["url"]
-        assert args["body"]["temp"] == 72
-        assert args["body"]["duration"] == 10
+        seen: dict[str, str] = {}
+        original_execute = main_mod._execute_vehicle_write_command
+        try:
+
+            def _fake_execute(command, vehicle_id):
+                seen["command"] = command
+                seen["vehicle_id"] = vehicle_id
+                return True, 200, {"status": "ok"}
+
+            main_mod._execute_vehicle_write_command = _fake_execute
+            body = _chat_request([sys_msg, _user_msg("4")])
+            resp = await client.post("/v1/chat/completions", json=body)
+            data = resp.json()
+            assert data["choices"][0]["finish_reason"] == "stop"
+            assert "tool_calls" not in data["choices"][0]["message"]
+            assert seen == {"command": "climate_start", "vehicle_id": "v1"}
+            content = data["choices"][0]["message"]["content"]
+            assert "Climate" in content
+            assert "started" in content
+        finally:
+            main_mod._execute_vehicle_write_command = original_execute
 
     async def test_tool_result_lock_success(self, client):
         """After lock tool result, router should request status verification."""
@@ -1836,7 +1915,7 @@ class TestChatCompletionsEndpoint:
         assert "/vehicles/v1/status" in args["url"]
 
     async def test_pending_command_stored_in_session(self, client):
-        """After sending a command, pending_command should be in session."""
+        """After sending a read command, pending_command should be in session."""
         from extensions.command_router.src.main import _session_key_from_messages, _sessions
 
         sys_msg = _system_msg()
@@ -1847,9 +1926,68 @@ class TestChatCompletionsEndpoint:
             "vehicle_name": "Test EV9",
         }
 
-        body = _chat_request([sys_msg, _user_msg("2")])
+        body = _chat_request([sys_msg, _user_msg("1")])
         await client.post("/v1/chat/completions", json=body)
-        assert _sessions[key]["pending_command"] == "lock"
+        assert _sessions[key]["pending_command"] == "status"
+
+    async def test_write_command_runs_inside_command_router(self, client):
+        """Writes should not be returned to ZeroClaw as writable tool calls."""
+        from extensions.command_router.src import main as main_mod
+        from extensions.command_router.src.main import _session_key_from_messages, _sessions
+
+        class _FakeResp:
+            def __init__(self, status_code, payload):
+                self.status_code = status_code
+                self._payload = payload
+                self.text = json.dumps(payload)
+
+            def json(self):
+                return self._payload
+
+        class _FakeClient:
+            def __init__(self, timeout=None):
+                self.timeout = timeout
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def post(self, url, json=None, headers=None):
+                if url.endswith("/vehicles/v1/intent"):
+                    return _FakeResp(200, {"intent_id": "intent-1", "policy": "owner_confirm"})
+                if url.endswith("/vehicles/v1/intent/intent-1/approve"):
+                    return _FakeResp(200, {"confirm_token": "confirm-1"})
+                if url.endswith("/vehicles/v1/lock"):
+                    return _FakeResp(200, {"status": "ok"})
+                return _FakeResp(404, {"detail": "unexpected"})
+
+        sys_msg = _system_msg()
+        key = _session_key_from_messages([sys_msg])
+        _sessions[key] = {
+            "_ts": time.time(),
+            "vehicle_id": "v1",
+            "vehicle_name": "Test EV9",
+        }
+
+        original_client = main_mod.httpx.Client
+        original_get = main_mod._get_oauth_access_token
+        try:
+            main_mod.httpx.Client = _FakeClient
+            main_mod._get_oauth_access_token = lambda *, require_write: "write-token"
+            body = _chat_request([sys_msg, _user_msg("2")])
+            resp = await client.post("/v1/chat/completions", json=body)
+            data = resp.json()
+            choice = data["choices"][0]
+            assert choice["finish_reason"] == "tool_calls"
+            args = json.loads(choice["message"]["tool_calls"][0]["function"]["arguments"])
+            assert args["method"] == "GET"
+            assert "/vehicles/v1/status" in args["url"]
+            assert _sessions[key]["pending_command"] == "_verify_lock"
+        finally:
+            main_mod.httpx.Client = original_client
+            main_mod._get_oauth_access_token = original_get
 
     async def test_auth_headers_included_in_tool_call(self, client):
         """Tool calls should include auth headers when token is set."""
@@ -2122,6 +2260,7 @@ class TestEdgeCases:
 
     async def test_different_system_prompts_different_sessions(self, client):
         """Different system prompts should create separate sessions."""
+        from extensions.command_router.src import main as main_mod
         from extensions.command_router.src.main import _session_key_from_messages, _sessions
 
         sys_a = _system_msg("User A context")
@@ -2141,19 +2280,32 @@ class TestEdgeCases:
             "vehicle_name": "Car B",
         }
 
-        # Command for user A
-        body_a = _chat_request([sys_a, _user_msg("2")])
-        resp_a = await client.post("/v1/chat/completions", json=body_a)
-        tc_a = resp_a.json()["choices"][0]["message"]["tool_calls"][0]
-        args_a = json.loads(tc_a["function"]["arguments"])
-        assert "/vehicles/va/lock" in args_a["url"]
+        original_execute = main_mod._execute_vehicle_write_command
+        original_get = main_mod._get_oauth_access_token
+        try:
+            main_mod._execute_vehicle_write_command = lambda command, vehicle_id: (
+                True,
+                200,
+                {"status": "ok"},
+            )
+            main_mod._get_oauth_access_token = lambda *, require_write: "read-token"
 
-        # Command for user B
-        body_b = _chat_request([sys_b, _user_msg("3")])
-        resp_b = await client.post("/v1/chat/completions", json=body_b)
-        tc_b = resp_b.json()["choices"][0]["message"]["tool_calls"][0]
-        args_b = json.loads(tc_b["function"]["arguments"])
-        assert "/vehicles/vb/unlock" in args_b["url"]
+            # Command for user A
+            body_a = _chat_request([sys_a, _user_msg("2")])
+            resp_a = await client.post("/v1/chat/completions", json=body_a)
+            tc_a = resp_a.json()["choices"][0]["message"]["tool_calls"][0]
+            args_a = json.loads(tc_a["function"]["arguments"])
+            assert "/vehicles/va/status" in args_a["url"]
+
+            # Command for user B
+            body_b = _chat_request([sys_b, _user_msg("3")])
+            resp_b = await client.post("/v1/chat/completions", json=body_b)
+            tc_b = resp_b.json()["choices"][0]["message"]["tool_calls"][0]
+            args_b = json.loads(tc_b["function"]["arguments"])
+            assert "/vehicles/vb/status" in args_b["url"]
+        finally:
+            main_mod._execute_vehicle_write_command = original_execute
+            main_mod._get_oauth_access_token = original_get
 
     async def test_no_vehicle_id_falls_back_to_discovery(self, client):
         """If session exists but has no vehicle_id and no vehicles, re-discover."""
@@ -2201,20 +2353,16 @@ class TestEdgeCases:
         "command_num,expected_url_fragment",
         [
             ("1", "/status"),
-            ("2", "/lock"),
-            ("3", "/unlock"),
-            ("4", "/climate/start"),
-            ("5", "/climate/stop"),
-            ("6", "/charge/start"),
-            ("7", "/charge/stop"),
+            ("2", "/status"),
+            ("3", "/status"),
             ("8", "/status"),  # location uses status endpoint
-            ("9", "/refresh"),
         ],
     )
-    async def test_all_numbered_commands_via_endpoint(
+    async def test_numbered_read_and_verify_commands_via_endpoint(
         self, client, command_num, expected_url_fragment
     ):
-        """Every numbered command should produce the correct API URL."""
+        """Read commands and lock verification should expose read-only URLs."""
+        from extensions.command_router.src import main as main_mod
         from extensions.command_router.src.main import _session_key_from_messages, _sessions
 
         sys_msg = _system_msg()
@@ -2225,12 +2373,55 @@ class TestEdgeCases:
             "vehicle_name": "Test EV9",
         }
 
-        body = _chat_request([sys_msg, _user_msg(command_num)])
-        resp = await client.post("/v1/chat/completions", json=body)
-        data = resp.json()
-        tc = data["choices"][0]["message"]["tool_calls"][0]
-        args = json.loads(tc["function"]["arguments"])
-        assert expected_url_fragment in args["url"]
+        original_execute = main_mod._execute_vehicle_write_command
+        original_get = main_mod._get_oauth_access_token
+        try:
+            main_mod._execute_vehicle_write_command = lambda command, vehicle_id: (
+                True,
+                200,
+                {"status": "ok"},
+            )
+            main_mod._get_oauth_access_token = lambda *, require_write: "read-token"
+            body = _chat_request([sys_msg, _user_msg(command_num)])
+            resp = await client.post("/v1/chat/completions", json=body)
+            data = resp.json()
+            tc = data["choices"][0]["message"]["tool_calls"][0]
+            args = json.loads(tc["function"]["arguments"])
+            assert args["method"] == "GET"
+            assert expected_url_fragment in args["url"]
+            assert all(part not in args["url"] for part in ("/lock", "/unlock"))
+        finally:
+            main_mod._execute_vehicle_write_command = original_execute
+            main_mod._get_oauth_access_token = original_get
+
+    @pytest.mark.parametrize("command_num", ["4", "5", "6", "7", "9"])
+    async def test_numbered_non_verifying_writes_return_text(self, client, command_num):
+        """Non-lock writes execute inside command-router and return text."""
+        from extensions.command_router.src import main as main_mod
+        from extensions.command_router.src.main import _session_key_from_messages, _sessions
+
+        sys_msg = _system_msg()
+        key = _session_key_from_messages([sys_msg])
+        _sessions[key] = {
+            "_ts": time.time(),
+            "vehicle_id": "v1",
+            "vehicle_name": "Test EV9",
+        }
+
+        original_execute = main_mod._execute_vehicle_write_command
+        try:
+            main_mod._execute_vehicle_write_command = lambda command, vehicle_id: (
+                True,
+                200,
+                {"status": "ok"},
+            )
+            body = _chat_request([sys_msg, _user_msg(command_num)])
+            resp = await client.post("/v1/chat/completions", json=body)
+            data = resp.json()
+            assert data["choices"][0]["finish_reason"] == "stop"
+            assert "tool_calls" not in data["choices"][0]["message"]
+        finally:
+            main_mod._execute_vehicle_write_command = original_execute
 
     async def test_location_tool_result_formats_map_link(self, client):
         """Location command tool result should include a Google Maps link."""
@@ -2267,7 +2458,8 @@ class TestEdgeCases:
         assert "maps.google.com" in content
 
     async def test_refresh_command_and_result(self, client):
-        """Refresh command should POST and result should confirm."""
+        """Refresh command should execute inside command-router and confirm."""
+        from extensions.command_router.src import main as main_mod
         from extensions.command_router.src.main import _session_key_from_messages, _sessions
 
         sys_msg = _system_msg()
@@ -2278,35 +2470,21 @@ class TestEdgeCases:
             "vehicle_name": "Test EV9",
         }
 
-        # Send refresh command
-        body1 = _chat_request([sys_msg, _user_msg("9")])
-        resp1 = await client.post("/v1/chat/completions", json=body1)
-        tc = resp1.json()["choices"][0]["message"]["tool_calls"][0]
-        args = json.loads(tc["function"]["arguments"])
-        assert args["method"] == "POST"
-        assert "/refresh" in args["url"]
-
-        # Now send tool result
-        _sessions[key]["pending_command"] = "refresh"
-        body2 = _chat_request(
-            [
-                sys_msg,
-                _user_msg("9"),
-                _assistant_msg(
-                    tool_calls=[
-                        {
-                            "id": "c1",
-                            "type": "function",
-                            "function": {"name": "http_request", "arguments": "{}"},
-                        }
-                    ]
-                ),
-                _tool_msg(json.dumps({"status": "ok"}), "c1"),
-            ]
-        )
-        resp2 = await client.post("/v1/chat/completions", json=body2)
-        content = resp2.json()["choices"][0]["message"]["content"]
-        assert "Refresh requested" in content
+        original_execute = main_mod._execute_vehicle_write_command
+        try:
+            main_mod._execute_vehicle_write_command = lambda command, vehicle_id: (
+                True,
+                200,
+                {"status": "ok"},
+            )
+            body = _chat_request([sys_msg, _user_msg("9")])
+            resp = await client.post("/v1/chat/completions", json=body)
+            data = resp.json()
+            assert data["choices"][0]["finish_reason"] == "stop"
+            assert "tool_calls" not in data["choices"][0]["message"]
+            assert "Refresh requested" in data["choices"][0]["message"]["content"]
+        finally:
+            main_mod._execute_vehicle_write_command = original_execute
 
     async def test_powerwall_energy_today_command_routes_to_status(self, client):
         """For Powerwall, command '2' should map to energy_today and call /status."""
@@ -2481,17 +2659,32 @@ class TestGemmaHybridMode:
         assert args["method"] == "GET"
         assert "/vehicles/v1/status" in args["url"]
 
-    async def test_recognized_keyword_produces_tool_call(self, client):
-        """Keyword 'lock' should produce a tool_call deterministically."""
+    async def test_recognized_keyword_executes_write_then_status_tool_call(self, client):
+        """Keyword 'lock' should execute internally, then verify via status."""
+        from extensions.command_router.src import main as main_mod
+
         self._seed_session()
-        body = _chat_request([_system_msg(), _user_msg("lock")])
-        resp = await client.post("/v1/chat/completions", json=body)
-        data = resp.json()
-        assert data["choices"][0]["finish_reason"] == "tool_calls"
-        tc = data["choices"][0]["message"]["tool_calls"][0]
-        args = json.loads(tc["function"]["arguments"])
-        assert args["method"] == "POST"
-        assert "/lock" in args["url"]
+        original_execute = main_mod._execute_vehicle_write_command
+        original_get = main_mod._get_oauth_access_token
+        try:
+            main_mod._execute_vehicle_write_command = lambda command, vehicle_id: (
+                True,
+                200,
+                {"status": "ok"},
+            )
+            main_mod._get_oauth_access_token = lambda *, require_write: "read-token"
+            body = _chat_request([_system_msg(), _user_msg("lock")])
+            resp = await client.post("/v1/chat/completions", json=body)
+            data = resp.json()
+            assert data["choices"][0]["finish_reason"] == "tool_calls"
+            tc = data["choices"][0]["message"]["tool_calls"][0]
+            args = json.loads(tc["function"]["arguments"])
+            assert args["method"] == "GET"
+            assert "/vehicles/v1/status" in args["url"]
+            assert "/lock" not in args["url"]
+        finally:
+            main_mod._execute_vehicle_write_command = original_execute
+            main_mod._get_oauth_access_token = original_get
 
     async def test_help_returns_menu_text(self, client):
         """'help' should return the menu text, not forward to Ollama."""
@@ -2999,24 +3192,39 @@ class TestResponsesEndpoint:
         assert len(data["output"]) > 0
 
     async def test_responses_command_produces_function_call_output(self, client):
-        """A recognized command should return a function_call in the output."""
+        """A lock command should return a status function_call after write."""
+        from extensions.command_router.src import main as main_mod
+
         self._seed_session()
-        body = {
-            "model": "command-router",
-            "input": [
-                {"role": "system", "content": "You are a car assistant."},
-                {"role": "user", "content": "lock"},
-            ],
-        }
-        resp = await client.post("/v1/responses", json=body)
-        assert resp.status_code == 200
-        data = resp.json()
-        output = data["output"]
-        assert any(item["type"] == "function_call" for item in output)
-        fc = next(item for item in output if item["type"] == "function_call")
-        assert fc["name"] == "http_request"
-        args = json.loads(fc["arguments"])
-        assert "/lock" in args["url"]
+        original_execute = main_mod._execute_vehicle_write_command
+        original_get = main_mod._get_oauth_access_token
+        try:
+            main_mod._execute_vehicle_write_command = lambda command, vehicle_id: (
+                True,
+                200,
+                {"status": "ok"},
+            )
+            main_mod._get_oauth_access_token = lambda *, require_write: "read-token"
+            body = {
+                "model": "command-router",
+                "input": [
+                    {"role": "system", "content": "You are a car assistant."},
+                    {"role": "user", "content": "lock"},
+                ],
+            }
+            resp = await client.post("/v1/responses", json=body)
+            assert resp.status_code == 200
+            data = resp.json()
+            output = data["output"]
+            assert any(item["type"] == "function_call" for item in output)
+            fc = next(item for item in output if item["type"] == "function_call")
+            assert fc["name"] == "http_request"
+            args = json.loads(fc["arguments"])
+            assert "/vehicles/v1/status" in args["url"]
+            assert "/lock" not in args["url"]
+        finally:
+            main_mod._execute_vehicle_write_command = original_execute
+            main_mod._get_oauth_access_token = original_get
 
     async def test_responses_text_reply_produces_message_output(self, client):
         """A text reply (e.g. menu) should return a message output item."""

@@ -130,6 +130,33 @@ class TestOAuthTokenEndpoint:
         # Alexa should NOT get providers:write
         assert "providers:write" not in granted
 
+    async def test_zeroclaw_is_read_only(self, app_client):
+        """ZeroClaw gets read scopes only; writes belong to command-router."""
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": _CLIENT_ID,
+                "client_secret": _CLIENT_SECRET,
+            },
+        )
+        assert resp.status_code == 200
+        granted = set(resp.json()["scope"].split())
+        assert granted == {"vehicles:read", "providers:read"}
+
+    async def test_zeroclaw_write_scope_request_returns_400(self, app_client):
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": _CLIENT_ID,
+                "client_secret": _CLIENT_SECRET,
+                "scope": "vehicles:write",
+            },
+        )
+        assert resp.status_code == 400
+        assert resp.json()["error"] == "invalid_scope"
+
     async def test_invalid_scope_request_returns_400(self, app_client):
         """Requesting a scope the client doesn't have should be rejected."""
         resp = await app_client.post(
@@ -210,13 +237,18 @@ class TestJwtTokenAccess:
         )
         assert resp.status_code == 403
 
-    async def test_write_token_accepted_on_write_endpoint(self, app_client):
-        token = await self._get_token(app_client, scope="vehicles:write")
+    async def test_command_router_write_token_reaches_write_endpoint(self, app_client):
+        token = await self._get_token(
+            app_client,
+            client_id=_COMMAND_ROUTER_CLIENT_ID,
+            secret=_COMMAND_ROUTER_CLIENT_SECRET,
+            scope="vehicles:write",
+        )
         resp = await app_client.post(
             "/vehicles/TEST123/lock",
             headers={"Authorization": f"Bearer {token}"},
         )
-        # 200 or 401/502 from the mock provider — not 403 (scope check passed)
+        # 412 means scope passed and the confirmation-token gate was reached.
         assert resp.status_code != 403
 
     async def test_providers_read_scope_allows_list(self, app_client):
@@ -419,7 +451,7 @@ class TestDesktopOAuthClient:
         assert data["expires_in"] == 900
 
     async def test_desktop_client_gets_all_scopes(self, app_client):
-        """Desktop client should get all scopes (like ZeroClaw)."""
+        """Desktop client should get all scopes."""
         resp = await app_client.post(
             "/oauth/token",
             data={

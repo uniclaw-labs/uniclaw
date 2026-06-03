@@ -43,7 +43,7 @@ if [ -n "${OAUTH_ZEROCLAW_CLIENT_ID:-}" ] && [ -n "${OAUTH_ZEROCLAW_CLIENT_SECRE
     --data-urlencode "grant_type=client_credentials" \
     --data-urlencode "client_id=${OAUTH_ZEROCLAW_CLIENT_ID}" \
     --data-urlencode "client_secret@${_secret_file}" \
-    --data-urlencode "scope=vehicles:read vehicles:write providers:read providers:write" \
+    --data-urlencode "scope=vehicles:read providers:read" \
     "${VEHICLE_SERVICE_URL:-http://vehicle-service:8100}/oauth/token" 2>/dev/null) || true
 
   rm -f "$_secret_file"
@@ -218,7 +218,7 @@ if [ -n "${OAUTH_ZEROCLAW_CLIENT_ID:-}" ] && [ -n "${OAUTH_ZEROCLAW_CLIENT_SECRE
         --data-urlencode "grant_type=client_credentials" \
         --data-urlencode "client_id=${_zc_id}" \
         --data-urlencode "client_secret@${_sf}" \
-        --data-urlencode "scope=vehicles:read vehicles:write providers:read providers:write" \
+        --data-urlencode "scope=vehicles:read providers:read" \
         "${_svc_url}/oauth/token" 2>/dev/null) || true
       rm -f "$_sf"
       _new=$(printf '%s' "$_resp" | jq -r '.access_token // empty' 2>/dev/null)

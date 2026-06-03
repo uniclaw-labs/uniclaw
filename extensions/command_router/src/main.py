@@ -424,6 +424,121 @@ def _build_vehicle_tool_call(command: str, vehicle_id: str) -> dict:
     return _make_tool_call_response("http_request", arguments)
 
 
+def _confirmation_action_for_command(command: str) -> str | None:
+    return {
+        router.LOCK: "lock",
+        router.UNLOCK: "unlock",
+        router.CLIMATE_START: "climate_start",
+        router.CLIMATE_STOP: "climate_stop",
+        router.CHARGE_START: "charge_start",
+        router.CHARGE_STOP: "charge_stop",
+    }.get(command)
+
+
+def _execute_vehicle_write_command(command: str, vehicle_id: str) -> tuple[bool, int | None, Any]:
+    """Execute a write command using the command-router OAuth client.
+
+    Sensitive physical writes perform the Vehicle API confirmation-token
+    handshake before the final command request. ``refresh`` remains write-scoped
+    but intentionally has no confirmation-token gate.
+    """
+    token = _get_oauth_access_token(require_write=True)
+    if not token:
+        return False, 401, {"detail": "Command Router OAuth write token unavailable"}
+
+    method, url, api_body = router.build_api_call(command, vehicle_id, VEHICLE_SERVICE_URL)
+    headers = {"Authorization": f"Bearer {token}"}
+    confirmation_action = _confirmation_action_for_command(command)
+
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            if confirmation_action is not None:
+                params = api_body or {}
+                intent_resp = client.post(
+                    f"{VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/intent",
+                    json={"action": confirmation_action, "params": params},
+                    headers=headers,
+                )
+                if not 200 <= intent_resp.status_code < 300:
+                    return False, intent_resp.status_code, _response_payload(intent_resp)
+
+                intent_payload = intent_resp.json()
+                intent_id = str(intent_payload.get("intent_id") or "")
+                policy = str(intent_payload.get("policy") or "")
+                if not intent_id or not policy:
+                    return False, 502, {"detail": "Confirmation intent response was incomplete"}
+
+                approve_resp = client.post(
+                    f"{VEHICLE_SERVICE_URL}/vehicles/{vehicle_id}/intent/{intent_id}/approve",
+                    json={"approval_method": policy},
+                    headers=headers,
+                )
+                if not 200 <= approve_resp.status_code < 300:
+                    return False, approve_resp.status_code, _response_payload(approve_resp)
+
+                approve_payload = approve_resp.json()
+                confirm_token = str(approve_payload.get("confirm_token") or "")
+                if not confirm_token:
+                    return False, 502, {"detail": "Confirmation approval response was incomplete"}
+                headers = {**headers, "X-Confirm-Token": confirm_token}
+
+            if method != "POST":
+                return False, 502, {"detail": f"Unsupported write method: {method}"}
+            command_resp = client.post(url, json=api_body, headers=headers)
+            payload = _response_payload(command_resp)
+            return 200 <= command_resp.status_code < 300, command_resp.status_code, payload
+    except Exception as exc:  # pragma: no cover - defensive runtime path
+        logger.warning("Vehicle write command failed: %s", exc)
+        return False, None, {"detail": str(exc)}
+
+
+def _response_payload(resp: httpx.Response) -> Any:
+    try:
+        return resp.json()
+    except Exception:
+        return resp.text
+
+
+def _handle_write_command(command: str, session: dict) -> dict:
+    ok, status_code, payload = _execute_vehicle_write_command(command, session["vehicle_id"])
+    menu_text = _menu_text_for_session(session)
+    if ok:
+        if command in (router.LOCK, router.UNLOCK):
+            session["pending_command"] = (
+                "_verify_lock" if command == router.LOCK else "_verify_unlock"
+            )
+            return _build_vehicle_tool_call(router.STATUS, session.get("vehicle_id", ""))
+        return _make_text_response(
+            formatter.format_command_result(command, True) + "\n\n" + menu_text
+        )
+
+    if status_code == 401:
+        return _make_text_response(
+            "Vehicle API authentication failed (401). Please recheck Command Router OAuth credentials.\n\n"
+            + menu_text
+        )
+    if status_code == 403:
+        return _make_text_response(
+            "Write command was rejected (403). Command Router needs OAuth write scope (vehicles:write).\n\n"
+            + menu_text
+        )
+    if status_code == 412:
+        return _make_text_response(
+            "Confirmation failed for this vehicle command. Please try again.\n\n" + menu_text
+        )
+
+    details = ""
+    if isinstance(payload, dict):
+        details = str(payload.get("detail") or payload.get("error") or "")
+    elif isinstance(payload, str):
+        details = payload.strip()
+    if details:
+        details = f" ({details[:160]})"
+    return _make_text_response(
+        formatter.format_command_result(command, False) + details + "\n\n" + menu_text
+    )
+
+
 def _verify_command_for_pending(pending: str) -> str | None:
     mapping = {
         "_verify_lock": router.LOCK,
@@ -1231,6 +1346,8 @@ async def _handle_gemma_hybrid(body: dict) -> Response | dict:
 
     if command is not None:
         # Recognized vehicle command — handle deterministically
+        if _is_write_command(command):
+            return _handle_write_command(command, session)
         session["pending_command"] = command
         return _build_vehicle_tool_call(command, session["vehicle_id"])
 
@@ -1302,7 +1419,9 @@ def _handle_command_mode(body: dict) -> dict:
         return _make_text_response(_menu_text_for_session(session))
 
     if command is not None:
-        # Step 6: Build API call and return tool_call
+        # Step 6: Execute writes inside command-router; reads stay as tool calls.
+        if _is_write_command(command):
+            return _handle_write_command(command, session)
         session["pending_command"] = command
         return _build_vehicle_tool_call(command, session["vehicle_id"])
 

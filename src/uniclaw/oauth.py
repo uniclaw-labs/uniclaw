@@ -32,6 +32,8 @@ logger = get_logger(__name__)
 # ── Constants ────────────────────────────────────────────────────────
 
 ALL_SCOPES = ["vehicles:read", "vehicles:write", "providers:read", "providers:write"]
+ZEROCLAW_SCOPES = ["vehicles:read", "providers:read"]
+COMMAND_ROUTER_SCOPES = ["vehicles:read", "vehicles:write"]
 TOKEN_EXPIRY_SECONDS = 900  # 15 minutes (override via OAUTH_TOKEN_EXPIRY_SECONDS)
 JWT_ISSUER = "uniclaw"
 JWT_AUDIENCE = "uniclaw-api"
@@ -176,7 +178,7 @@ def build_client_registry(settings: Any) -> ClientRegistry:
         client_id=settings.get_oauth_zeroclaw_client_id(),
         raw_secret=settings.get_oauth_zeroclaw_client_secret(),
         name="ZeroClaw AI Agent",
-        scopes=list(ALL_SCOPES),
+        scopes=list(ZEROCLAW_SCOPES),
     )
     _register_client(
         registry,
@@ -197,7 +199,7 @@ def build_client_registry(settings: Any) -> ClientRegistry:
         client_id=settings.get_oauth_command_router_client_id(),
         raw_secret=settings.get_oauth_command_router_client_secret(),
         name="Command Router",
-        scopes=["vehicles:read", "vehicles:write"],
+        scopes=list(COMMAND_ROUTER_SCOPES),
     )
     _register_client(
         registry,

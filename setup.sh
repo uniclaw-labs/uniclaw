@@ -465,7 +465,7 @@ _setup_fetch_oauth_token() {
     --data-urlencode "grant_type=client_credentials" \
     --data-urlencode "client_id=${cid}" \
     --data-urlencode "client_secret=${csec}" \
-    --data-urlencode "scope=vehicles:read vehicles:write providers:read providers:write" \
+    --data-urlencode "scope=vehicles:read providers:read" \
     "${api_base}/oauth/token" 2>/dev/null) || return 0
   printf '%s' "$resp" | python3 -c \
     'import sys,json; print(json.load(sys.stdin).get("access_token",""))' 2>/dev/null || true

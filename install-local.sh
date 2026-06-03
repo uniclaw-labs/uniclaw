@@ -198,7 +198,7 @@ _local_detect_provider_slug() {
 
 # Obtain a short-lived OAuth2 bearer token (the only supported auth method).
 # Reads the zeroclaw OAuth client id/secret from env_file (decrypting the
-# *_ENCRYPTED form if present) and exchanges them for a JWT with full scopes.
+# *_ENCRYPTED form if present) and exchanges them for a read-only JWT.
 # Prints the access token to stdout, or nothing on failure.
 _fetch_oauth_token() {
   local env_file="$1"
@@ -212,7 +212,7 @@ _fetch_oauth_token() {
     --data-urlencode "grant_type=client_credentials" \
     --data-urlencode "client_id=${cid}" \
     --data-urlencode "client_secret=${csec}" \
-    --data-urlencode "scope=vehicles:read vehicles:write providers:read providers:write" \
+    --data-urlencode "scope=vehicles:read providers:read" \
     "${api_url}/oauth/token" 2>/dev/null) || return 0
   printf '%s' "$resp" | "$VENV_DIR/bin/python3" -c \
     'import sys,json; print(json.load(sys.stdin).get("access_token",""))' 2>/dev/null || true
@@ -1092,7 +1092,7 @@ else
       --data-urlencode "grant_type=client_credentials" \
       --data-urlencode "client_id=${OAUTH_ZEROCLAW_CLIENT_ID}" \
       --data-urlencode "client_secret=${OAUTH_ZEROCLAW_CLIENT_SECRET}" \
-      --data-urlencode "scope=vehicles:read vehicles:write providers:read providers:write" \
+      --data-urlencode "scope=vehicles:read providers:read" \
       "http://127.0.0.1:8100/oauth/token" 2>/dev/null) || true
     VEHICLE_BEARER_TOKEN=$(printf '%s' "$_zc_resp" | "$VENV/bin/python3" -c \
       'import sys,json; print(json.load(sys.stdin).get("access_token",""))' 2>/dev/null || true)
