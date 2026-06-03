@@ -92,14 +92,15 @@ async def oauth_token(
             },
         )
 
-    token = create_access_token(client_id, granted_scopes, jwt_secret)
+    expires_in = settings.get_oauth_token_expiry_seconds()
+    token = create_access_token(client_id, granted_scopes, jwt_secret, expires_in=expires_in)
     logger.info("OAuth2 token issued to client '%s' with scopes: %s", client_id, granted_scopes)
 
     return JSONResponse(
         content={
             "access_token": token,
             "token_type": "Bearer",
-            "expires_in": TOKEN_EXPIRY_SECONDS,
+            "expires_in": expires_in,
             "scope": " ".join(granted_scopes),
         }
     )
@@ -136,9 +137,13 @@ async def oauth_revoke(
 
     revoked: dict[str, object] = {}
     if body.jti:
-        # We do not have the token's exp here; prune-safe upper bound is the
-        # maximum token lifetime from issuance.
-        store.revoke_jti(body.jti, int(time.time()) + TOKEN_EXPIRY_SECONDS)
+        # We do not have the token's exp here; use the configured max token
+        # lifetime as a prune-safe upper bound so the entry outlives the token.
+        try:
+            max_life = request.app.state.settings.get_oauth_token_expiry_seconds()
+        except Exception:
+            max_life = TOKEN_EXPIRY_SECONDS
+        store.revoke_jti(body.jti, int(time.time()) + max_life)
         revoked["jti"] = body.jti
         logger.info("Revoked token jti=%s", body.jti)
     if body.client_id:

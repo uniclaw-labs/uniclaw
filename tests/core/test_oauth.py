@@ -53,7 +53,7 @@ class TestOAuthTokenEndpoint:
         data = resp.json()
         assert "access_token" in data
         assert data["token_type"] == "Bearer"
-        assert data["expires_in"] == 3600
+        assert data["expires_in"] == 900
         assert "scope" in data
 
     async def test_returned_token_is_valid_jwt(self, app_client):
@@ -438,7 +438,7 @@ class TestDesktopOAuthClient:
         data = resp.json()
         assert "access_token" in data
         assert data["token_type"] == "Bearer"
-        assert data["expires_in"] == 3600
+        assert data["expires_in"] == 900
 
     async def test_desktop_client_gets_all_scopes(self, app_client):
         """Desktop client should get all scopes (like ZeroClaw)."""
@@ -533,7 +533,7 @@ class TestCommandRouterOAuthClient:
         data = resp.json()
         assert "access_token" in data
         assert data["token_type"] == "Bearer"
-        assert data["expires_in"] == 3600
+        assert data["expires_in"] == 900
 
     async def test_command_router_gets_vehicle_scopes_only(self, app_client):
         """Command Router should get vehicles:read and vehicles:write but not providers scopes."""
@@ -704,4 +704,25 @@ class TestTokenRevocation:
         )
         assert rev.status_code == 200
         assert (await app_client.get("/vehicles", headers=header)).status_code == 401
+
+
+class TestTokenExpiry:
+    async def test_issued_token_lifetime_is_15_minutes(self, app_client):
+        resp = await app_client.post(
+            "/oauth/token",
+            data={
+                "grant_type": "client_credentials",
+                "client_id": _CLIENT_ID,
+                "client_secret": _CLIENT_SECRET,
+            },
+        )
+        payload = _decode(resp.json()["access_token"])
+        assert payload["exp"] - payload["iat"] == 900
+
+    def test_create_access_token_honors_expires_in(self):
+        from uniclaw.oauth import create_access_token
+
+        token = create_access_token("c", ["vehicles:read"], _JWT_SECRET, expires_in=120)
+        payload = _decode(token)
+        assert payload["exp"] - payload["iat"] == 120
 

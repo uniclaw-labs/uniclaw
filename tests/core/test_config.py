@@ -264,3 +264,25 @@ class TestConfigGettersSpecial:
     def test_get_kia_otp_notify_type_returns_set_value(self):
         s = _make_settings(kia_otp_notify_type="SMS")
         assert s.get_kia_otp_notify_type() == "SMS"
+
+
+class TestOAuthTokenExpiry:
+    """OAUTH_TOKEN_EXPIRY_SECONDS controls access-token lifetime."""
+
+    def test_default_is_15_minutes(self):
+        s = _make_settings()
+        assert s.get_oauth_token_expiry_seconds() == 900
+
+    def test_override_is_respected(self):
+        s = _make_settings(oauth_token_expiry_seconds=300)
+        assert s.get_oauth_token_expiry_seconds() == 300
+
+    def test_zero_is_rejected(self):
+        s = _make_settings(oauth_token_expiry_seconds=0)
+        with pytest.raises(ValueError, match="positive integer"):
+            s.get_oauth_token_expiry_seconds()
+
+    def test_negative_is_rejected(self):
+        s = _make_settings(oauth_token_expiry_seconds=-1)
+        with pytest.raises(ValueError, match="positive integer"):
+            s.get_oauth_token_expiry_seconds()

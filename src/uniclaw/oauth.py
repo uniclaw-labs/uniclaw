@@ -34,7 +34,7 @@ logger = get_logger(__name__)
 # ── Constants ────────────────────────────────────────────────────────
 
 ALL_SCOPES = ["vehicles:read", "vehicles:write", "providers:read", "providers:write"]
-TOKEN_EXPIRY_SECONDS = 3600  # 1 hour
+TOKEN_EXPIRY_SECONDS = 900  # 15 minutes (override via OAUTH_TOKEN_EXPIRY_SECONDS)
 JWT_ISSUER = "uniclaw"
 JWT_AUDIENCE = "uniclaw-api"
 

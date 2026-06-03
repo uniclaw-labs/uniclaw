@@ -259,6 +259,11 @@ class Settings(BaseSettings):
     oauth_jwt_secret: str = ""
     oauth_jwt_secret_encrypted: str = ""
 
+    # Access-token lifetime in seconds. Default 15 minutes — short enough to
+    # bound a leaked token, long enough to avoid churny refreshes. Tokens can
+    # be killed immediately via the revocation store regardless of this value.
+    oauth_token_expiry_seconds: int = 900
+
     # Built-in OAuth2 clients (zeroclaw, alexa, google-home)
     oauth_zeroclaw_client_id: str = ""
     oauth_zeroclaw_client_secret: str = ""
@@ -737,6 +742,12 @@ class Settings(BaseSettings):
         if secret and len(secret) < 32:
             raise ValueError("OAUTH_JWT_SECRET must be at least 32 characters (256 bits) for HS256")
         return secret
+
+    def get_oauth_token_expiry_seconds(self) -> int:
+        expiry = int(self.oauth_token_expiry_seconds)
+        if expiry <= 0:
+            raise ValueError("OAUTH_TOKEN_EXPIRY_SECONDS must be a positive integer")
+        return expiry
 
     def get_oauth_zeroclaw_client_id(self) -> str:
         return self.oauth_zeroclaw_client_id

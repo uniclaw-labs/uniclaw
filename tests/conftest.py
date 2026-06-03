@@ -165,13 +165,19 @@ AUTH_HEADER = {"Authorization": "Bearer test-token"}
 
 
 def _make_write_token() -> str:
-    """Create an OAuth2 JWT with write scopes for testing."""
+    """Create an OAuth2 JWT with write scopes for testing.
+
+    Explicitly long-lived (10 years) because this token is minted once at
+    import and reused across the whole session — the 15-minute default expiry
+    would otherwise flake long test runs.
+    """
     from uniclaw.oauth import create_access_token
 
     return create_access_token(
         client_id="desktop-test",
         scopes=["vehicles:read", "vehicles:write", "providers:read", "providers:write"],
         jwt_secret=os.environ["OAUTH_JWT_SECRET"],
+        expires_in=10 * 365 * 24 * 3600,
     )
 
 
