@@ -41,7 +41,7 @@ jobs:
 
       - name: Run pip-audit
         run: |
-          python -m pip_audit -r requirements.txt -f json > pip-audit.json || true
+          python -m pip_audit -r requirements.lock -f json > pip-audit.json || true
 
       - name: Enforce pip-audit policy
         run: |

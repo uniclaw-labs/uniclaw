@@ -13,8 +13,11 @@ RUN groupadd -r -g 999 vehicle && useradd -r -u 999 -g vehicle -d /app vehicle
 
 WORKDIR /app
 
-COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+# Install from the fully-hashed lockfile so every wheel is verified against a
+# known digest (supply-chain integrity). requirements.lock is regenerated from
+# requirements.txt via pip-compile --generate-hashes; CI fails on drift.
+COPY requirements.lock ./
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock
 
 COPY src/uniclaw/ uniclaw/
 COPY src/providers/ providers/

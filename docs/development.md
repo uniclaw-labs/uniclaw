@@ -127,7 +127,8 @@ uniclaw/
   Dockerfile                # Multi-stage: vehicle-service, zeroclaw, test
   docker-compose.yml        # Service orchestration
   pyproject.toml            # Project metadata, dependencies, pytest config
-  requirements.txt          # Pinned production dependencies
+  requirements.txt          # Pinned production dependencies (human-edited)
+  requirements.lock         # Fully-hashed lockfile (pip-compile; CI gate)
   setup.sh                  # Interactive setup script
   docs/                     # Documentation
 ```
@@ -152,6 +153,18 @@ source .venv/bin/activate
 pip install -r requirements.txt
 pip install -e ".[dev]"   # Installs pytest, httpx, pytest-asyncio
 ```
+
+> **Dependency pins & the lockfile.** `requirements.txt` holds human-edited
+> top-level pins. Docker and CI install from `requirements.lock` — a fully-hashed
+> lockfile — with `--require-hashes` for supply-chain integrity. After changing a
+> pin, regenerate the lock and commit it:
+>
+> ```bash
+> pip-compile --generate-hashes --strip-extras \
+>     --output-file requirements.lock requirements.txt
+> ```
+>
+> CI fails if the lock drifts from `requirements.txt`.
 
 ### 3. Run the vehicle service locally
 
