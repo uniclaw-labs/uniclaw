@@ -37,6 +37,7 @@ uniclaw/
       notify.py             # Out-of-band write notifications (backend auto-discovery)
       oauth.py              # OAuth2 authorization server (JWT + scoped tokens)
       confirmations.py      # Per-action confirmation intents and single-use CTs
+      policy.py             # Write-confirmation policy engine (escalation rules)
       channel_oauth.py      # Channel OAuth2 client implementations
       encrypt.py            # CLI tool to encrypt secrets in .env
       migrate_secrets.py    # CLI tool to migrate plaintext secrets at setup

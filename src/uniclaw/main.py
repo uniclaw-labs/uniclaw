@@ -26,6 +26,7 @@ from .errors import (
 from .logging import configure_logging, get_logger
 from .notify import build_write_notifier
 from .oauth import build_client_registry
+from .policy import PolicyEngine
 from .registry import ProviderNotFoundError, VehicleNotFoundError, VehicleRegistry
 from .revocation import RevocationStore
 from .routes.channels import router as channels_router
@@ -124,6 +125,7 @@ async def startup():
     app.state.oauth_client_registry = _oauth_client_registry
     app.state.revocation_store = RevocationStore()
     app.state.confirmation_store = ConfirmationStore()
+    app.state.policy_engine = PolicyEngine.from_env(dict(os.environ))
     app.state.audit_log = AuditLog(settings.audit_log_path)
     app.state.write_notifier = build_write_notifier(dict(os.environ))
     app.state.oauth_states = {}

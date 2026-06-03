@@ -6,6 +6,7 @@ import base64
 import hashlib
 import hmac
 import json
+import os
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -16,21 +17,31 @@ from fastapi import HTTPException, Request
 
 from .deps import _extract_bearer
 from .oauth import TokenPayload, verify_access_token
+from .policy import (
+    CONFIRM_ACTIONS,
+    OWNER_CONFIRM_ACTIONS,
+    STEP_UP_ACTIONS,
+    PolicyEngine,
+    baseline_policy,
+    policy_satisfies,
+)
 
 CONFIRM_TOKEN_TTL_SECONDS = 60
 
-OWNER_CONFIRM_ACTIONS = {
-    "lock": "lock",
-    "climate_start": "climate",
-    "climate_stop": "climate",
-    "charge_start": "charge",
-    "charge_stop": "charge",
-}
-STEP_UP_ACTIONS = {
-    "unlock": "unlock",
-    "charge_limits": "charge_limits",
-}
-CONFIRM_ACTIONS = OWNER_CONFIRM_ACTIONS | STEP_UP_ACTIONS
+__all__ = [
+    "CONFIRM_ACTIONS",
+    "OWNER_CONFIRM_ACTIONS",
+    "STEP_UP_ACTIONS",
+    "ConfirmationIntent",
+    "ConfirmationStore",
+    "action_policy",
+    "create_confirmation_intent",
+    "get_confirmation_store",
+    "get_policy_engine",
+    "get_token_payload",
+    "issue_confirmation_token",
+    "require_vehicle_confirmation",
+]
 
 
 @dataclass(frozen=True)
@@ -77,11 +88,10 @@ class ConfirmationStore:
 
 
 def action_policy(action: str) -> str:
-    if action in OWNER_CONFIRM_ACTIONS:
-        return "owner_confirm"
-    if action in STEP_UP_ACTIONS:
-        return "step_up"
-    raise HTTPException(status_code=400, detail="Unknown confirmation action")
+    try:
+        return baseline_policy(action)
+    except KeyError:
+        raise HTTPException(status_code=400, detail="Unknown confirmation action") from None
 
 
 def canonical_params_hash(params: dict[str, Any] | None) -> str:
@@ -95,6 +105,14 @@ def get_confirmation_store(request: Request) -> ConfirmationStore:
         store = ConfirmationStore()
         request.app.state.confirmation_store = store
     return store
+
+
+def get_policy_engine(request: Request) -> PolicyEngine:
+    engine = getattr(request.app.state, "policy_engine", None)
+    if engine is None:
+        engine = PolicyEngine.from_env(dict(os.environ))
+        request.app.state.policy_engine = engine
+    return engine
 
 
 def get_token_payload(request: Request) -> TokenPayload:
@@ -118,8 +136,9 @@ def create_confirmation_intent(
     vehicle_id: str,
     action: str,
     params: dict[str, Any] | None,
+    policy: str | None = None,
 ) -> ConfirmationIntent:
-    policy = action_policy(action)
+    resolved_policy = policy or action_policy(action)
     now = int(time.time())
     return ConfirmationIntent(
         intent_id=uuid.uuid4().hex,
@@ -127,7 +146,7 @@ def create_confirmation_intent(
         vehicle_id=vehicle_id,
         action=action,
         params_hash=canonical_params_hash(params),
-        policy=policy,
+        policy=resolved_policy,
         expires_at=now + CONFIRM_TOKEN_TTL_SECONDS,
     )
 
@@ -160,20 +179,30 @@ async def require_vehicle_confirmation(
 
     payload = get_token_payload(request)
     settings = request.app.state.settings
+    engine = get_policy_engine(request)
     expected_policy = action_policy(action)
     expected_hash = canonical_params_hash(params)
+
+    def _reject(detail: str) -> HTTPException:
+        engine.record_failed_confirm(
+            client_id=payload.client_id, vehicle_id=vehicle_id, action=action
+        )
+        return HTTPException(status_code=412, detail=detail)
+
     data = _verify_confirmation_token(token, settings.get_oauth_jwt_secret())
 
     if data.get("client_id") != payload.client_id:
-        raise HTTPException(status_code=412, detail="Confirmation token mismatch")
+        raise _reject("Confirmation token mismatch")
     if data.get("vehicle_id") != vehicle_id or data.get("action") != action:
-        raise HTTPException(status_code=412, detail="Confirmation token mismatch")
-    if data.get("params_hash") != expected_hash or data.get("policy") != expected_policy:
-        raise HTTPException(status_code=412, detail="Confirmation token mismatch")
+        raise _reject("Confirmation token mismatch")
+    if data.get("params_hash") != expected_hash:
+        raise _reject("Confirmation token mismatch")
+    if not policy_satisfies(str(data.get("policy") or ""), expected_policy):
+        raise _reject("Confirmation token mismatch")
 
     store = get_confirmation_store(request)
     if not store.consume_nonce(str(data.get("nonce") or ""), int(data.get("exp") or 0)):
-        raise HTTPException(status_code=412, detail="Confirmation token already used")
+        raise _reject("Confirmation token already used")
 
 
 def _verify_confirmation_token(token: str, secret: str) -> dict[str, Any]:

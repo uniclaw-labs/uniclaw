@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from ..confirmations import (
     create_confirmation_intent,
     get_confirmation_store,
+    get_policy_engine,
     get_token_payload,
     issue_confirmation_token,
     require_vehicle_confirmation,
@@ -19,6 +20,7 @@ from ..models import (
     VehicleIntentApproveRequest,
     VehicleIntentRequest,
 )
+from ..policy import PolicyRejection
 from ..registry import VehicleNotFoundError, VehicleRegistry
 
 _VALID_VEHICLE_ID = re.compile(r"^[a-zA-Z0-9_\-]+$")
@@ -48,7 +50,9 @@ async def vehicles_list(
 @router.get("/vehicles/{vehicle_id}/status")
 @limiter.limit("30/minute")
 async def vehicle_status(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_read_dep("vehicles:read"))
+    request: Request,
+    vehicle_id: str,
+    reg: VehicleRegistry = Depends(_read_dep("vehicles:read")),
 ):
     from tesla_fleet_api.exceptions import OAuthExpired
 
@@ -63,7 +67,9 @@ async def vehicle_status(
 @router.post("/vehicles/{vehicle_id}/refresh")
 @limiter.limit("10/minute")
 async def vehicle_refresh(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
+    request: Request,
+    vehicle_id: str,
+    reg: VehicleRegistry = Depends(_write_dep("vehicles:write")),
 ):
     provider = await get_provider(vehicle_id, reg)
     await provider.refresh_vehicle_data(vehicle_id)
@@ -82,19 +88,38 @@ async def vehicle_intent(
     reg: VehicleRegistry = Depends(_write_dep("vehicles:write")),
 ):
     payload = get_token_payload(request)
+    engine = get_policy_engine(request)
+    try:
+        decision = engine.evaluate(
+            client_id=payload.client_id,
+            vehicle_id=vehicle_id,
+            action=body.action,
+        )
+    except PolicyRejection as exc:
+        headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
+        raise HTTPException(status_code=429, detail=exc.detail, headers=headers) from None
+    except KeyError:
+        raise HTTPException(status_code=400, detail="Unknown confirmation action") from None
+
     intent = create_confirmation_intent(
         client_id=payload.client_id,
         vehicle_id=vehicle_id,
         action=body.action,
         params=body.params,
+        policy=decision.effective_policy,
     )
     get_confirmation_store(request).put_intent(intent)
-    return {
+    response = {
         "intent_id": intent.intent_id,
         "policy": intent.policy,
         "expires_in": max(0, intent.expires_at - int(time.time())),
         "status": "pending",
     }
+    if decision.auto_approved:
+        token = issue_confirmation_token(intent, request.app.state.settings.get_oauth_jwt_secret())
+        response["confirm_token"] = token
+        response["status"] = "auto_approved"
+    return response
 
 
 @router.post("/vehicles/{vehicle_id}/intent/{intent_id}/approve")
@@ -115,6 +140,11 @@ async def vehicle_intent_approve(
     if body and body.approval_method and body.approval_method != intent.policy:
         raise HTTPException(status_code=400, detail="Approval method does not satisfy policy")
 
+    get_policy_engine(request).record_approval(
+        client_id=payload.client_id,
+        vehicle_id=vehicle_id,
+        action=intent.action,
+    )
     token = issue_confirmation_token(intent, request.app.state.settings.get_oauth_jwt_secret())
     return {
         "confirm_token": token,
@@ -127,7 +157,9 @@ async def vehicle_intent_approve(
 @router.post("/vehicles/{vehicle_id}/lock")
 @limiter.limit("10/minute")
 async def vehicle_lock(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
+    request: Request,
+    vehicle_id: str,
+    reg: VehicleRegistry = Depends(_write_dep("vehicles:write")),
 ):
     await require_vehicle_confirmation(request, vehicle_id=vehicle_id, action="lock")
     provider = await get_provider(vehicle_id, reg)
@@ -138,7 +170,9 @@ async def vehicle_lock(
 @router.post("/vehicles/{vehicle_id}/unlock")
 @limiter.limit("10/minute")
 async def vehicle_unlock(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
+    request: Request,
+    vehicle_id: str,
+    reg: VehicleRegistry = Depends(_write_dep("vehicles:write")),
 ):
     await require_vehicle_confirmation(request, vehicle_id=vehicle_id, action="unlock")
     provider = await get_provider(vehicle_id, reg)
@@ -179,7 +213,9 @@ async def vehicle_climate_start(
 @router.post("/vehicles/{vehicle_id}/climate/stop")
 @limiter.limit("10/minute")
 async def vehicle_climate_stop(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
+    request: Request,
+    vehicle_id: str,
+    reg: VehicleRegistry = Depends(_write_dep("vehicles:write")),
 ):
     await require_vehicle_confirmation(request, vehicle_id=vehicle_id, action="climate_stop")
     provider = await get_provider(vehicle_id, reg)
@@ -190,7 +226,9 @@ async def vehicle_climate_stop(
 @router.post("/vehicles/{vehicle_id}/charge/start")
 @limiter.limit("10/minute")
 async def vehicle_charge_start(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
+    request: Request,
+    vehicle_id: str,
+    reg: VehicleRegistry = Depends(_write_dep("vehicles:write")),
 ):
     await require_vehicle_confirmation(request, vehicle_id=vehicle_id, action="charge_start")
     provider = await get_provider(vehicle_id, reg)
@@ -201,7 +239,9 @@ async def vehicle_charge_start(
 @router.post("/vehicles/{vehicle_id}/charge/stop")
 @limiter.limit("10/minute")
 async def vehicle_charge_stop(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_write_dep("vehicles:write"))
+    request: Request,
+    vehicle_id: str,
+    reg: VehicleRegistry = Depends(_write_dep("vehicles:write")),
 ):
     await require_vehicle_confirmation(request, vehicle_id=vehicle_id, action="charge_stop")
     provider = await get_provider(vehicle_id, reg)
@@ -234,7 +274,9 @@ async def vehicle_charge_limits(
 @router.get("/vehicles/{vehicle_id}/action/status")
 @limiter.limit("30/minute")
 async def vehicle_action_status(
-    request: Request, vehicle_id: str, reg: VehicleRegistry = Depends(_read_dep("vehicles:read"))
+    request: Request,
+    vehicle_id: str,
+    reg: VehicleRegistry = Depends(_read_dep("vehicles:read")),
 ):
     provider = await get_provider(vehicle_id, reg)
     finished = await provider.check_action_status(vehicle_id)

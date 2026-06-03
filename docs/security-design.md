@@ -158,16 +158,27 @@ that vehicle (a sensitive action re-establishes trust from scratch).
 
 ### Layer 5 — Policy engine  *(T4)*
 
-Business rules evaluated before a CT is issued, regardless of caller identity:
+Business rules evaluated before a CT is issued, regardless of caller identity.
+Implemented in `src/uniclaw/policy.py` as a single decision point consumed by
+`confirmations.py`. **Every rule below is OFF by default and configured via
+environment variables** (see `.env.example` → *Write Confirmation Policy*). Rules
+only ever *escalate* confirmation strength (`owner_confirm` → `step_up`); they
+never loosen the baseline.
 
-- Per-action rate limits (per client, per vehicle): unlock 5/h, climate 20/h, etc.
-- Quiet hours (configurable, e.g. 23:00–06:00): `unlock` requires step-up plus a
-  second-channel approval.
-- Geofence (where location is available): `unlock` denied outside trusted zones
-  unless explicitly overridden.
-- Velocity / replay guard: repeated identical sensitive actions within seconds
-  are denied.
-- Failed-auth cooldown: 3 failed verifications → client locked out 5 min + alert.
+- **Auto-approve window** (`CONFIRM_AUTO_APPROVE_WINDOW_SECONDS`): a repeat of the
+  same `owner_confirm` action within the window is auto-approved; `step_up`
+  actions are never auto-approved.
+- **Per-action rate limits** (`POLICY_RATE_LIMITS_JSON`, per client+vehicle):
+  exceeding a limit rejects the write with HTTP 429 + `Retry-After`.
+- **Quiet hours** (`QUIET_HOURS_START` / `QUIET_HOURS_END` / `QUIET_HOURS_TZ`):
+  during the window, `owner_confirm` escalates to `step_up`.
+- **Geofence** (`GEOFENCE_HOME_LAT` / `GEOFENCE_HOME_LON` / `GEOFENCE_RADIUS_M`,
+  where location is available): an `unlock` requested outside the home radius
+  escalates to `step_up`.
+- **Failed-confirmation cooldown** (`POLICY_FAILED_COOLDOWN_THRESHOLD` /
+  `_WINDOW_SECONDS` / `_DURATION_SECONDS`): repeated failed confirmations lock the
+  action for the cooldown duration (brute-force protection).
+
 
 ### Layer 6 — Audit & detection  *(all threats)*
 
