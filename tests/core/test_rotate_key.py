@@ -5,6 +5,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from uniclaw import secret_rotation
+from uniclaw.crypto import decrypt_value, generate_key
+
 
 class TestRotateKeyMain:
     """Tests for rotate_key.main()."""
@@ -61,7 +64,7 @@ class TestRotateKeyMain:
                     with patch.object(mod, "Path", side_effect=path_factory):
                         # Patch the lazy imports inside main()
                         with patch("uniclaw.crypto.rotate_key", mock_rotate):
-                            mod.main()
+                            mod.main([])
 
     @patch("uniclaw.rotate_key.Path")
     def test_file_not_found_exits_1(self, mock_path_cls):
@@ -100,7 +103,7 @@ class TestRotateKeyMain:
         ):
             from uniclaw import rotate_key as mod
 
-            mod.main()
+            mod.main([])
 
         assert exc_info.value.code == 1
 
@@ -141,6 +144,126 @@ class TestRotateKeyMain:
         ):
             from uniclaw import rotate_key as mod
 
-            mod.main()
+            mod.main([])
 
         assert exc_info.value.code == 1
+
+
+def _read_env(env_path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for line in env_path.read_text().splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        name, value = stripped.split("=", 1)
+        values[name] = value
+    return values
+
+
+class TestGenerateSecret:
+    def test_meets_jwt_minimum_length(self):
+        """A generated secret clears the 32-char HS256 minimum."""
+        secret = secret_rotation.generate_secret()
+        assert len(secret) >= 32
+
+    def test_values_are_unique(self):
+        assert secret_rotation.generate_secret() != secret_rotation.generate_secret()
+
+
+class TestRotateJwtSecret:
+    def test_plaintext_form_is_replaced(self, tmp_path):
+        env = tmp_path / ".env"
+        env.write_text("OAUTH_JWT_SECRET=old-plaintext-secret-value-32-characters\n")
+
+        new_secret, written = secret_rotation.rotate_jwt_secret(env)
+
+        assert written == "OAUTH_JWT_SECRET"
+        values = _read_env(env)
+        assert values["OAUTH_JWT_SECRET"] == new_secret
+        assert new_secret != "old-plaintext-secret-value-32-characters"
+
+    def test_encrypted_form_is_preserved(self, tmp_path):
+        env = tmp_path / ".env"
+        key_path = tmp_path / "encryption.key"
+        key = generate_key(key_path)
+        env.write_text("OAUTH_JWT_SECRET_ENCRYPTED=stale\nOAUTH_JWT_SECRET=\n")
+
+        new_secret, written = secret_rotation.rotate_jwt_secret(env, key_path)
+
+        assert written == "OAUTH_JWT_SECRET_ENCRYPTED"
+        values = _read_env(env)
+        assert values["OAUTH_JWT_SECRET"] == ""
+        assert decrypt_value(values["OAUTH_JWT_SECRET_ENCRYPTED"], key) == new_secret
+
+    def test_appends_variable_when_absent(self, tmp_path):
+        env = tmp_path / ".env"
+        env.write_text("# empty config\n")
+
+        new_secret, _ = secret_rotation.rotate_jwt_secret(env)
+
+        assert _read_env(env)["OAUTH_JWT_SECRET"] == new_secret
+
+    def test_missing_env_raises(self, tmp_path):
+        with pytest.raises(secret_rotation.RotationError):
+            secret_rotation.rotate_jwt_secret(tmp_path / "absent.env")
+
+
+class TestRotateClientSecret:
+    def test_known_client_rotates_its_var(self, tmp_path):
+        env = tmp_path / ".env"
+        env.write_text("OAUTH_ZEROCLAW_CLIENT_SECRET=old\n")
+
+        new_secret, env_var, written = secret_rotation.rotate_client_secret(env, "zeroclaw")
+
+        assert env_var == "OAUTH_ZEROCLAW_CLIENT_SECRET"
+        assert written == "OAUTH_ZEROCLAW_CLIENT_SECRET"
+        assert _read_env(env)["OAUTH_ZEROCLAW_CLIENT_SECRET"] == new_secret
+
+    def test_unknown_client_raises(self, tmp_path):
+        env = tmp_path / ".env"
+        env.write_text("OAUTH_ZEROCLAW_CLIENT_SECRET=old\n")
+
+        with pytest.raises(secret_rotation.RotationError):
+            secret_rotation.rotate_client_secret(env, "nope")
+
+    def test_encrypted_requires_key(self, tmp_path):
+        env = tmp_path / ".env"
+        env.write_text("OAUTH_ZEROCLAW_CLIENT_SECRET_ENCRYPTED=stale\n")
+
+        with pytest.raises(secret_rotation.RotationError):
+            secret_rotation.rotate_client_secret(env, "zeroclaw")
+
+
+class TestRotateKeyCli:
+    def test_jwt_secret_flag_invokes_jwt_rotation(self, tmp_path, capsys):
+        from uniclaw import rotate_key as mod
+
+        env = tmp_path / ".env"
+        env.write_text("OAUTH_JWT_SECRET=old-plaintext-secret-value-32-characters\n")
+
+        with patch.object(mod, "_resolve_paths", return_value=(env, tmp_path / "encryption.key")):
+            mod.main(["--jwt-secret"])
+
+        assert "JWT secret rotated" in capsys.readouterr().out
+        assert _read_env(env)["OAUTH_JWT_SECRET"] != "old-plaintext-secret-value-32-characters"
+
+    def test_client_secret_flag_invokes_client_rotation(self, tmp_path, capsys):
+        from uniclaw import rotate_key as mod
+
+        env = tmp_path / ".env"
+        env.write_text("OAUTH_ZEROCLAW_CLIENT_SECRET=old\n")
+
+        with patch.object(mod, "_resolve_paths", return_value=(env, tmp_path / "encryption.key")):
+            mod.main(["--client-secret", "zeroclaw"])
+
+        out = capsys.readouterr().out
+        assert "Client secret rotated" in out
+        assert _read_env(env)["OAUTH_ZEROCLAW_CLIENT_SECRET"] != "old"
+
+    def test_unknown_client_choice_exits_2(self, tmp_path):
+        from uniclaw import rotate_key as mod
+
+        with pytest.raises(SystemExit) as exc_info:
+            mod.main(["--client-secret", "bogus"])
+
+        assert exc_info.value.code == 2

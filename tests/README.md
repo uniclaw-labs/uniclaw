@@ -48,7 +48,7 @@ tests/
 │   ├── test_main.py         # Startup lifecycle, provider registration
 │   ├── test_models.py       # Pydantic request/response model validation
 │   ├── test_registry.py     # VehicleRegistry: registration, lookup
-│   ├── test_rotate_key.py   # Encryption key rotation CLI
+│   ├── test_rotate_key.py   # Encryption key + JWT/client secret rotation CLI
 │   ├── test_security.py     # Security hardening (timing attacks, file perms)
 │   ├── test_formatters.py   # Structured logging formatter and redaction
 │   ├── test_scripts.py      # CLI utility and entrypoint script tests
@@ -252,7 +252,7 @@ tests/
 │   ├── test_main.py         # Startup lifecycle, provider registration
 │   ├── test_models.py       # Pydantic request/response model validation
 │   ├── test_registry.py     # VehicleRegistry: registration, lookup, multi-provider
-│   ├── test_rotate_key.py   # Encryption key rotation CLI
+│   ├── test_rotate_key.py   # Encryption key + JWT/client secret rotation CLI
 │   ├── test_security.py     # Security hardening (timing attacks, non-root, file perms)
 │   ├── test_formatters.py   # Structured logging formatter and redaction filter tests
 │   ├── test_scripts.py      # CLI utility and entrypoint script tests

@@ -91,6 +91,16 @@ The design below maps each layer to the threats it addresses.
   accepting `{"jti": ...}` and/or `{"client_id": ...}`. Client revocation records
   a monotonic cutoff so every token issued at or before that instant is rejected.
 - **bcrypt-hashed client secrets** (rounds=12), never stored in plaintext.
+- **Automated secret rotation.** `python -m uniclaw.rotate_key` rotates the
+  Fernet encryption key (default), the JWT signing secret (`--jwt-secret`), or a
+  single client secret (`--client-secret <name>`), writing back to `.env` in its
+  existing at-rest form (Fernet `*_ENCRYPTED` when a key is present, else
+  plaintext). Rotating the JWT secret and restarting invalidates every live
+  token by signature mismatch; clients re-mint transparently. launchd and
+  systemd timer templates in [`scripts/rotation/`](../scripts/rotation/) schedule
+  the JWT rotation; client-secret rotation is operator-driven because the new
+  value must also reach the client. For an immediate cut-off of a rotated
+  client's live tokens, pair it with `POST /oauth/revoke`.
 
 ### Layer 3 — Per-action authorization  *(T3, T4)*
 
