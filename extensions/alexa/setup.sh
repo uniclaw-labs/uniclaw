@@ -71,15 +71,15 @@ if [[ ! -f ".env" ]]; then
 fi
 success ".env exists"
 
-# Check that the vehicle service is configured
-API_TOKEN=$(grep -E '^VEHICLE_API_TOKEN=' secrets/runtime.env 2>/dev/null | head -1 | cut -d= -f2- || true)
-if [[ -z "$API_TOKEN" ]]; then
-  API_TOKEN=$(grep -E '^VEHICLE_API_TOKEN=' .env 2>/dev/null | head -1 | cut -d= -f2- || true)
+# Check that the vehicle service OAuth2 client credentials are configured
+ALEXA_SECRET=$(grep -E '^OAUTH_ALEXA_CLIENT_SECRET=' secrets/runtime.env 2>/dev/null | head -1 | cut -d= -f2- || true)
+if [[ -z "$ALEXA_SECRET" ]]; then
+  ALEXA_SECRET=$(grep -E '^OAUTH_ALEXA_CLIENT_SECRET=' .env 2>/dev/null | head -1 | cut -d= -f2- || true)
 fi
-if [[ -z "$API_TOKEN" ]]; then
-  die "VEHICLE_API_TOKEN not found in .env — run ./setup.sh first"
+if [[ -z "$ALEXA_SECRET" ]]; then
+  die "OAUTH_ALEXA_CLIENT_SECRET not found in .env — run ./setup.sh first"
 fi
-success "Vehicle API token found"
+success "Vehicle service OAuth2 credentials found"
 
 # Check port availability
 if lsof -i :8443 -P -n >/dev/null 2>&1; then

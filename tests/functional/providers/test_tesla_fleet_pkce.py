@@ -184,12 +184,13 @@ class TestTeslaFleetOAuthCallback:
         assert resp.status_code == 400
         assert "expired" in resp.json()["detail"].lower()
 
-    async def test_legacy_static_token_accepted(self, client):
-        """M3 revision: callback allows legacy token because PKCE (state + code_verifier)
-        already prevents CSRF and replayed auth-code attacks.  The setup script
-        (tesla_fleet_auth.py) uses the static API token before Desktop OAuth creds
-        are available, so requiring a providers:write JWT here would break local setup.
-        The endpoint must proceed past auth and fail at business logic, not at 401/403."""
+    async def test_read_only_token_rejected(self, client):
+        """OAuth-only: the callback requires a providers:write JWT.
+
+        The legacy static-token exemption was removed — a read-scoped token is
+        no longer sufficient.  Setup now mints a providers:write OAuth token via
+        client credentials before invoking the callback, so the endpoint must
+        reject a read-only token at the auth layer (403)."""
         _set_tesla_creds()
         _seed_oauth_state("s_legacy", "v_legacy")
         resp = await client.post(
@@ -197,8 +198,8 @@ class TestTeslaFleetOAuthCallback:
             json={"callback_url": "http://localhost:8085/callback?code=c&state=s_legacy"},
             headers=AUTH_HEADER,
         )
-        assert resp.status_code not in (401, 403), (
-            "Legacy token should be accepted — auth is provided by PKCE state/verifier"
+        assert resp.status_code == 403, (
+            "Read-only token must be rejected — callback requires providers:write scope"
         )
 
     async def test_returns_502_on_token_exchange_failure(self, client):

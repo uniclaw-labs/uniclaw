@@ -25,8 +25,10 @@ path.write_text("\n".join(out) + "\n")
 PY
 }
 
-# ── Fetch OAuth2 access token (if client credentials are configured) ─
-# Prefer OAuth2 client credentials over the legacy static VEHICLE_API_TOKEN
+# ── Fetch OAuth2 access token ────────────────────────────────────────
+# OAuth2 client credentials are the ONLY supported authentication method.
+# The bearer token obtained here is exported as VEHICLE_BEARER_TOKEN and
+# substituted into the rendered SOUL.md / config.toml via envsubst.
 if [ -n "${OAUTH_ZEROCLAW_CLIENT_ID:-}" ] && [ -n "${OAUTH_ZEROCLAW_CLIENT_SECRET:-}" ]; then
   # Pass client_secret via a tmpfs file rather than the curl command line so
   # it does not appear in /proc/<pid>/cmdline visible to other processes in
@@ -49,11 +51,14 @@ if [ -n "${OAUTH_ZEROCLAW_CLIENT_ID:-}" ] && [ -n "${OAUTH_ZEROCLAW_CLIENT_SECRE
 
   _oauth_token=$(printf '%s' "$_token_resp" | jq -r '.access_token // empty' 2>/dev/null)
   if [ -n "$_oauth_token" ]; then
-    export VEHICLE_API_TOKEN="$_oauth_token"
+    export VEHICLE_BEARER_TOKEN="$_oauth_token"
     echo "ZeroClaw: OAuth2 token obtained"
   else
-    echo "ZeroClaw: OAuth2 token fetch failed, falling back to static VEHICLE_API_TOKEN"
+    echo "ZeroClaw: ERROR — OAuth2 token fetch failed; no valid credentials" >&2
+    echo "ZeroClaw: vehicle commands will be rejected with 401 until OAuth2 succeeds" >&2
   fi
+else
+  echo "ZeroClaw: ERROR — OAUTH_ZEROCLAW_CLIENT_ID/SECRET not set; cannot authenticate" >&2
 fi
 
 # ── Load channel OAuth2 tokens if available ──────────────────────────
@@ -75,8 +80,8 @@ case "$AI_MODE" in
 esac
 
 # ── Build config.toml from base + enabled channel fragments ─────────
-# Base config (substitute VEHICLE_API_TOKEN for http_request default_headers)
-envsubst '$VEHICLE_API_TOKEN' < /templates/config.base.toml > /home/zeroclaw/.zeroclaw/config.toml
+# Base config (substitute VEHICLE_BEARER_TOKEN for http_request default_headers)
+envsubst '$VEHICLE_BEARER_TOKEN' < /templates/config.base.toml > /home/zeroclaw/.zeroclaw/config.toml
 
 # Patch provider/model/temperature based on AI mode
 # Both command and gemma route through command-router (custom: provider).
@@ -187,7 +192,7 @@ if [ "${ENABLE_LARK:-false}" = "true" ]; then
 fi
 
 # ── Render agent personality and tool reference ──────────────────────
-envsubst '$VEHICLE_API_TOKEN $VEHICLE_SERVICE_URL' < "$ZC_SOUL_TMPL" > /home/zeroclaw/.zeroclaw/workspace/SOUL.md
+envsubst '$VEHICLE_BEARER_TOKEN $VEHICLE_SERVICE_URL' < "$ZC_SOUL_TMPL" > /home/zeroclaw/.zeroclaw/workspace/SOUL.md
 
 envsubst '$VEHICLE_SERVICE_URL' < /templates/AGENTS.md > /home/zeroclaw/.zeroclaw/workspace/AGENTS.md
 

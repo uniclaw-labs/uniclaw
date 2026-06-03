@@ -279,7 +279,7 @@ class TestStartScriptDecryption:
         assert m is not None, "_SAFE_KEY regex pattern not found"
         pattern = re.compile(m.group(1))
         # Must accept normal env var names
-        assert pattern.match("VEHICLE_API_TOKEN")
+        assert pattern.match("VEHICLE_BEARER_TOKEN")
         assert pattern.match("MY_VAR_123")
         # Must reject shell injection attempts
         assert not pattern.match("FOO;rm -rf ~")

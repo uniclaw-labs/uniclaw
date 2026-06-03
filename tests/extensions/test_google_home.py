@@ -1502,7 +1502,6 @@ class TestGoogleHomeExtensionGaps:
         """Lines 24, 51-55 -- GOOGLE_HOME_TOKEN warning when not set and not DEV_MODE."""
         saved_token = os.environ.pop("GOOGLE_HOME_TOKEN", None)
         saved_dev = os.environ.pop("DEV_MODE", None)
-        os.environ.setdefault("VEHICLE_API_TOKEN", "test-token")
         try:
             # Force re-import
             _cleanup_modules("extensions.google_home.src.main")

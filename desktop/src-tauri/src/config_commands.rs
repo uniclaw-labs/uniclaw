@@ -163,7 +163,7 @@ pub async fn check_setup_complete(app: tauri::AppHandle) -> Result<bool, String>
         Ok(c) => c,
         Err(_) => return Ok(false),
     };
-    Ok(crate::config::env_has_api_token(&content))
+    Ok(crate::config::env_has_oauth_secret(&content))
 }
 
 #[tauri::command]

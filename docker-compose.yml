@@ -331,7 +331,6 @@ services:
       - KIA_USERNAME=test@example.com
       - KIA_PASSWORD=testpass
       - KIA_VEHICLE_ID=TEST123
-      - VEHICLE_API_TOKEN=test-token
       - TOKEN_PERSIST_PATH=/tmp/test_session.json
       - OAUTH_JWT_SECRET=test-jwt-secret-for-docker-tests
       - OAUTH_ZEROCLAW_CLIENT_ID=zeroclaw-test

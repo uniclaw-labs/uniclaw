@@ -2054,7 +2054,6 @@ class TestAlexaExtensionGaps:
         """
         saved_dev = os.environ.get("DEV_MODE")
         os.environ["DEV_MODE"] = "true"
-        os.environ.setdefault("VEHICLE_API_TOKEN", "test-token")
         try:
             # Force re-import of just the main module
             _cleanup_modules("extensions.alexa.src.main")

@@ -142,27 +142,28 @@ class TestLocalCompleteProviderAuth:
             "build the API base URL — VEHICLE_API_URL is never set in .env"
         )
 
-    def test_decrypts_encrypted_token(self, func_lines):
-        """Decryption must be delegated to _decrypt_api_token (not inlined).
+    def test_fetches_oauth_token(self, func_lines):
+        """Token acquisition must be delegated to _fetch_oauth_token (not inlined).
 
-        After step 4 of cmd_setup, VEHICLE_API_TOKEN is encrypted.  The function
-        must call _decrypt_api_token so the helper (not each call site) handles
-        the encrypted form.  Without this delegation, api_token would be empty,
-        all curl calls would return 401, and the OTP prompt would never appear.
+        OAuth2 client credentials are the only supported auth method.  The
+        function must call _fetch_oauth_token so the helper (not each call site)
+        exchanges the zeroclaw client credentials for a scoped JWT.  Without this
+        delegation, api_token would be empty, all curl calls would return 401,
+        and the OTP prompt would never appear.
         """
-        assert any("_decrypt_api_token" in ln for ln in func_lines), (
-            "_local_complete_provider_auth must call _decrypt_api_token to handle "
-            "VEHICLE_API_TOKEN_ENCRYPTED (the encrypted form stored after step 4). "
-            "The decryption logic must live in the helper, not be inlined here."
+        assert any("_fetch_oauth_token" in ln for ln in func_lines), (
+            "_local_complete_provider_auth must call _fetch_oauth_token to obtain "
+            "a bearer token via OAuth2 client credentials. The token logic must "
+            "live in the helper, not be inlined here."
         )
 
-    def test_decrypt_helper_exists(self):
-        """The _decrypt_api_token helper must exist and handle the encrypted form."""
+    def test_oauth_helper_exists(self):
+        """The _fetch_oauth_token helper must exist and POST to /oauth/token."""
         text = LOCAL_SCRIPT.read_text()
-        start, end = _get_function_range(text, "_decrypt_api_token")
+        start, end = _get_function_range(text, "_fetch_oauth_token")
         func_lines = text.splitlines()[start : end + 1]
-        assert any("VEHICLE_API_TOKEN_ENCRYPTED" in ln for ln in func_lines), (
-            "_decrypt_api_token must handle the VEHICLE_API_TOKEN_ENCRYPTED env var"
+        assert any("/oauth/token" in ln for ln in func_lines), (
+            "_fetch_oauth_token must POST to the /oauth/token endpoint"
         )
 
     def test_called_from_cmd_setup(self):

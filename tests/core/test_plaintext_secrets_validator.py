@@ -12,7 +12,6 @@ class TestKnownSecretEnvNames:
         assert "KIA_PASSWORD" in names
         assert "OAUTH_JWT_SECRET" in names
         assert "OAUTH_ZEROCLAW_CLIENT_SECRET" in names
-        assert "VEHICLE_API_TOKEN" in names
 
     def test_all_names_uppercase(self):
         names = known_secret_env_names()

@@ -126,9 +126,11 @@ before clicking "Next" to reach the provider step. See `goToDockerStep()` in
 false positives (placeholder tokens in docs, protocol constants in provider clients).
 The CI scan uses `--config .gitleaks.toml` exclusively — there is no fallback scan.
 
-**Token resolution order** (local deploy mode): resolve `VEHICLE_API_TOKEN` from .env
-at runtime; if the env var is `VEHICLE_API_TOKEN_ENCRYPTED=<ciphertext>`, decrypt with
-the Fernet key. Fall back to OAuth client credentials if a 401 is received.
+**Authentication** (all deploy modes): OAuth2 client credentials are the only
+supported method. Orchestrators and clients exchange `OAUTH_<NAME>_CLIENT_ID` +
+`OAUTH_<NAME>_CLIENT_SECRET` (decrypting the `*_ENCRYPTED` form with the Fernet
+key when needed) for a scoped, short-lived JWT at `POST /oauth/token`. There is
+no static `VEHICLE_API_TOKEN`.
 
 ## CI Pipeline
 

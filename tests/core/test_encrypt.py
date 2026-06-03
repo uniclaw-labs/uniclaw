@@ -28,7 +28,7 @@ class TestIsSensitive:
         assert self._is_sensitive("KIA_PASSWORD") is True
 
     def test_token_is_sensitive(self):
-        assert self._is_sensitive("VEHICLE_API_TOKEN") is True
+        assert self._is_sensitive("TELEGRAM_BOT_TOKEN") is True
 
     def test_key_is_sensitive(self):
         assert self._is_sensitive("ENCRYPTION_KEY") is True

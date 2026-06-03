@@ -861,34 +861,31 @@ class TestMainHelpers:
     def test_auth_headers_with_token(self):
         from extensions.command_router.src import main as main_mod
 
-        original_token = main_mod.VEHICLE_API_TOKEN
         original_id = main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID
         original_secret = main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET
+        original_get = main_mod._get_oauth_access_token
         try:
-            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID = ""
-            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET = ""
-            main_mod.VEHICLE_API_TOKEN = "my-secret-token"
+            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID = "cid"
+            main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET = "csecret"
+            main_mod._get_oauth_access_token = lambda *, require_write: "my-oauth-token"
             headers = main_mod._auth_headers(for_write=False)
-            assert headers == {"Authorization": "Bearer my-secret-token"}
+            assert headers == {"Authorization": "Bearer my-oauth-token"}
         finally:
-            main_mod.VEHICLE_API_TOKEN = original_token
+            main_mod._get_oauth_access_token = original_get
             main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID = original_id
             main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET = original_secret
 
     def test_auth_headers_without_token(self):
         from extensions.command_router.src import main as main_mod
 
-        original_token = main_mod.VEHICLE_API_TOKEN
         original_id = main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID
         original_secret = main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET
         try:
             main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID = ""
             main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET = ""
-            main_mod.VEHICLE_API_TOKEN = ""
             headers = main_mod._auth_headers(for_write=False)
             assert headers == {}
         finally:
-            main_mod.VEHICLE_API_TOKEN = original_token
             main_mod.OAUTH_COMMAND_ROUTER_CLIENT_ID = original_id
             main_mod.OAUTH_COMMAND_ROUTER_CLIENT_SECRET = original_secret
 
@@ -1830,9 +1827,9 @@ class TestChatCompletionsEndpoint:
             "vehicle_name": "Test EV9",
         }
 
-        original = main_mod.VEHICLE_API_TOKEN
+        original_get = main_mod._get_oauth_access_token
         try:
-            main_mod.VEHICLE_API_TOKEN = "test-api-token"
+            main_mod._get_oauth_access_token = lambda *, require_write: "test-api-token"
             body = _chat_request([sys_msg, _user_msg("1")])
             resp = await client.post("/v1/chat/completions", json=body)
             data = resp.json()
@@ -1840,7 +1837,7 @@ class TestChatCompletionsEndpoint:
             args = json.loads(tc["function"]["arguments"])
             assert args["headers"]["Authorization"] == "Bearer test-api-token"
         finally:
-            main_mod.VEHICLE_API_TOKEN = original
+            main_mod._get_oauth_access_token = original_get
 
     async def test_response_has_openai_compatible_structure(self, client):
         """Every response should follow the OpenAI chat completions schema."""

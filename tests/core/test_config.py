@@ -16,7 +16,7 @@ from uniclaw.config import Settings
 
 def _make_settings(**overrides) -> Settings:
     """Create a Settings instance with no .env file and sensible defaults."""
-    defaults = {"vehicle_api_token": "tok", "_env_file": None}
+    defaults = {"_env_file": None}
     defaults.update(overrides)
     return Settings(**defaults)
 
@@ -219,26 +219,6 @@ class TestConfigGettersSpecial:
     def test_get_password_returns_plain(self):
         s = _make_settings(kia_password="kia-pass")
         assert s.get_password() == "kia-pass"
-
-    def test_get_vehicle_api_token_returns_empty_when_missing(self):
-        """get_vehicle_api_token() is optional (OAuth2-only mode) -- returns '' when absent."""
-        env = {
-            k: v
-            for k, v in os.environ.items()
-            if k not in ("VEHICLE_API_TOKEN", "VEHICLE_API_TOKEN_ENCRYPTED")
-        }
-        with patch.dict(os.environ, env, clear=True):
-            s = _make_settings(vehicle_api_token="", vehicle_api_token_encrypted="")
-            assert s.get_vehicle_api_token() == ""
-
-    def test_get_vehicle_api_token_returns_plain(self):
-        # Use model_construct to bypass pydantic-settings env var reading
-        s = Settings.model_construct(
-            vehicle_api_token="my-token",
-            vehicle_api_token_encrypted="",
-            secrets_key_path="secrets/encryption.key",
-        )
-        assert s.get_vehicle_api_token() == "my-token"
 
     def test_get_kia_username_returns_plain(self):
         s = _make_settings(kia_username="user@kia.com")

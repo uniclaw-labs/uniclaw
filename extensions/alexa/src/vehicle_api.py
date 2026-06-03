@@ -15,9 +15,6 @@ VEHICLE_SERVICE_URL = os.environ.get("VEHICLE_SERVICE_URL", "http://vehicle-serv
 OAUTH_CLIENT_ID = os.environ.get("OAUTH_ALEXA_CLIENT_ID", "")
 OAUTH_CLIENT_SECRET = os.environ.get("OAUTH_ALEXA_CLIENT_SECRET", "")
 
-# Legacy static token (used if OAuth2 credentials are not configured)
-VEHICLE_API_TOKEN = os.environ.get("VEHICLE_API_TOKEN", "")
-
 # Validate VEHICLE_SERVICE_URL at startup
 if not VEHICLE_SERVICE_URL.startswith(("http://", "https://")):
     raise RuntimeError("VEHICLE_SERVICE_URL must start with http:// or https://")
@@ -30,7 +27,6 @@ class _OAuthTokenManager:
     """Fetches and refreshes OAuth2 client credentials tokens.
 
     Automatically re-fetches when the token is within 60 seconds of expiry.
-    Falls back to the legacy VEHICLE_API_TOKEN if OAuth2 is not configured.
     """
 
     def __init__(self) -> None:
@@ -38,14 +34,10 @@ class _OAuthTokenManager:
         self._expires_at: float = 0.0
         self._use_oauth = bool(OAUTH_CLIENT_ID and OAUTH_CLIENT_SECRET)
         if not self._use_oauth:
-            if VEHICLE_API_TOKEN:
-                self._token = VEHICLE_API_TOKEN
-                self._expires_at = float("inf")
-            else:
-                logger.warning(
-                    "Neither OAUTH_ALEXA_CLIENT_ID/SECRET nor VEHICLE_API_TOKEN is set "
-                    "— Vehicle API requests will be unauthenticated"
-                )
+            logger.warning(
+                "OAUTH_ALEXA_CLIENT_ID/SECRET not set — Vehicle API requests "
+                "will be unauthenticated"
+            )
 
     def get_token(self) -> str:
         if not self._use_oauth:

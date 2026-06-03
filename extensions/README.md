@@ -15,7 +15,7 @@ the Vehicle API over HTTP.
 
 Each extension:
 - Runs as its own Docker service via Docker Compose profiles
-- Authenticates via Bearer token (same `VEHICLE_API_TOKEN`)
+- Authenticates via OAuth2 client credentials (its own `OAUTH_<NAME>_CLIENT_ID` / `OAUTH_<NAME>_CLIENT_SECRET`)
 - Auto-discovers all vehicles from `/vehicles` regardless of provider
 - Has its own dependencies and configuration
 - Can be started independently: `docker compose --profile <name> up -d`
@@ -58,7 +58,7 @@ docker compose --profile alexa --profile google-home up -d
 2. Add a Dockerfile and source code (typically a FastAPI app)
 3. Add a service block in `docker-compose.yml` under a Docker Compose profile
 4. The extension calls the Vehicle API at `http://vehicle-service:8100`
-5. Include `VEHICLE_API_TOKEN` and `VEHICLE_SERVICE_URL` in the service's environment
+5. Include `OAUTH_<NAME>_CLIENT_ID` / `OAUTH_<NAME>_CLIENT_SECRET` and `VEHICLE_SERVICE_URL` in the service's environment; the extension exchanges them for a scoped JWT at `POST /oauth/token`
 
 Example `docker-compose.yml` service block:
 
@@ -68,7 +68,8 @@ myext:
   container_name: uniclaw-myext
   env_file: .env
   environment:
-    - VEHICLE_API_TOKEN=${VEHICLE_API_TOKEN}
+    - OAUTH_MYEXT_CLIENT_ID=${OAUTH_MYEXT_CLIENT_ID}
+    - OAUTH_MYEXT_CLIENT_SECRET=${OAUTH_MYEXT_CLIENT_SECRET}
     - VEHICLE_SERVICE_URL=http://vehicle-service:8100
   depends_on:
     vehicle-service:

@@ -406,22 +406,24 @@ class TestDispatchArrays:
 
 
 class TestTokenFileAndUpsert:
-    """Verify VEHICLE_API_TOKEN handling and _upsert_env_line implementation."""
+    """Verify OAuth secret handling and _upsert_env_line implementation."""
 
     @pytest.fixture
     def script_text(self):
         return (REPO_ROOT / "setup.sh").read_text()
 
-    def test_api_token_written_to_secrets_file(self, script_text):
-        """Token must be written to secrets/api_token at generation time."""
-        assert "secrets/api_token" in script_text
+    def test_oauth_secret_written_to_secrets_file(self, script_text):
+        """The zeroclaw OAuth secret must be written to secrets/ at generation time."""
+        assert "secrets/oauth_zeroclaw_secret" in script_text
         # The write line must use printf (not echo) for reliable no-newline output
-        assert "printf '%s' \"$API_TOKEN\" > secrets/api_token" in script_text
+        assert (
+            "printf '%s' \"$OAUTH_ZEROCLAW_SECRET\" > secrets/oauth_zeroclaw_secret" in script_text
+        )
 
-    def test_token_read_from_secrets_file_first(self, script_text):
-        """Token resolution must try secrets/api_token before .env."""
-        tok_idx = script_text.find("cat secrets/api_token")
-        assert tok_idx != -1, "'cat secrets/api_token' not found in token resolution"
+    def test_oauth_token_minted_via_helper(self, script_text):
+        """Bearer tokens must be obtained via the _setup_fetch_oauth_token helper."""
+        assert "_setup_fetch_oauth_token()" in script_text
+        assert "/oauth/token" in script_text
 
     def test_no_python_in_upsert_env_line(self, script_text):
         """_upsert_env_line must not call Python."""
@@ -651,8 +653,8 @@ class TestAlexaSetupStructure:
     def test_checks_env_file(self, script_text):
         assert ".env" in script_text
 
-    def test_checks_api_token(self, script_text):
-        assert "VEHICLE_API_TOKEN" in script_text
+    def test_checks_oauth_secret(self, script_text):
+        assert "OAUTH_ALEXA_CLIENT_SECRET" in script_text
 
     def test_checks_port_8443(self, script_text):
         assert "8443" in script_text
@@ -694,8 +696,8 @@ class TestGoogleHomeSetupStructure:
     def test_checks_env_file(self, script_text):
         assert ".env" in script_text
 
-    def test_checks_api_token(self, script_text):
-        assert "VEHICLE_API_TOKEN" in script_text
+    def test_checks_oauth_secret(self, script_text):
+        assert "OAUTH_GOOGLE_HOME_CLIENT_SECRET" in script_text
 
     def test_checks_port_8444(self, script_text):
         assert "8444" in script_text
@@ -740,8 +742,8 @@ class TestEntrypointScript:
     def test_uses_envsubst(self, script_text):
         assert "envsubst" in script_text
 
-    def test_substitutes_vehicle_api_token(self, script_text):
-        assert "$VEHICLE_API_TOKEN" in script_text
+    def test_substitutes_vehicle_bearer_token(self, script_text):
+        assert "$VEHICLE_BEARER_TOKEN" in script_text
 
     def test_uses_exec(self, script_text):
         """Final command should use exec to replace the shell process."""

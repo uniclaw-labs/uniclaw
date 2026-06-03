@@ -6,8 +6,6 @@ Validates that:
 - The provider has discovered at least one vehicle
 """
 
-from pathlib import Path
-
 import requests
 
 from uniclaw.validators.base import CheckResult, ReadinessCheck
@@ -81,26 +79,48 @@ class VehicleProviderReadinessCheck(ReadinessCheck):
             )
 
     def _get_auth_headers(self, env: dict[str, str]) -> dict[str, str]:
-        """Get authorization headers if token is available.
+        """Get authorization headers via OAuth2 client credentials.
 
-        Handles both the plaintext VEHICLE_API_TOKEN and the encrypted form
-        VEHICLE_API_TOKEN_ENCRYPTED (written by uniclaw.encrypt at setup time).
+        Acquires a short-lived JWT from the OAuth2 token endpoint using any
+        configured built-in client (zeroclaw, command-router, desktop). The
+        legacy static VEHICLE_API_TOKEN is no longer accepted.
         """
-        token = env.get("VEHICLE_API_TOKEN")
-        if not token:
-            # Try to decrypt inline if the key is present
-            encrypted = env.get("VEHICLE_API_TOKEN_ENCRYPTED")
-            key_path_str = env.get("SECRETS_KEY_PATH", "secrets/encryption.key")
-            if encrypted and key_path_str:
-                try:
-                    from uniclaw.crypto import decrypt_value, load_key
+        api_url = (env.get("VEHICLE_API_URL") or env.get("VEHICLE_SERVICE_URL") or "").rstrip("/")
+        if not api_url:
+            return {}
 
-                    key_path = Path(key_path_str)
-                    if key_path.exists():
-                        key = load_key(key_path)
-                        token = decrypt_value(encrypted, key)
-                except Exception:
-                    pass
-        if token:
-            return {"Authorization": f"Bearer {token}"}
+        for client_id, client_secret in self._oauth_client_pairs(env):
+            try:
+                resp = requests.post(
+                    f"{api_url}/oauth/token",
+                    data={
+                        "grant_type": "client_credentials",
+                        "client_id": client_id,
+                        "client_secret": client_secret,
+                        "scope": "vehicles:read providers:read",
+                    },
+                    timeout=10,
+                )
+                if resp.status_code != 200:
+                    continue
+                token = str(resp.json().get("access_token") or "")
+                if token:
+                    return {"Authorization": f"Bearer {token}"}
+            except requests.RequestException:
+                continue
         return {}
+
+    @staticmethod
+    def _oauth_client_pairs(env: dict[str, str]) -> list[tuple[str, str]]:
+        """Return configured (client_id, client_secret) OAuth2 pairs in priority order."""
+        pairs: list[tuple[str, str]] = []
+        for prefix in (
+            "OAUTH_ZEROCLAW",
+            "OAUTH_COMMAND_ROUTER",
+            "OAUTH_DESKTOP",
+        ):
+            cid = env.get(f"{prefix}_CLIENT_ID", "")
+            secret = env.get(f"{prefix}_CLIENT_SECRET", "")
+            if cid and secret:
+                pairs.append((cid, secret))
+        return pairs

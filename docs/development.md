@@ -156,7 +156,9 @@ pip install -e ".[dev]"   # Installs pytest, httpx, pytest-asyncio
 ```bash
 # From the repo root with the venv activated
 DEMO_ENABLED=true \
-VEHICLE_API_TOKEN=dev-token \
+OAUTH_JWT_SECRET=dev-jwt-secret \
+OAUTH_ZEROCLAW_CLIENT_ID=zeroclaw \
+OAUTH_ZEROCLAW_CLIENT_SECRET=dev-secret \
 TOKEN_PERSIST_PATH=/tmp/dev_session.json \
   uvicorn uniclaw.main:app --host 127.0.0.1 --port 8100 --reload
 ```
@@ -493,7 +495,9 @@ To add a new extension:
 2. Add a Dockerfile, `requirements.txt`, and source code
 3. Add a service block in `docker-compose.yml` under a Docker Compose profile
 4. The extension calls the Vehicle API at `http://vehicle-service:8100`
-5. Include `VEHICLE_API_TOKEN` and `VEHICLE_SERVICE_URL` in the service's environment
+5. Include `OAUTH_<NAME>_CLIENT_ID` / `OAUTH_<NAME>_CLIENT_SECRET` and
+   `VEHICLE_SERVICE_URL` in the service's environment; the extension exchanges
+   them for a scoped JWT at `POST /oauth/token`
 
 See `extensions/alexa/` and `extensions/google_home/` for complete implementations.
 
@@ -506,7 +510,8 @@ Key settings for development:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `DEMO_ENABLED` | `false` | Enable demo provider with fake vehicles |
-| `VEHICLE_API_TOKEN` | — | Required. Bearer token for API auth |
+| `OAUTH_JWT_SECRET` | — | Required. Signing secret for issued JWTs |
+| `OAUTH_ZEROCLAW_CLIENT_SECRET` | — | Client secret for the ZeroClaw agent |
 | `TOKEN_PERSIST_PATH` | `./vehicle_session.json` | Where to save the session |
 | `VEHICLE_SERVICE_HOST` | `127.0.0.1` | Bind host for local dev |
 | `VEHICLE_SERVICE_PORT` | `8100` | Bind port |
@@ -516,7 +521,9 @@ Key settings for development:
 
 Vehicle provider credentials (27 providers) and channel settings (12 channels) are also in `.env.example`. Providers auto-register when their credentials are present.
 
-The `Settings` class in `config.py` supports alias resolution — `VEHICLE_API_TOKEN` is preferred but `KIA_API_TOKEN` still works for backwards compatibility.
+Authentication is OAuth2 client-credentials only — there is no static API token.
+Clients exchange `OAUTH_<NAME>_CLIENT_ID` + `OAUTH_<NAME>_CLIENT_SECRET` for a
+scoped, short-lived JWT at `POST /oauth/token`.
 
 ## Code Style
 

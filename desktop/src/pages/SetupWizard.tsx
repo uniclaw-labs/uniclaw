@@ -906,7 +906,6 @@ export default function SetupWizard() {
 
     try {
       // Generate secrets
-      const apiToken = await invoke<string>("generate_random_hex", { length: 32 });
       const jwtSecret = await invoke<string>("generate_random_hex", { length: 32 });
       const zeroClawSecret = await invoke<string>("generate_random_hex", { length: 32 });
       const alexaSecret = await invoke<string>("generate_random_hex", { length: 32 });
@@ -919,7 +918,6 @@ export default function SetupWizard() {
       const entries: Record<string, string> = { ...formValues };
 
       // Core
-      entries["VEHICLE_API_TOKEN"] = apiToken;
       entries["VEHICLE_SERVICE_URL"] = deployMode === "local"
         ? "http://127.0.0.1:8100"
         : "http://vehicle-service:8100";

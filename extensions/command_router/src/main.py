@@ -26,7 +26,6 @@ logger = logging.getLogger(__name__)
 app = FastAPI(title="UniClaw Command Router", version="1.0.0")
 
 VEHICLE_SERVICE_URL = os.environ.get("VEHICLE_SERVICE_URL", "http://vehicle-service:8100")
-VEHICLE_API_TOKEN = os.environ.get("VEHICLE_API_TOKEN", "")
 OAUTH_COMMAND_ROUTER_CLIENT_ID = os.environ.get("OAUTH_COMMAND_ROUTER_CLIENT_ID", "")
 OAUTH_COMMAND_ROUTER_CLIENT_SECRET = os.environ.get("OAUTH_COMMAND_ROUTER_CLIENT_SECRET", "")
 
@@ -273,8 +272,6 @@ def _auth_headers(*, for_write: bool) -> dict[str, str]:
     oauth_token = _get_oauth_access_token(require_write=for_write)
     if oauth_token:
         return {"Authorization": f"Bearer {oauth_token}"}
-    if not for_write and VEHICLE_API_TOKEN:
-        return {"Authorization": f"Bearer {VEHICLE_API_TOKEN}"}
     return {}
 
 

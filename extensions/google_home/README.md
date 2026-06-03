@@ -59,7 +59,8 @@ This starts the fulfillment webhook on port 8444 alongside the vehicle service.
 
 | Variable | Description |
 |----------|-------------|
-| `VEHICLE_API_TOKEN` | Bearer token (same as vehicle service) |
+| `OAUTH_GOOGLE_HOME_CLIENT_ID` | OAuth2 client id for the vehicle service |
+| `OAUTH_GOOGLE_HOME_CLIENT_SECRET` | OAuth2 client secret for the vehicle service |
 | `VEHICLE_SERVICE_URL` | Vehicle API URL (default: `http://vehicle-service:8100`) |
 | `GOOGLE_PROJECT_ID` | Your Google Actions project ID |
 | `GOOGLE_HOME_TOKEN` | OAuth2 bearer token for fulfillment authentication |

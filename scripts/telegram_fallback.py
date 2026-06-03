@@ -158,12 +158,11 @@ def _get_oauth_token(env_data: dict[str, str], scopes: str) -> str:
 def _candidate_bearer_tokens(prefer_oauth: bool = False) -> Iterable[str]:
     env_data = _load_env_vars()
     seen: set[str] = set()
-    legacy = _resolve_secret("VEHICLE_API_TOKEN", env_data)
     oauth = _get_oauth_token(
         env_data,
         "vehicles:read providers:read vehicles:write providers:write",
     )
-    ordered = (oauth, legacy) if prefer_oauth else (legacy, oauth)
+    ordered = (oauth,)
     for token in ordered:
         token = (token or "").strip()
         if not token or token in seen:
@@ -936,18 +935,18 @@ def _is_vehicle_command(text: str) -> bool:
     return len(t.split()) == 1
 
 
-def _vehicle_api_token() -> str:
+def _vehicle_bearer_token() -> str:
     """Return a bearer token for authenticating requests to the vehicle service."""
     env_data = _load_env_vars()
     return _get_oauth_token(
         env_data,
         "vehicles:read providers:read vehicles:write providers:write",
-    ) or _resolve_secret("VEHICLE_API_TOKEN", env_data)
+    )
 
 
 def _forward_to_zeroclaw(message: str) -> str:
     """POST to ZeroClaw webhook and return its text response."""
-    token = _vehicle_api_token()
+    token = _vehicle_bearer_token()
     body = json.dumps({"message": message}).encode("utf-8")
     req = Request(
         url=f"{ZEROCLAW_API_BASE}/webhook",

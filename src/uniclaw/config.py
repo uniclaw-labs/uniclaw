@@ -233,11 +233,6 @@ class Settings(BaseSettings):
     xpeng_client_secret: str = ""
     xpeng_client_secret_encrypted: str = ""
     # ── Framework-level settings ──────────────────────────────────
-    vehicle_api_token: str = Field(
-        default="",
-        validation_alias=AliasChoices("VEHICLE_API_TOKEN", "KIA_API_TOKEN"),
-    )
-    vehicle_api_token_encrypted: str = ""
     vehicle_service_host: str = Field(
         default="127.0.0.1",
         validation_alias=AliasChoices("VEHICLE_SERVICE_HOST", "KIA_SERVICE_HOST"),
@@ -355,14 +350,6 @@ class Settings(BaseSettings):
             self.kia_password_encrypted,
             "KIA_PASSWORD",
             required=True,
-        )
-
-    def get_vehicle_api_token(self) -> str:
-        return self._get_or_decrypt(
-            self.vehicle_api_token,
-            self.vehicle_api_token_encrypted,
-            "VEHICLE_API_TOKEN",
-            required=False,
         )
 
     def get_kia_username(self) -> str:

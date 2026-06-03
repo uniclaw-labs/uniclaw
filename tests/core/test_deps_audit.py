@@ -18,7 +18,6 @@ class TestRequireScopeAudit:
         req.url.path = "/vehicles/veh-1/lock"
 
         mock_settings = MagicMock()
-        mock_settings.get_vehicle_api_token.return_value = "legacy-token"
         mock_settings.get_oauth_jwt_secret.return_value = "jwt-secret"
 
         audit_log = MagicMock()
@@ -62,7 +61,6 @@ class TestRequireScopeAudit:
         req.url.path = "/vehicles"
 
         mock_settings = MagicMock()
-        mock_settings.get_vehicle_api_token.return_value = "legacy-token"
         mock_settings.get_oauth_jwt_secret.return_value = "jwt-secret"
 
         audit_log = MagicMock()
@@ -95,7 +93,6 @@ class TestRequireScopeAudit:
         req.url.path = "/vehicles/veh-1/unlock"
 
         mock_settings = MagicMock()
-        mock_settings.get_vehicle_api_token.return_value = "legacy-token"
         mock_settings.get_oauth_jwt_secret.return_value = "jwt-secret"
 
         req.app.state = SimpleNamespace(

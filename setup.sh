@@ -445,6 +445,32 @@ write_tesla_fleet_env() {
   printf 'TESLA_REFRESH_TOKEN=\n'
 }
 
+# ── OAuth2 bearer token (the only supported authentication method) ───────────
+# Exchanges the zeroclaw OAuth client credentials for a short-lived JWT and
+# prints the access token to stdout. Reads the client secret from
+# secrets/oauth_zeroclaw_secret (written at generation time) or .env.
+# Returns nothing on failure (callers degrade gracefully).
+_setup_fetch_oauth_token() {
+  local api_base="${1:-http://localhost:8100}"
+  local cid csec
+  cid=$(grep -E '^OAUTH_ZEROCLAW_CLIENT_ID=' .env 2>/dev/null | head -1 | cut -d= -f2-) || true
+  cid="${cid:-zeroclaw}"
+  csec=$(cat secrets/oauth_zeroclaw_secret 2>/dev/null) || true
+  if [[ -z "$csec" ]]; then
+    csec=$(grep -E '^OAUTH_ZEROCLAW_CLIENT_SECRET=' .env 2>/dev/null | head -1 | cut -d= -f2-) || true
+  fi
+  [[ -z "$cid" || -z "$csec" ]] && return 0
+  local resp
+  resp=$(curl -sf -X POST \
+    --data-urlencode "grant_type=client_credentials" \
+    --data-urlencode "client_id=${cid}" \
+    --data-urlencode "client_secret=${csec}" \
+    --data-urlencode "scope=vehicles:read vehicles:write providers:read providers:write" \
+    "${api_base}/oauth/token" 2>/dev/null) || return 0
+  printf '%s' "$resp" | python3 -c \
+    'import sys,json; print(json.load(sys.stdin).get("access_token",""))' 2>/dev/null || true
+}
+
 # ── Tesla Fleet API: browser-based PKCE OAuth2 user authorization ────────────
 # Starts a local listener on port 8085, opens the Tesla login URL in the browser,
 # waits for the callback, then exchanges the code for access + refresh tokens.
@@ -1102,13 +1128,9 @@ _mode_add_provider() {
     info "Restarting vehicle service..."
     docker compose up -d vehicle-service >/dev/null 2>&1
 
-    # Resolve API token: prefer secrets/api_token (written at generation time),
-    # then fall back to plaintext in .env
+    # Mint a short-lived OAuth2 bearer token (the only supported auth method)
     local _tok
-    _tok=$(cat secrets/api_token 2>/dev/null) || true
-    if [[ -z "$_tok" ]]; then
-      _tok=$(grep '^VEHICLE_API_TOKEN=' .env 2>/dev/null | head -1 | cut -d= -f2-) || true
-    fi
+    _tok=$(_setup_fetch_oauth_token "http://localhost:8100") || true
 
     if [[ "$PROVIDER_SLUG" == "tesla_fleet" ]]; then
       # Tesla Fleet API requires browser-based PKCE OAuth2 to obtain a user token.
@@ -1123,7 +1145,7 @@ _mode_add_provider() {
       if ! curl -sf "$_api_base/health" >/dev/null 2>&1; then
         warn "Vehicle service did not start — run: docker compose logs vehicle-service"
         warn "Complete Tesla authorization later:"
-        printf "     ${DIM}python3 scripts/tesla_fleet_auth.py http://localhost:8100 <VEHICLE_API_TOKEN> .env${NC}\n"
+        printf "     ${DIM}python3 scripts/tesla_fleet_auth.py http://localhost:8100 <ACCESS_TOKEN> .env${NC}\n"
       else
         success "Vehicle service is up"
         local _has_tok
@@ -1147,7 +1169,7 @@ _mode_add_provider() {
       sleep 3
       success "Vehicle service restarted"
       # shellcheck disable=SC2016
-      [[ -z "$_tok" ]] && _tok='<token from secrets/encryption.key>'
+      [[ -z "$_tok" ]] && _tok='<OAuth access token — see docs/development.md>'
       info "Check authentication:"
       printf "     ${DIM}curl -s localhost:8100/providers/%s/auth/status \\${NC}\n" "$PROVIDER_SLUG"
       printf "     ${DIM}  -H \"Authorization: Bearer %s\"${NC}\n" "$_tok"
@@ -1156,7 +1178,7 @@ _mode_add_provider() {
     info "Services not running — start with: docker compose up -d"
     if [[ "$PROVIDER_SLUG" == "tesla_fleet" ]]; then
       info "After starting, complete Tesla authorization with:"
-      printf "     ${DIM}python3 scripts/tesla_fleet_auth.py http://localhost:8100 <VEHICLE_API_TOKEN> .env${NC}\n"
+      printf "     ${DIM}python3 scripts/tesla_fleet_auth.py http://localhost:8100 <ACCESS_TOKEN> .env${NC}\n"
     fi
   fi
 
@@ -1408,9 +1430,9 @@ PYEOF
 
     success "AI mode: $AI_MODE"
 
-    # Generate random API token and OAuth2 credentials
+    # Generate OAuth2 credentials (client-credentials grant is the only
+    # supported authentication method — there is no static API token)
     if has openssl; then
-      API_TOKEN=$(openssl rand -hex 32)
       OAUTH_JWT_SECRET=$(openssl rand -hex 32)
       OAUTH_ZEROCLAW_SECRET=$(openssl rand -hex 32)
       OAUTH_ALEXA_SECRET=$(openssl rand -hex 32)
@@ -1418,7 +1440,6 @@ PYEOF
       OAUTH_COMMAND_ROUTER_SECRET=$(openssl rand -hex 32)
       OAUTH_DESKTOP_SECRET=$(openssl rand -hex 32)
     else
-      API_TOKEN=$(python3 -c "import secrets; print(secrets.token_hex(32))")
       OAUTH_JWT_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
       OAUTH_ZEROCLAW_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
       OAUTH_ALEXA_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
@@ -1427,11 +1448,12 @@ PYEOF
       OAUTH_DESKTOP_SECRET=$(python3 -c "import secrets; print(secrets.token_hex(32))")
     fi
 
-    # Write the API token to secrets/api_token so setup.sh can read it back
-    # even after the encrypt-decrypt service replaces .env's plaintext copy.
+    # Write the zeroclaw OAuth client secret to secrets/ so setup.sh can mint
+    # a bearer token later even after the encrypt-decrypt service replaces
+    # .env's plaintext copy with the *_ENCRYPTED form.
     mkdir -p secrets
-    printf '%s' "$API_TOKEN" > secrets/api_token
-    chmod 600 secrets/api_token
+    printf '%s' "$OAUTH_ZEROCLAW_SECRET" > secrets/oauth_zeroclaw_secret
+    chmod 600 secrets/oauth_zeroclaw_secret
 
     # ── Write .env ─────────────────────────────────────────────
     {
@@ -1443,7 +1465,6 @@ PYEOF
 
       printf '\n'
       printf '# ── Vehicle Service ────────────────────────────────────────────────\n'
-      printf 'VEHICLE_API_TOKEN=%s\n' "$API_TOKEN"
       printf 'VEHICLE_SERVICE_URL=http://vehicle-service:8100\n'
       printf 'VEHICLE_SERVICE_HOST=127.0.0.1\n'
       printf 'VEHICLE_SERVICE_PORT=8100\n'
@@ -1600,24 +1621,15 @@ PYEOF
   fi
 
   # Skip auth if demo-only mode
+  local _skip_auth=""
   if [[ "${DEMO_ENABLED:-false}" == "true" ]] && [[ -z "${PROVIDER_SLUG:-}" || "${PROVIDER_SLUG:-}" == "demo" ]]; then
     success "Demo mode — no vehicle authentication needed"
-    API_TOKEN=""  # Skip the OTP block
+    _skip_auth="true"
   fi
 
-  # Read the API token: prefer secrets/api_token (written at generation time),
-  # then fall back to plaintext in .env
-  if [[ -z "${API_TOKEN:-}" ]]; then
-    API_TOKEN=$(cat secrets/api_token 2>/dev/null) || true
-    if [[ -z "$API_TOKEN" ]]; then
-      API_TOKEN=$(grep -E '^VEHICLE_API_TOKEN=' .env 2>/dev/null | head -1 | cut -d= -f2-) || true
-    fi
-  fi
-
-  if [[ -z "$API_TOKEN" ]]; then
-    warn "Could not read VEHICLE_API_TOKEN from .env — skipping authentication step"
+  if [[ -n "$_skip_auth" ]]; then
+    :  # nothing to authenticate
   else
-    AUTH_HEADER="Authorization: Bearer $API_TOKEN"
     API_BASE="http://localhost:8100"
     AUTH_SLUG="${PROVIDER_SLUG:-kia}"
 
@@ -1634,6 +1646,13 @@ PYEOF
       warn "Vehicle service not responding — check logs with: docker compose logs vehicle-service"
     else
       success "Vehicle service is up"
+
+      # Mint a short-lived OAuth2 bearer token (the only supported auth method)
+      API_TOKEN=$(_setup_fetch_oauth_token "$API_BASE") || true
+      if [[ -z "$API_TOKEN" ]]; then
+        warn "Could not obtain OAuth2 token — skipping authentication step"
+      fi
+      AUTH_HEADER="Authorization: Bearer $API_TOKEN"
 
       # Tesla Fleet API uses browser-based PKCE OAuth2 — handle it separately
       if [[ "${AUTH_SLUG:-}" == "tesla_fleet" ]]; then
@@ -1708,7 +1727,7 @@ PYEOF
 
           if [[ -z "$OTP_DONE" ]]; then
             warn "OTP verification did not complete — you can retry manually:"
-            printf "     ${DIM}curl -s -X POST localhost:8100/providers/%s/auth/otp -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\" -H \"Content-Type: application/json\" -d '{\"code\": \"YOUR_CODE\"}'${NC}\n" "$AUTH_SLUG"
+            printf "     ${DIM}curl -s -X POST localhost:8100/providers/%s/auth/otp -H \"Authorization: Bearer \$ACCESS_TOKEN\" -H \"Content-Type: application/json\" -d '{\"code\": \"YOUR_CODE\"}'${NC}\n" "$AUTH_SLUG"
           fi
         else
           # Not all providers need OTP — check if already authenticated
@@ -1717,7 +1736,7 @@ PYEOF
             OTP_DONE=1
           else
             warn "Could not determine auth status — the service may still be initializing"
-            info "Check status manually: curl -s localhost:8100/providers/$AUTH_SLUG/auth/status -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\""
+            info "Check status manually: curl -s localhost:8100/providers/$AUTH_SLUG/auth/status -H \"Authorization: Bearer \$ACCESS_TOKEN\""
           fi
         fi
       fi
@@ -1824,12 +1843,12 @@ PYEOF
     if [[ "${REPLY:-y}" =~ ^[Yy]$ ]]; then
       info "Opening browser for Tesla OAuth2 authentication..."
 
-      # Get vehicle service URL and token
+      # Get vehicle service URL and mint an OAuth2 bearer token
       VEHICLE_URL="http://localhost:8100"
-      TOKEN=$(grep '^VEHICLE_API_TOKEN=' .env 2>/dev/null | cut -d= -f2-)
+      TOKEN=$(_setup_fetch_oauth_token "$VEHICLE_URL") || true
 
       if [[ -z "$TOKEN" ]]; then
-        warn "VEHICLE_API_TOKEN not found in .env — cannot authenticate"
+        warn "Could not obtain OAuth2 token — cannot authenticate"
       else
         # Trigger Tesla authentication
         AUTH_RESPONSE=$(curl -s -X POST "$VEHICLE_URL/providers/tesla_personal/auth/authenticate" \
@@ -1900,7 +1919,7 @@ PYEOF
   fi
   if [[ -z "$FINAL_VID" ]]; then
     printf "  4. Set your vehicle ID:\n"
-    printf "     ${DIM}curl -s localhost:8100/vehicles -H \"Authorization: Bearer \$VEHICLE_API_TOKEN\"${NC}\n"
+    printf "     ${DIM}curl -s localhost:8100/vehicles -H \"Authorization: Bearer \$ACCESS_TOKEN\"${NC}\n"
     printf "     Then add the vehicle ID to .env and run: docker compose up -d vehicle-service\n"
   fi
   printf "\n"

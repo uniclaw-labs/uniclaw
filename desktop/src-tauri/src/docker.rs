@@ -422,7 +422,7 @@ mod tests {
 
     #[test]
     fn read_ai_mode_anthropic() {
-        let env = "VEHICLE_API_TOKEN=abc\nAI_MODE=anthropic\n";
+        let env = "VEHICLE_PROVIDER=kia\nAI_MODE=anthropic\n";
         assert_eq!(read_ai_mode(env), "anthropic");
     }
 
@@ -452,7 +452,7 @@ mod tests {
 
     #[test]
     fn read_ai_mode_missing_defaults_anthropic() {
-        let env = "VEHICLE_API_TOKEN=abc\n";
+        let env = "VEHICLE_PROVIDER=kia\n";
         assert_eq!(read_ai_mode(env), "anthropic");
     }
 

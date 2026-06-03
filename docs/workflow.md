@@ -97,7 +97,7 @@ flowchart TD
     G -- yes --> G2[Prompt: Ollama URL]
     G -- no --> H
 
-    G2 --> H[Generate secrets\n• VEHICLE_API_TOKEN\n• OAUTH_JWT_SECRET\n• OAUTH client IDs + secrets\n  for zeroclaw, alexa,\n  google-home, command-router]
+    G2 --> H[Generate secrets\n• OAUTH_JWT_SECRET\n• OAUTH client IDs + secrets\n  for zeroclaw, alexa,\n  google-home, command-router]
 
     H --> I[configure_tesla_fleet?\nRun register_app.py\n→ PKCE browser OAuth\n→ write access token to .env]
     I --> J[Generate Fernet key\nsecrets/encryption.key]
@@ -279,8 +279,9 @@ sequenceDiagram
 | `providers:read` | `GET /providers`, `GET /providers/{id}/auth/status` |
 | `providers:write` | `POST /providers/{id}/auth/*` |
 
-The legacy `VEHICLE_API_TOKEN` env var is accepted as a **super-token** (all
-scopes) for backward compatibility.
+OAuth2 client credentials are the only supported authentication method. There
+is no static super-token — every caller exchanges its `client_id` +
+`client_secret` for a scoped, short-lived JWT.
 
 ---
 

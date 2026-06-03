@@ -172,7 +172,7 @@
 │  │  ┌─────────────────────────────────────────────────┐   │  │
 │  │  │  vehicle_api.py — Async HTTP Client (aiohttp)   │   │  │
 │  │  │                                                  │   │  │
-│  │  │  • Bearer token auth (VEHICLE_API_TOKEN)         │   │  │
+│  │  │  • OAuth2 client-credentials auth                │   │  │
 │  │  │  • Vehicle ID regex validation                   │   │  │
 │  │  │  • 30s request timeout                           │   │  │
 │  │  │  • URL scheme validation at startup              │   │  │
@@ -274,8 +274,8 @@
                      │
                      ▼
             ┌──────────────────┐
-            │ Bearer Token     │  Layer 5: VEHICLE_API_TOKEN via
-            │ Auth             │           hmac.compare_digest()
+            │ OAuth2 Client    │  Layer 5: OAUTH_GOOGLE_HOME_* via
+            │ Credentials      │           POST /oauth/token
             └────────┬─────────┘
                      │
                      ▼

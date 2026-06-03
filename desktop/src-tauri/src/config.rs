@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 pub const ALLOWED_ENV_KEYS: &[&str] = &[
     // ── Core ──
     "VEHICLE_PROVIDER",
-    "VEHICLE_API_TOKEN",
     "VEHICLE_SERVICE_URL",
     "DEMO_ENABLED",
     // ── Kia Connect ──
@@ -344,12 +343,14 @@ pub fn apply_env_entries(
     Ok(lines.join("\n") + "\n")
 }
 
-/// Check if .env content contains a VEHICLE_API_TOKEN (plain or encrypted).
-pub fn env_has_api_token(content: &str) -> bool {
+/// Check if .env content marks setup as complete. Setup writes the zeroclaw
+/// OAuth client secret (plain or encrypted) once provisioning has succeeded.
+pub fn env_has_oauth_secret(content: &str) -> bool {
     content.lines().any(|line| {
-        (line.starts_with("VEHICLE_API_TOKEN=") && line.len() > "VEHICLE_API_TOKEN=".len())
-            || (line.starts_with("VEHICLE_API_TOKEN_ENCRYPTED=")
-                && line.len() > "VEHICLE_API_TOKEN_ENCRYPTED=".len())
+        (line.starts_with("OAUTH_ZEROCLAW_CLIENT_SECRET=")
+            && line.len() > "OAUTH_ZEROCLAW_CLIENT_SECRET=".len())
+            || (line.starts_with("OAUTH_ZEROCLAW_CLIENT_SECRET_ENCRYPTED=")
+                && line.len() > "OAUTH_ZEROCLAW_CLIENT_SECRET_ENCRYPTED=".len())
     })
 }
 
@@ -402,7 +403,6 @@ mod tests {
         assert!(is_sensitive("TELEGRAM_BOT_TOKEN"));
         assert!(is_sensitive("WHATSAPP_PHONE"));
         assert!(is_sensitive("TELEGRAM_ALLOWED_USER"));
-        assert!(is_sensitive("VEHICLE_API_TOKEN"));
         assert!(is_sensitive("KIA_VEHICLE_ID"));
         assert!(is_sensitive("KIA_OTP_NOTIFY_TYPE"));
         assert!(is_sensitive("EMAIL_USERNAME"));
@@ -729,38 +729,44 @@ KIA_USERNAME_ENCRYPTED=gAAAAABx...\n";
         assert_eq!(lines[2], "DEMO_ENABLED=false");
     }
 
-    // ── env_has_api_token ───────────────────────────────────────
+    // ── env_has_oauth_secret ────────────────────────────────────
 
     #[test]
     fn env_has_plain_token() {
-        assert!(env_has_api_token("VEHICLE_API_TOKEN=abc123\nOTHER=val\n"));
+        assert!(env_has_oauth_secret(
+            "OAUTH_ZEROCLAW_CLIENT_SECRET=abc123\nOTHER=val\n"
+        ));
     }
 
     #[test]
     fn env_has_encrypted_token() {
-        assert!(env_has_api_token("VEHICLE_API_TOKEN_ENCRYPTED=gAAAA...\n"));
+        assert!(env_has_oauth_secret(
+            "OAUTH_ZEROCLAW_CLIENT_SECRET_ENCRYPTED=gAAAA...\n"
+        ));
     }
 
     #[test]
     fn env_has_no_token() {
-        assert!(!env_has_api_token(
+        assert!(!env_has_oauth_secret(
             "VEHICLE_PROVIDER=kia\nDEMO_ENABLED=true\n"
         ));
     }
 
     #[test]
     fn env_has_empty_token() {
-        assert!(!env_has_api_token("VEHICLE_API_TOKEN=\n"));
+        assert!(!env_has_oauth_secret("OAUTH_ZEROCLAW_CLIENT_SECRET=\n"));
     }
 
     #[test]
     fn env_has_empty_encrypted_token() {
-        assert!(!env_has_api_token("VEHICLE_API_TOKEN_ENCRYPTED=\n"));
+        assert!(!env_has_oauth_secret(
+            "OAUTH_ZEROCLAW_CLIENT_SECRET_ENCRYPTED=\n"
+        ));
     }
 
     #[test]
     fn env_has_token_empty_content() {
-        assert!(!env_has_api_token(""));
+        assert!(!env_has_oauth_secret(""));
     }
 
     // ── find_project_dir_from_cwd ───────────────────────────────

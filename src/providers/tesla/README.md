@@ -149,8 +149,13 @@ Re-running is safe — Tesla returns 200 if the app is already registered.
 #### Option C — via the REST API directly
 
 ```bash
+# Obtain a short-lived bearer token via OAuth2 client credentials first:
+#   ACCESS_TOKEN=$(curl -s -X POST http://localhost:8100/oauth/token \
+#     -d grant_type=client_credentials -d client_id=zeroclaw \
+#     -d client_secret=$OAUTH_ZEROCLAW_CLIENT_SECRET \
+#     -d 'scope=providers:read providers:write' | jq -r .access_token)
 curl -s -X POST http://localhost:8100/providers/tesla_fleet/auth/register \
-  -H "Authorization: Bearer $VEHICLE_API_TOKEN"
+  -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
 ---
@@ -205,14 +210,14 @@ Desktop App                          Vehicle API                         Tesla S
 ```bash
 # 1. Get the authorization URL
 curl -s http://localhost:8100/providers/tesla_fleet/auth/oauth/url \
-  -H "Authorization: Bearer $VEHICLE_API_TOKEN"
+  -H "Authorization: Bearer $ACCESS_TOKEN"
 # Returns: { "authorization_url": "https://auth.tesla.com/oauth2/v3/authorize?...", ... }
 
 # 2. Open the URL in a browser
 # 3. After consent, Tesla redirects to http://localhost:8085/callback?code=...&state=...
 # 4. Post the full callback URL back:
 curl -s -X POST http://localhost:8100/providers/tesla_fleet/auth/oauth/callback \
-  -H "Authorization: Bearer $VEHICLE_API_TOKEN" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"callback_url": "http://localhost:8085/callback?code=AUTH_CODE&state=STATE"}'
 ```

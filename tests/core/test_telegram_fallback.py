@@ -25,7 +25,6 @@ def _load_module(env: dict | None = None):
     env = env or {}
     env.setdefault("TELEGRAM_BOT_TOKEN", "fake-bot-token")
     env.setdefault("TELEGRAM_ALLOWED_USER", "12345")
-    env.setdefault("VEHICLE_API_TOKEN", "fake-vehicle-token")
     env.setdefault("UNICLAW_DEPLOY_MODE", "local")
     env.setdefault("INSTALL_DIR", "/tmp/test-uniclaw")
 

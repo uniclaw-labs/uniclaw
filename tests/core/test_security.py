@@ -83,13 +83,13 @@ class TestZeroClawTokenDelivery:
     """Verify the token is delivered to ZeroClaw via SOUL.md (envsubst)."""
 
     def test_soul_md_contains_token_placeholder(self):
-        """SOUL.md.tmpl must contain ${VEHICLE_API_TOKEN} for envsubst."""
+        """SOUL.md.tmpl must contain ${VEHICLE_BEARER_TOKEN} for envsubst."""
         from pathlib import Path
 
         tmpl = Path(__file__).resolve().parent.parent.parent / "zeroclaw" / "SOUL.md.tmpl"
         text = tmpl.read_text()
-        assert "${VEHICLE_API_TOKEN}" in text, (
-            "SOUL.md.tmpl must contain ${VEHICLE_API_TOKEN} for envsubst substitution"
+        assert "${VEHICLE_BEARER_TOKEN}" in text, (
+            "SOUL.md.tmpl must contain ${VEHICLE_BEARER_TOKEN} for envsubst substitution"
         )
 
     def test_soul_md_instructs_auth_header(self):
@@ -245,7 +245,6 @@ class TestConfigSecurity:
             "KIA_USERNAME": "",
             "KIA_PASSWORD": "",
             "KIA_VEHICLE_ID": "",
-            "VEHICLE_API_TOKEN": "",
             "KIA_OTP_NOTIFY_TYPE": "",
             "TOKEN_PERSIST_PATH": "",
             "DEMO_ENABLED": "false",
@@ -253,7 +252,6 @@ class TestConfigSecurity:
         with patch.dict(os.environ, overrides, clear=False):
             s = Settings(
                 _env_file=None,
-                vehicle_api_token="tok",
             )
             assert s.kia_username == ""
             assert s.bmw_password == ""
@@ -261,7 +259,7 @@ class TestConfigSecurity:
     def test_get_or_decrypt_returns_plain_value(self):
         from uniclaw.config import Settings
 
-        s = Settings(_env_file=None, vehicle_api_token="tok")
+        s = Settings(_env_file=None)
         result = s._get_or_decrypt("plain-val", "", "TEST_FIELD")
         assert result == "plain-val"
 
@@ -277,7 +275,6 @@ class TestConfigSecurity:
 
             s = Settings(
                 _env_file=None,
-                vehicle_api_token="tok",
                 secrets_key_path=str(key_path),
             )
             result = s._get_or_decrypt("", encrypted, "TEST_FIELD")
@@ -286,7 +283,7 @@ class TestConfigSecurity:
     def test_get_or_decrypt_raises_when_required_field_missing(self):
         from uniclaw.config import Settings
 
-        s = Settings(_env_file=None, vehicle_api_token="tok")
+        s = Settings(_env_file=None)
         with pytest.raises(ValueError, match="Set TEST_FIELD"):
             s._get_or_decrypt("", "", "TEST_FIELD", required=True)
 
@@ -295,7 +292,6 @@ class TestConfigSecurity:
 
         s = Settings(
             _env_file=None,
-            vehicle_api_token="tok",
             secrets_key_path="/nonexistent/path/encryption.key",
         )
         with pytest.raises(ValueError, match="key file not found"):

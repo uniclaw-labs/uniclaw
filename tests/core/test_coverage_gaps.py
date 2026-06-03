@@ -384,30 +384,22 @@ class TestMercedesAdapterOAuth2:
 
 
 class TestAlexaTokenManager:
-    def test_legacy_token_mode(self):
-        """When no OAuth client creds set, uses legacy static token."""
-        with patch.dict(
-            os.environ,
-            {
-                "VEHICLE_SERVICE_URL": "http://test:8100",
-                "VEHICLE_API_TOKEN": "static-token",
-            },
-            clear=False,
-        ):
-            # Remove OAuth vars if set
-            env = os.environ.copy()
-            env.pop("OAUTH_ALEXA_CLIENT_ID", None)
-            env.pop("OAUTH_ALEXA_CLIENT_SECRET", None)
-            with patch.dict(os.environ, env, clear=True):
-                import importlib
+    def test_no_oauth_creds_is_unauthenticated(self):
+        """When no OAuth client creds set, requests are unauthenticated."""
+        env = os.environ.copy()
+        env["VEHICLE_SERVICE_URL"] = "http://test:8100"
+        env.pop("OAUTH_ALEXA_CLIENT_ID", None)
+        env.pop("OAUTH_ALEXA_CLIENT_SECRET", None)
+        with patch.dict(os.environ, env, clear=True):
+            import importlib
 
-                from extensions.alexa.src import vehicle_api as alexa_api
+            from extensions.alexa.src import vehicle_api as alexa_api
 
-                importlib.reload(alexa_api)
-                mgr = alexa_api._token_manager
-                assert mgr._use_oauth is False
-                token = mgr.get_token()
-                assert token == "static-token"
+            importlib.reload(alexa_api)
+            mgr = alexa_api._token_manager
+            assert mgr._use_oauth is False
+            token = mgr.get_token()
+            assert token == ""
 
     @patch("requests.post")
     def test_oauth_token_refresh(self, mock_post):
@@ -427,7 +419,6 @@ class TestAlexaTokenManager:
             os.environ,
             {
                 "VEHICLE_SERVICE_URL": "http://test:8100",
-                "VEHICLE_API_TOKEN": "",
                 "OAUTH_ALEXA_CLIENT_ID": "alexa",
                 "OAUTH_ALEXA_CLIENT_SECRET": "secret",
             },
@@ -462,7 +453,6 @@ class TestAlexaTokenManager:
             os.environ,
             {
                 "VEHICLE_SERVICE_URL": "http://test:8100",
-                "VEHICLE_API_TOKEN": "",
                 "OAUTH_ALEXA_CLIENT_ID": "alexa",
                 "OAUTH_ALEXA_CLIENT_SECRET": "secret",
             },
@@ -490,7 +480,6 @@ class TestAlexaTokenManager:
             os.environ,
             {
                 "VEHICLE_SERVICE_URL": "http://test:8100",
-                "VEHICLE_API_TOKEN": "",
                 "OAUTH_ALEXA_CLIENT_ID": "alexa",
                 "OAUTH_ALEXA_CLIENT_SECRET": "secret",
             },
@@ -517,28 +506,21 @@ class TestGoogleHomeTokenManager:
         importlib.reload(gh_api)
         return gh_api
 
-    async def test_legacy_token_mode(self):
-        with patch.dict(
-            os.environ,
-            {
-                "VEHICLE_SERVICE_URL": "http://test:8100",
-                "VEHICLE_API_TOKEN": "static-token",
-            },
-            clear=False,
-        ):
-            env = os.environ.copy()
-            env.pop("OAUTH_GOOGLE_HOME_CLIENT_ID", None)
-            env.pop("OAUTH_GOOGLE_HOME_CLIENT_SECRET", None)
-            with patch.dict(os.environ, env, clear=True):
-                import importlib
+    async def test_no_oauth_creds_is_unauthenticated(self):
+        env = os.environ.copy()
+        env["VEHICLE_SERVICE_URL"] = "http://test:8100"
+        env.pop("OAUTH_GOOGLE_HOME_CLIENT_ID", None)
+        env.pop("OAUTH_GOOGLE_HOME_CLIENT_SECRET", None)
+        with patch.dict(os.environ, env, clear=True):
+            import importlib
 
-                from extensions.google_home.src import vehicle_api as gh_api
+            from extensions.google_home.src import vehicle_api as gh_api
 
-                importlib.reload(gh_api)
-                mgr = gh_api._token_manager
-                assert mgr._use_oauth is False
-                token = await mgr.get_token()
-                assert token == "static-token"
+            importlib.reload(gh_api)
+            mgr = gh_api._token_manager
+            assert mgr._use_oauth is False
+            token = await mgr.get_token()
+            assert token == ""
 
     @patch("aiohttp.ClientSession")
     async def test_oauth_token_refresh(self, mock_session_cls):
@@ -563,7 +545,6 @@ class TestGoogleHomeTokenManager:
             os.environ,
             {
                 "VEHICLE_SERVICE_URL": "http://test:8100",
-                "VEHICLE_API_TOKEN": "",
                 "OAUTH_GOOGLE_HOME_CLIENT_ID": "gh",
                 "OAUTH_GOOGLE_HOME_CLIENT_SECRET": "secret",
             },

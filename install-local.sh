@@ -196,31 +196,26 @@ _local_detect_provider_slug() {
 
 # ── Auth helpers ──────────────────────────────────────────────────────
 
-# Decrypt VEHICLE_API_TOKEN from the encrypted form written by uniclaw.encrypt
-# (step 4 of cmd_setup). Prints the plaintext token to stdout. Reads env_file
-# to pick up VEHICLE_API_TOKEN (plaintext) or VEHICLE_API_TOKEN_ENCRYPTED.
-_decrypt_api_token() {
+# Obtain a short-lived OAuth2 bearer token (the only supported auth method).
+# Reads the zeroclaw OAuth client id/secret from env_file (decrypting the
+# *_ENCRYPTED form if present) and exchanges them for a JWT with full scopes.
+# Prints the access token to stdout, or nothing on failure.
+_fetch_oauth_token() {
   local env_file="$1"
-  # shellcheck source=/dev/null
-  source "$env_file" 2>/dev/null || true
-  if [[ -n "${VEHICLE_API_TOKEN:-}" ]]; then
-    printf "%s" "$VEHICLE_API_TOKEN"
-    return 0
-  fi
-  [[ -z "${VEHICLE_API_TOKEN_ENCRYPTED:-}" ]] && return 0
-  PYTHONPATH="$SCRIPT_DIR/src:$SCRIPT_DIR" \
-    SECRETS_KEY_PATH="$SECRETS_DIR/encryption.key" \
-    VEHICLE_API_TOKEN_ENCRYPTED="${VEHICLE_API_TOKEN_ENCRYPTED}" \
-    "$VENV_DIR/bin/python3" - <<'PYEOF' 2>/dev/null
-import os, sys
-sys.path.insert(0, os.environ.get("PYTHONPATH", "").split(":")[0])
-from uniclaw.crypto import decrypt_value, load_key
-from pathlib import Path
-key_path = Path(os.environ.get("SECRETS_KEY_PATH", "secrets/encryption.key"))
-if key_path.exists():
-    key = load_key(key_path)
-    print(decrypt_value(os.environ["VEHICLE_API_TOKEN_ENCRYPTED"], key))
-PYEOF
+  local api_url="${VEHICLE_SERVICE_URL:-http://127.0.0.1:8100}"
+  local cid csec
+  cid=$(_decrypt_env_var "OAUTH_ZEROCLAW_CLIENT_ID" "$env_file")
+  csec=$(_decrypt_env_var "OAUTH_ZEROCLAW_CLIENT_SECRET" "$env_file")
+  [[ -z "$cid" || -z "$csec" ]] && return 0
+  local resp
+  resp=$(curl -sf -X POST \
+    --data-urlencode "grant_type=client_credentials" \
+    --data-urlencode "client_id=${cid}" \
+    --data-urlencode "client_secret=${csec}" \
+    --data-urlencode "scope=vehicles:read vehicles:write providers:read providers:write" \
+    "${api_url}/oauth/token" 2>/dev/null) || return 0
+  printf '%s' "$resp" | "$VENV_DIR/bin/python3" -c \
+    'import sys,json; print(json.load(sys.stdin).get("access_token",""))' 2>/dev/null || true
 }
 
 # Decrypt any env var from an env file — handles both plaintext KEY=value
@@ -320,7 +315,7 @@ _local_complete_provider_auth() {
   # Tesla Fleet: step 1 — register app with Tesla partner API (one-time, idempotent),
   # step 2 — run the PKCE browser flow to obtain user tokens.
   if [[ "$slug" == "tesla_fleet" ]]; then
-    local api_token; api_token=$(_decrypt_api_token "$env_file")
+    local api_token; api_token=$(_fetch_oauth_token "$env_file")
     # Decrypt credentials for register_app.py (needs plaintext client secret)
     local _cid _csec _reg
     _cid=$(  _decrypt_env_var "TESLA_CLIENT_ID"     "$env_file")
@@ -362,7 +357,7 @@ _local_complete_provider_auth() {
 
   local api_url="${VEHICLE_SERVICE_URL:-http://127.0.0.1:8100}"
   local api_token
-  api_token=$(_decrypt_api_token "$env_file")
+  api_token=$(_fetch_oauth_token "$env_file")
 
   # OTP providers: a code is sent to the user's phone/email after login
   local _otp_providers="kia rivian"
@@ -585,11 +580,12 @@ cmd_setup() {
       chmod 600 "$env_file"
 
       # Generate required service secrets
-      _upsert_env_line_local "VEHICLE_API_TOKEN"                 "$(python_bin -c 'import secrets; print(secrets.token_hex(32))')" "$env_file"
       _upsert_env_line_local "OAUTH_JWT_SECRET"                  "$(python_bin -c 'import secrets; print(secrets.token_hex(32))')" "$env_file"
+      _upsert_env_line_local "OAUTH_ZEROCLAW_CLIENT_ID"          "zeroclaw"                                                     "$env_file"
+      _upsert_env_line_local "OAUTH_ZEROCLAW_CLIENT_SECRET"      "$(python_bin -c 'import secrets; print(secrets.token_hex(32))')" "$env_file"
       _upsert_env_line_local "OAUTH_COMMAND_ROUTER_CLIENT_ID"    "command-router"                                               "$env_file"
       _upsert_env_line_local "OAUTH_COMMAND_ROUTER_CLIENT_SECRET" "$(python_bin -c 'import secrets; print(secrets.token_hex(32))')" "$env_file"
-      success "Generated service secrets (API token, JWT secret, command-router OAuth)"
+      success "Generated service secrets (JWT secret, zeroclaw + command-router OAuth)"
 
       # Set the local service URL
       sed -i.bak "s|^VEHICLE_SERVICE_URL=.*|VEHICLE_SERVICE_URL=http://127.0.0.1:8100|" "$env_file" && rm -f "$env_file.bak"
@@ -712,11 +708,13 @@ cmd_setup() {
   # For browser-OAuth providers (Tesla) that can't auth inline, use --setup
   # mode so the installer completes and the user can finish auth via desktop.
   #
-  # Decrypt the API token so check_readiness.py can authenticate — step 4
-  # (encryption) replaced the plaintext VEHICLE_API_TOKEN with
-  # VEHICLE_API_TOKEN_ENCRYPTED, leaving the current shell with an empty token.
-  VEHICLE_API_TOKEN=$(_decrypt_api_token "$env_file")
-  export VEHICLE_API_TOKEN
+  # The readiness validator authenticates via OAuth2 client credentials.
+  # Export the (decrypted) zeroclaw OAuth client id/secret so the check can
+  # acquire a short-lived JWT — step 4 (encryption) may have replaced the
+  # plaintext secret with its *_ENCRYPTED form.
+  OAUTH_ZEROCLAW_CLIENT_ID=$(_decrypt_env_var "OAUTH_ZEROCLAW_CLIENT_ID" "$env_file")
+  OAUTH_ZEROCLAW_CLIENT_SECRET=$(_decrypt_env_var "OAUTH_ZEROCLAW_CLIENT_SECRET" "$env_file")
+  export OAUTH_ZEROCLAW_CLIENT_ID OAUTH_ZEROCLAW_CLIENT_SECRET
 
   info "Running readiness validation"
   if [[ "$_browser_oauth" -eq 0 ]]; then
@@ -1086,12 +1084,28 @@ if [[ -f "$ZC_PID_FILE" ]] && kill -0 "$(cat "$ZC_PID_FILE")" 2>/dev/null; then
   echo "  ▸ zeroclaw already running (PID $(cat "$ZC_PID_FILE"))"
 else
   # Build zeroclaw config.toml from templates
-  VEHICLE_API_TOKEN="${VEHICLE_API_TOKEN:-}"
+  # Fetch a short-lived OAuth2 bearer token (the only supported auth method).
+  # It is exported as VEHICLE_BEARER_TOKEN and substituted into config/SOUL.
+  VEHICLE_BEARER_TOKEN=""
+  if [[ -n "${OAUTH_ZEROCLAW_CLIENT_ID:-}" && -n "${OAUTH_ZEROCLAW_CLIENT_SECRET:-}" ]]; then
+    _zc_resp=$(curl -sf -X POST \
+      --data-urlencode "grant_type=client_credentials" \
+      --data-urlencode "client_id=${OAUTH_ZEROCLAW_CLIENT_ID}" \
+      --data-urlencode "client_secret=${OAUTH_ZEROCLAW_CLIENT_SECRET}" \
+      --data-urlencode "scope=vehicles:read vehicles:write providers:read providers:write" \
+      "http://127.0.0.1:8100/oauth/token" 2>/dev/null) || true
+    VEHICLE_BEARER_TOKEN=$(printf '%s' "$_zc_resp" | "$VENV/bin/python3" -c \
+      'import sys,json; print(json.load(sys.stdin).get("access_token",""))' 2>/dev/null || true)
+  fi
+  if [[ -z "$VEHICLE_BEARER_TOKEN" ]]; then
+    echo "  ⚠ zeroclaw: OAuth2 token fetch failed — vehicle commands will return 401" >&2
+  fi
+  export VEHICLE_BEARER_TOKEN
   TMPL="$REPO_DIR/zeroclaw"
   mkdir -p "$ZC_DIR/state" "$ZC_DIR/workspace"
 
   # Base config
-  envsubst '$VEHICLE_API_TOKEN' \
+  envsubst '$VEHICLE_BEARER_TOKEN' \
     < "$TMPL/config.base.toml.tmpl" \
     > "$ZC_DIR/config.toml"
 
@@ -1178,7 +1192,7 @@ else
     command) ZC_SOUL_TMPL="$TMPL/SOUL.command.md" ;;
     gemma)   ZC_SOUL_TMPL="$TMPL/SOUL.gemma.md.tmpl" ;;
   esac
-  envsubst '$VEHICLE_API_TOKEN' < "$ZC_SOUL_TMPL" > "$ZC_DIR/workspace/SOUL.md"
+  envsubst '$VEHICLE_BEARER_TOKEN' < "$ZC_SOUL_TMPL" > "$ZC_DIR/workspace/SOUL.md"
   cp "$TMPL/AGENTS.md" "$ZC_DIR/workspace/AGENTS.md"
   cat >> "$ZC_DIR/workspace/SOUL.md" <<'SOULLOCAL'
 

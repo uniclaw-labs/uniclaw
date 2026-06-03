@@ -125,7 +125,7 @@ Then set your Alexa endpoint to: `https://random-words.trycloudflare.com/alexa`
 |-------|-----------|
 | **Alexa signature verification** | Every request is verified against your `ALEXA_SKILL_ID` using HMAC-SHA256. Forged requests are rejected. |
 | **Cloudflare Tunnel** | No inbound ports opened on your firewall. Traffic flows outbound only through an encrypted tunnel. |
-| **Bearer token auth** | The Alexa container authenticates to the Vehicle API using `VEHICLE_API_TOKEN` from `secrets/runtime.env`. |
+| **OAuth2 client credentials** | The Alexa container authenticates to the Vehicle API by exchanging `OAUTH_ALEXA_CLIENT_ID` / `OAUTH_ALEXA_CLIENT_SECRET` (from `secrets/runtime.env`) for a short-lived scoped JWT. |
 | **Rate limiting** | 30 requests/minute per IP via `slowapi`. |
 | **Vehicle ID validation** | All vehicle IDs are validated against `^[a-zA-Z0-9_-]+$` before use in URLs (prevents path traversal). |
 | **Localhost-only ports** | Both `:8443` (Alexa) and `:8100` (Vehicle API) bind to `127.0.0.1` only. |
@@ -138,14 +138,15 @@ Then set your Alexa endpoint to: `https://random-words.trycloudflare.com/alexa`
 - **Never expose port 8443 directly** to the internet without a reverse proxy and valid SSL certificate.
 - **Keep `ALEXA_SKILL_ID` set** — without it, any Alexa-formatted request would be accepted.
 - **Do not enable `DEV_MODE` in production** — the `/alexa/dev` endpoint skips signature verification entirely.
-- **Rotate `VEHICLE_API_TOKEN` periodically** by re-running `./setup.sh`.
+- **Rotate `OAUTH_ALEXA_CLIENT_SECRET` periodically** by re-running `./setup.sh`.
 
 ## Environment Variables
 
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `ALEXA_SKILL_ID` | Yes | Your Alexa Skill ID for request signature verification |
-| `VEHICLE_API_TOKEN` | Yes | Bearer token for Vehicle API (auto-loaded from `secrets/runtime.env`) |
+| `OAUTH_ALEXA_CLIENT_ID` | Yes | OAuth2 client id for the Vehicle API (auto-loaded from `secrets/runtime.env`) |
+| `OAUTH_ALEXA_CLIENT_SECRET` | Yes | OAuth2 client secret for the Vehicle API (auto-loaded from `secrets/runtime.env`) |
 | `VEHICLE_SERVICE_URL` | No | Vehicle API URL (default: `http://vehicle-service:8100`) |
 | `DEV_MODE` | No | Set to `true` to enable `/alexa/dev` endpoint (testing only) |
 
