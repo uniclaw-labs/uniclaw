@@ -25,17 +25,40 @@ flowchart TB
     OEM["OEM Cloud API"]:::ext
     Env[".env<br/>plaintext secrets"]:::bad
 
-    User -->|"'unlock the car'"| ZC
-    ZC -->|"HTTP (plaintext)<br/>Bearer VEHICLE_API_TOKEN<br/>(static, shared, never expires)"| VS
-    VS -->|"unlock()"| OEM
-    Env -.->|"shared token read by everyone"| ZC
-    Env -.-> VS
+    User -->|"<b>1</b> · 'unlock the car'"| ZC
+    ZC -->|"<b>2</b> · HTTP (plaintext)<br/>Bearer VEHICLE_API_TOKEN<br/>(static, shared, never expires)"| VS
+    VS -->|"<b>3</b> · unlock()"| OEM
+    Env -.->|"<b>4</b> · shared token read by everyone"| ZC
+    Env -.->|"<b>5</b>"| VS
 
     classDef ext fill:#37474f,stroke:#90a4ae,color:#fff
     classDef llm fill:#b71c1c,stroke:#ff8a80,color:#fff
     classDef svc fill:#1565c0,stroke:#90caf9,color:#fff
     classDef bad fill:#4e342e,stroke:#bcaaa4,color:#fff
 ```
+
+### Step-by-step explanation (before)
+
+1. **User issues a natural-language request.** The user types "unlock the car"
+   into a Telegram chat. There is no notion of *who* is allowed to do *what* —
+   any message that reaches the bot is treated as authoritative intent.
+2. **ZeroClaw interprets and acts directly.** The LLM agent parses the message,
+   decides it means `unlock`, and constructs the API call itself. Crucially the
+   *interpreter* and the *actuator* are the same component, so anything that can
+   influence the LLM's reasoning can influence a real vehicle command. The call
+   goes over plain HTTP carrying a static `VEHICLE_API_TOKEN` that never
+   expires and grants full read **and** write scope.
+3. **The vehicle service executes unconditionally.** It validates only that the
+   bearer token matches the one shared secret, then calls `unlock()` on the OEM
+   cloud. There is no per-action authorization, no confirmation, no policy
+   check, and no audit record — the door simply unlocks.
+4. **The shared token is broadly readable.** ZeroClaw reads the same plaintext
+   token every other component uses. A poisoned OEM status response (prompt
+   injection), a leaked log line, or a backup of `.env` all expose the one
+   secret that unlocks everything.
+5. **The vehicle service trusts the same secret.** Because the token is
+   symmetric and static, possessing it *is* authorization. There is no second
+   factor, no transport identity, and no expiry to bound the blast radius.
 
 **What an attacker needed: one thing.**
 
@@ -81,22 +104,22 @@ flowchart TB
     SR["Secret resolver<br/>keyring → Fernet → plaintext"]:::auth
     OEM["OEM Cloud API"]:::ext
 
-    User -->|"'unlock the car'"| ZC
-    ZC -->|"reads status only<br/>(cannot write)"| VS
-    ZC -->|"'user wants unlock'"| CR
+    User -->|"<b>1</b> · 'unlock the car'"| ZC
+    ZC -->|"<b>2</b> · reads status only<br/>(cannot write)"| VS
+    ZC -->|"<b>3</b> · 'user wants unlock'"| CR
 
-    CR -->|"classify() = deterministic,<br/>injection-resistant"| CR
-    CR --> POL
-    POL --> WA
-    WA -->|"issue single-use<br/>X-Confirm-Token"| User
-    User -->|"✔ confirm in channel"| CR
-    CR -->|"mTLS + scoped JWT +<br/>X-Confirm-Token"| VS
+    CR -->|"<b>4</b> · classify() = deterministic,<br/>injection-resistant"| CR
+    CR -->|"<b>5</b>"| POL
+    POL -->|"<b>6</b>"| WA
+    WA -->|"<b>7</b> · issue single-use<br/>X-Confirm-Token"| User
+    User -->|"<b>8</b> · ✔ confirm in channel"| CR
+    CR -->|"<b>9</b> · mTLS + scoped JWT +<br/>X-Confirm-Token"| VS
 
-    OAUTH -.->|"short-lived scoped JWT"| ZC
-    OAUTH -.->|"short-lived scoped JWT"| CR
-    SR -.->|"secrets at rest"| OAUTH
-    VS -->|"every write appended"| AUD
-    VS -->|"unlock()"| OEM
+    OAUTH -.->|"<b>10</b> · short-lived scoped JWT"| ZC
+    OAUTH -.->|"<b>10</b> · short-lived scoped JWT"| CR
+    SR -.->|"<b>11</b> · secrets at rest"| OAUTH
+    VS -->|"<b>12</b> · every write appended"| AUD
+    VS -->|"<b>13</b> · unlock()"| OEM
 
     classDef ext fill:#37474f,stroke:#90a4ae,color:#fff
     classDef llm fill:#ef6c00,stroke:#ffcc80,color:#fff
@@ -106,6 +129,58 @@ flowchart TB
     classDef auth fill:#4527a0,stroke:#b39ddb,color:#fff
     classDef aud fill:#827717,stroke:#e6ee9c,color:#fff
 ```
+
+### Step-by-step explanation (after)
+
+1. **User issues a natural-language request.** As before, the user types
+   "unlock the car" into Telegram — but this intent now enters a pipeline of
+   independent controls rather than a single trusted actor.
+2. **ZeroClaw can only read.** The LLM agent holds a token scoped to
+   `vehicles:read` only. It may fetch status to answer questions, but the
+   vehicle service will reject any write it attempts — so prompt injection of
+   the LLM cannot, by itself, move the car. This is the key containment move.
+3. **ZeroClaw hands intent to the router.** Instead of acting, ZeroClaw forwards
+   the *interpreted intent* ("user wants unlock") to the command-router. The
+   interpreter and the actuator are now separate components with separate
+   trust.
+4. **The router re-derives intent deterministically.** `classify()` is a
+   rules-based, non-LLM classifier. It re-parses the request independently of
+   the LLM, so text crafted to manipulate a language model has no effect here.
+   Ambiguous or conflicting writes are rejected rather than guessed.
+5. **The policy engine evaluates context.** The candidate write is checked
+   against rate limits, quiet hours, geofence, auto-approve windows, and
+   failed-confirmation cooldowns. A request can be throttled or blocked purely
+   on policy grounds before any user prompt appears.
+6. **Step-up authentication is required for sensitive actions.** For actions
+   classified as high-risk, the flow demands a WebAuthn / Touch ID assertion,
+   binding the action to a hardware-backed credential the attacker does not
+   hold.
+7. **A single-use confirm-token is issued to the user.** Having passed policy
+   and step-up, the system mints a one-time `X-Confirm-Token` and presents the
+   confirmation in the user's channel. The token is bound to this specific
+   action and cannot be replayed.
+8. **The user confirms in-channel.** The user explicitly approves (e.g. an
+   inline confirm button). Only this human acknowledgement releases the token
+   back to the router.
+9. **The router calls the vehicle service over mTLS.** The actual write carries
+   three independent credentials at once: a mutual-TLS client certificate
+   (transport identity), a short-lived scoped JWT (authorization), and the
+   single-use `X-Confirm-Token` (intent proof). The vehicle service enforces
+   all three before acting.
+10. **Tokens are short-lived and scoped.** Both ZeroClaw and the router obtain
+    their JWTs from the OAuth2 server; each token expires in 900 seconds, is
+    scoped to exactly what that client may do, and carries a `jti` so it can be
+    revoked immediately.
+11. **Secrets are protected at rest.** The OAuth2 server resolves its signing
+    and client secrets through the secret resolver chain (keyring → Fernet →
+    plaintext fallback), so credentials are not sitting in cleartext on disk.
+12. **Every write is recorded in a tamper-evident chain.** Before the command
+    reaches the OEM, the vehicle service appends it to a hash-chained audit
+    log. Any later attempt to alter or delete history breaks the chain and is
+    detectable.
+13. **Only now does the vehicle service act.** With transport identity, scope,
+    confirmation, policy, step-up, and audit all satisfied, `unlock()` is
+    finally called on the OEM cloud.
 
 **What an attacker now needs: every layer at once.**
 
