@@ -98,6 +98,10 @@ if __name__ == "__main__":
     # Secure-by-default binding: loopback unless explicitly configured.
     bind_host = os.environ.get("COMMAND_ROUTER_HOST", "127.0.0.1").strip() or "127.0.0.1"
     bind_port = os.environ.get("COMMAND_ROUTER_PORT", "8200").strip() or "8200"
+    # Ensure /app/src is on PYTHONPATH so uvicorn's child process can import
+    # 'uniclaw' after execvp (sys.path modifications don't survive exec).
+    existing_pp = os.environ.get("PYTHONPATH", "")
+    os.environ["PYTHONPATH"] = "/app/src" + (":" + existing_pp if existing_pp else "")
     os.execvp(
         "uvicorn",
         ["uvicorn", "src.main:app", "--host", bind_host, "--port", bind_port],
