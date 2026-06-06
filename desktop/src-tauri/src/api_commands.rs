@@ -1,4 +1,4 @@
-use crate::api::{api_base, build_mtls_client, build_oauth_params, parse_token_response, TokenResponse};
+use crate::api::{api_base_with_app, build_mtls_client_with_app, build_oauth_params, parse_token_response, TokenResponse};
 use serde::Serialize;
 
 /// Response envelope returned to TypeScript by `api_request`.
@@ -13,14 +13,15 @@ pub struct ApiResponse {
 /// present client certificates, so every vehicle-API call is routed here.
 #[tauri::command]
 pub async fn api_request(
+    app: tauri::AppHandle,
     method: String,
     path: String,
     token: Option<String>,
     body: Option<String>,
     headers: Option<Vec<(String, String)>>,
 ) -> Result<ApiResponse, String> {
-    let base = api_base();
-    let client = build_mtls_client(10)?;
+    let base = api_base_with_app(&app);
+    let client = build_mtls_client_with_app(&app, 10)?;
     let url = format!("{base}{path}");
 
     let mut req = match method.to_uppercase().as_str() {
@@ -57,9 +58,9 @@ pub async fn api_request(
 }
 
 #[tauri::command]
-pub async fn api_health_check() -> Result<bool, String> {
-    let base = api_base();
-    let client = build_mtls_client(5)?;
+pub async fn api_health_check(app: tauri::AppHandle) -> Result<bool, String> {
+    let base = api_base_with_app(&app);
+    let client = build_mtls_client_with_app(&app, 5)?;
     match client.get(format!("{base}/health")).send().await {
         Ok(resp) => Ok(resp.status().is_success()),
         Err(_) => Ok(false),
@@ -68,11 +69,12 @@ pub async fn api_health_check() -> Result<bool, String> {
 
 #[tauri::command]
 pub async fn acquire_oauth_token(
+    app: tauri::AppHandle,
     client_id: String,
     client_secret: String,
 ) -> Result<TokenResponse, String> {
-    let base = api_base();
-    let client = build_mtls_client(10)?;
+    let base = api_base_with_app(&app);
+    let client = build_mtls_client_with_app(&app, 10)?;
     let params = build_oauth_params(&client_id, &client_secret);
 
     let resp = client

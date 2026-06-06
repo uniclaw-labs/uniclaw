@@ -421,9 +421,9 @@ print('ok')
 }
 
 #[tauri::command]
-pub async fn local_health_check() -> Result<bool, String> {
-    let client = crate::api::build_mtls_client(3)?;
-    let url = format!("{}/health", crate::api::api_base());
+pub async fn local_health_check(app: tauri::AppHandle) -> Result<bool, String> {
+    let client = crate::api::build_mtls_client_with_app(&app, 3)?;
+    let url = format!("{}/health", crate::api::api_base_with_app(&app));
     let ok = client
         .get(&url)
         .send()
@@ -446,7 +446,7 @@ pub async fn local_install_ready(install_dir: String) -> Result<bool, String> {
 
 /// Return local service status in the same shape used by the Docker UI.
 #[tauri::command]
-pub async fn local_status(install_dir: String) -> Result<crate::docker::DockerStatus, String> {
+pub async fn local_status(app: tauri::AppHandle, install_dir: String) -> Result<crate::docker::DockerStatus, String> {
     let install_dir = expand_tilde(&install_dir);
     let run_dir = PathBuf::from(&install_dir).join("run");
 
@@ -454,8 +454,8 @@ pub async fn local_status(install_dir: String) -> Result<crate::docker::DockerSt
     let zc_running = pid_is_running(&run_dir.join("zeroclaw.pid"));
     let tg_running = pid_is_running(&run_dir.join("telegram-fallback.pid"));
 
-    let health_client = crate::api::build_mtls_client(2)?;
-    let veh_health_url = format!("{}/health", crate::api::api_base());
+    let health_client = crate::api::build_mtls_client_with_app(&app, 2)?;
+    let veh_health_url = format!("{}/health", crate::api::api_base_with_app(&app));
 
     let veh_healthy = if veh_running {
         health_client

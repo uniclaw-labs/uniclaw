@@ -10,12 +10,25 @@ pub struct TokenResponse {
 
 /// Resolve the mTLS certificate directory.
 ///
-/// Checks `UNICLAW_MTLS_DIR` first, then falls back to `secrets/mtls` relative
-/// to the current working directory (the project root when run via `tauri dev`
-/// or from the install directory in production).
+/// Priority: `UNICLAW_MTLS_DIR` env var → `<project_dir>/secrets/mtls` when a
+/// project dir is known → `secrets/mtls` relative to cwd (dev mode).
 fn mtls_dir() -> std::path::PathBuf {
     if let Ok(d) = std::env::var("UNICLAW_MTLS_DIR") {
         return std::path::PathBuf::from(d);
+    }
+    std::path::PathBuf::from("secrets/mtls")
+}
+
+/// Same as `mtls_dir()` but prefers `<project_dir>/secrets/mtls` when the
+/// Tauri AppHandle is available (production app bundle, no cwd guarantee).
+pub fn mtls_dir_with_app(app: &tauri::AppHandle) -> std::path::PathBuf {
+    if let Ok(d) = std::env::var("UNICLAW_MTLS_DIR") {
+        return std::path::PathBuf::from(d);
+    }
+    let project_dir = crate::config_commands::resolve_project_dir(app);
+    let candidate = project_dir.join("secrets/mtls");
+    if candidate.join("ca.crt").exists() {
+        return candidate;
     }
     std::path::PathBuf::from("secrets/mtls")
 }
@@ -25,13 +38,11 @@ fn mtls_enabled() -> bool {
     mtls_dir().join("ca.crt").exists()
 }
 
-/// Build a reqwest Client that presents the mTLS client certificate when the
-/// cert files are present, or a plain HTTP client when they are not.
-///
-/// Used by every Rust command that talks to the vehicle service so that Docker
-/// (mTLS default-ON) and local (mTLS opt-in) modes are handled identically.
-pub fn build_mtls_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
-    let dir = mtls_dir();
+/// Build a reqwest Client using a specific mTLS directory.
+fn build_mtls_client_from_dir(
+    dir: &std::path::Path,
+    timeout_secs: u64,
+) -> Result<reqwest::Client, String> {
     let mut builder = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(timeout_secs));
 
@@ -49,8 +60,6 @@ pub fn build_mtls_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
                 std::fs::read(&client_cert).map_err(|e| format!("client cert read: {e}"))?;
             let key_pem =
                 std::fs::read(&client_key).map_err(|e| format!("client key read: {e}"))?;
-            // reqwest::Identity::from_pem accepts a single buffer containing
-            // both the certificate and the private key (concatenated PEM).
             let mut combined = cert_pem;
             combined.extend_from_slice(&key_pem);
             let identity = reqwest::Identity::from_pem(&combined)
@@ -62,6 +71,25 @@ pub fn build_mtls_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
     builder.build().map_err(|e| e.to_string())
 }
 
+/// Build a reqwest Client that presents the mTLS client certificate when the
+/// cert files are present, or a plain HTTP client when they are not.
+///
+/// Used by every Rust command that talks to the vehicle service so that Docker
+/// (mTLS default-ON) and local (mTLS opt-in) modes are handled identically.
+pub fn build_mtls_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
+    build_mtls_client_from_dir(&mtls_dir(), timeout_secs)
+}
+
+/// Same as `build_mtls_client` but uses the project dir from the AppHandle to
+/// locate certs — required when the app is running as a packaged bundle where
+/// the cwd is not the project root.
+pub fn build_mtls_client_with_app(
+    app: &tauri::AppHandle,
+    timeout_secs: u64,
+) -> Result<reqwest::Client, String> {
+    build_mtls_client_from_dir(&mtls_dir_with_app(app), timeout_secs)
+}
+
 /// Return the base URL for the vehicle API.
 ///
 /// Checks `API_BASE` env var first.  If unset, auto-detects the scheme from
@@ -70,7 +98,25 @@ pub fn build_mtls_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
 /// SSRF / protocol-confusion attacks via a malicious `API_BASE` value.
 pub fn api_base() -> String {
     let default = || {
-        if mtls_enabled() {
+        if mtls_dir().join("ca.crt").exists() {
+            "https://127.0.0.1:8100".to_string()
+        } else {
+            "http://127.0.0.1:8100".to_string()
+        }
+    };
+    let raw = std::env::var("API_BASE").unwrap_or_else(|_| default());
+    match url::Url::parse(&raw) {
+        Ok(u) if (u.scheme() == "http" || u.scheme() == "https") && u.host().is_some() => raw,
+        _ => default(),
+    }
+}
+
+/// Same as `api_base()` but uses the AppHandle to locate certs so the packaged
+/// app resolves the correct project directory instead of relying on cwd.
+pub fn api_base_with_app(app: &tauri::AppHandle) -> String {
+    let dir = mtls_dir_with_app(app);
+    let default = || {
+        if dir.join("ca.crt").exists() {
             "https://127.0.0.1:8100".to_string()
         } else {
             "http://127.0.0.1:8100".to_string()
