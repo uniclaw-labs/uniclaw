@@ -12,9 +12,13 @@ import { invoke } from "@tauri-apps/api/core";
 
 const mockInvoke = vi.mocked(invoke);
 
-// ── Intercept real fetch for API calls ─────────────────────────────
-const originalFetch = globalThis.fetch;
-let mockFetch: ReturnType<typeof vi.fn>;
+// Helper to build the ApiResponse envelope returned by the api_request command.
+function apiOk(body: unknown) {
+  return { status: 200, body: JSON.stringify(body) };
+}
+function apiErr(status: number, detail: string) {
+  return { status, body: JSON.stringify({ detail }) };
+}
 
 function createWrapper(initialEntries: string[] = ["/"]) {
   const qc = new QueryClient({
@@ -100,45 +104,24 @@ const fakeDockerStatus = {
   compose_available: true,
 };
 
-function setupFetchMock() {
-  mockFetch = vi.fn(async (input: string | URL | Request) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-
-    if (url.endsWith("/vehicles") && !url.includes("/status")) {
-      return new Response(JSON.stringify(fakeVehicles), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    }
-    if (url.includes("/vehicles/v1/status")) {
-      return new Response(JSON.stringify(fakeStatusV1), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    }
-    if (url.includes("/vehicles/v2/status")) {
-      return new Response(JSON.stringify(fakeStatusV2), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    }
-    return new Response("Not Found", { status: 404 });
-  });
-  globalThis.fetch = mockFetch as unknown as typeof fetch;
-}
-
 function setupDockerMock() {
-  mockInvoke.mockImplementation(async (cmd: string) => {
+  mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
     if (cmd === "is_project_dir_configured") return true;
     if (cmd === "docker_status") return fakeDockerStatus;
     if (cmd === "docker_check") return { docker_running: true, compose_available: true };
+    if (cmd === "api_request") {
+      const path = (((args as Record<string, unknown>)?.["path"]) as string) ?? "";
+      if (path === "/vehicles") return apiOk(fakeVehicles);
+      if (path === "/vehicles/v1/status") return apiOk(fakeStatusV1);
+      if (path === "/vehicles/v2/status") return apiOk(fakeStatusV2);
+      return apiErr(404, "Not Found");
+    }
     return null;
   });
 }
 
 describe("Dashboard integration flow", () => {
   beforeEach(() => {
-    setupFetchMock();
     setupDockerMock();
 
     // Mark setup as complete
@@ -165,7 +148,6 @@ describe("Dashboard integration flow", () => {
   });
 
   afterEach(() => {
-    globalThis.fetch = originalFetch;
     mockInvoke.mockReset();
     mockStore.get.mockReset();
     useAuthStore.setState({
@@ -242,61 +224,59 @@ describe("Dashboard integration flow", () => {
   });
 
   it("fetches vehicles with correct token header", async () => {
+    // Capture the token passed to api_request invocations.
+    let capturedToken: string | undefined;
+    mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd === "is_project_dir_configured") return true;
+      if (cmd === "docker_status") return fakeDockerStatus;
+      if (cmd === "docker_check") return { docker_running: true, compose_available: true };
+      if (cmd === "api_request") {
+        const path = (((args as Record<string, unknown>)?.["path"]) as string) ?? "";
+        if ((((args as Record<string, unknown>)?.["token"]) as string | null) && !capturedToken) capturedToken = ((args as Record<string, unknown>)?.["token"]) as string;
+        if (path === "/vehicles") return apiOk(fakeVehicles);
+        if (path === "/vehicles/v1/status") return apiOk(fakeStatusV1);
+        if (path === "/vehicles/v2/status") return apiOk(fakeStatusV2);
+        return apiErr(404, "Not Found");
+      }
+      return null;
+    });
+
     renderApp();
 
     await waitFor(() => {
       expect(screen.getByText("2025 Kia EV9")).toBeInTheDocument();
     });
 
-    // Verify fetch was called with Bearer token
-    const vehicleCalls = mockFetch.mock.calls.filter(
-      (call: unknown[]) => typeof call[0] === "string" && (call[0] as string).endsWith("/vehicles"),
-    );
-    expect(vehicleCalls.length).toBeGreaterThan(0);
-
-    const fetchInit = vehicleCalls[0][1] as RequestInit;
-    expect(fetchInit.headers).toBeDefined();
-    expect((fetchInit.headers as Record<string, string>)["Authorization"]).toBe(
-      "Bearer test-token",
-    );
+    expect(capturedToken).toBe("test-token");
   });
 
   it("deletes a vehicle and removes it from dashboard", async () => {
     const user = userEvent.setup();
 
-    // Mock DELETE endpoint for vehicle deletion
     let deletedVehicleId: string | null = null;
-    const originalMockFetch = mockFetch;
-    mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-
-      // Handle DELETE request
-      if (init?.method === "DELETE" && url.includes("/vehicles/")) {
-        const vehicleId = url.split("/").pop() || null;
-        deletedVehicleId = vehicleId;
-        return new Response(JSON.stringify({ status: "ok" }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
-      }
-
-      // After deletion, return vehicles without the deleted one
-      if (url.endsWith("/vehicles") && !url.includes("/status")) {
-        if (deletedVehicleId === "v1") {
-          return new Response(JSON.stringify({ vehicles: [fakeVehicles.vehicles[1]] }), {
-            status: 200,
-            headers: { "content-type": "application/json" },
-          });
+    mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd === "is_project_dir_configured") return true;
+      if (cmd === "docker_status") return fakeDockerStatus;
+      if (cmd === "docker_check") return { docker_running: true, compose_available: true };
+      if (cmd === "api_request") {
+        const path = (((args as Record<string, unknown>)?.["path"]) as string) ?? "";
+        const method = ((((args as Record<string, unknown>)?.["method"]) as string) ?? "GET").toUpperCase();
+        if (method === "DELETE" && path.startsWith("/vehicles/")) {
+          deletedVehicleId = path.split("/").pop() ?? null;
+          return apiOk({ status: "ok" });
         }
-        return new Response(JSON.stringify(fakeVehicles), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
+        if (path === "/vehicles") {
+          const remaining = deletedVehicleId === "v1"
+            ? { vehicles: [fakeVehicles.vehicles[1]] }
+            : fakeVehicles;
+          return apiOk(remaining);
+        }
+        if (path === "/vehicles/v1/status") return apiOk(fakeStatusV1);
+        if (path === "/vehicles/v2/status") return apiOk(fakeStatusV2);
+        return apiErr(404, "Not Found");
       }
-
-      return (originalMockFetch as any)(input);
+      return null;
     });
-    globalThis.fetch = mockFetch as unknown as typeof fetch;
 
     renderApp();
 
@@ -329,46 +309,30 @@ describe("Dashboard integration flow", () => {
   it("adds a new vehicle via setup wizard and shows on dashboard", async () => {
     const user = userEvent.setup();
 
-    // Mock the vehicle creation API
     let newVehicleAdded = false;
-    const originalMockFetch = mockFetch;
-    mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-
-      // Handle vehicle creation
-      if (url.endsWith("/vehicles") && init?.method === "POST") {
-        newVehicleAdded = true;
-        return new Response(JSON.stringify({ id: "v3", name: "New Vehicle" }), {
-          status: 201,
-          headers: { "content-type": "application/json" },
-        });
-      }
-
-      // Return vehicles including the new one after creation
-      if (url.endsWith("/vehicles") && !url.includes("/status")) {
-        if (newVehicleAdded) {
-          return new Response(
-            JSON.stringify({
-              vehicles: [
-                ...fakeVehicles.vehicles,
-                { id: "v3", name: "New Vehicle", model: "New", year: "2025", provider: "kia" },
-              ],
-            }),
-            {
-              status: 200,
-              headers: { "content-type": "application/json" },
-            },
-          );
+    mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd === "is_project_dir_configured") return true;
+      if (cmd === "docker_status") return fakeDockerStatus;
+      if (cmd === "docker_check") return { docker_running: true, compose_available: true };
+      if (cmd === "api_request") {
+        const path = (((args as Record<string, unknown>)?.["path"]) as string) ?? "";
+        const method = ((((args as Record<string, unknown>)?.["method"]) as string) ?? "GET").toUpperCase();
+        if (path === "/vehicles" && method === "POST") {
+          newVehicleAdded = true;
+          return apiOk({ id: "v3", name: "New Vehicle" });
         }
-        return new Response(JSON.stringify(fakeVehicles), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        });
+        if (path === "/vehicles") {
+          const list = newVehicleAdded
+            ? { vehicles: [...fakeVehicles.vehicles, { id: "v3", name: "New Vehicle", model: "New", year: "2025", provider: "kia" }] }
+            : fakeVehicles;
+          return apiOk(list);
+        }
+        if (path === "/vehicles/v1/status") return apiOk(fakeStatusV1);
+        if (path === "/vehicles/v2/status") return apiOk(fakeStatusV2);
+        return apiErr(404, "Not Found");
       }
-
-      return (originalMockFetch as any)(input);
+      return null;
     });
-    globalThis.fetch = mockFetch as unknown as typeof fetch;
 
     renderApp();
 

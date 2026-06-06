@@ -920,7 +920,7 @@ export default function SetupWizard() {
       // Core
       entries["VEHICLE_SERVICE_URL"] = deployMode === "local"
         ? "http://127.0.0.1:8100"
-        : "http://vehicle-service:8100";
+        : "https://vehicle-service:8100";
       entries["DEMO_ENABLED"] = selectedProvider === "demo" ? "true" : "false";
 
       // OAuth

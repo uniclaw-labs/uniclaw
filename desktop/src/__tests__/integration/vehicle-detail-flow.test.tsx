@@ -11,8 +11,13 @@ import { invoke } from "@tauri-apps/api/core";
 
 const mockInvoke = vi.mocked(invoke);
 
-const originalFetch = globalThis.fetch;
-let mockFetch: ReturnType<typeof vi.fn>;
+function apiOk(body: unknown) {
+  return { status: 200, body: JSON.stringify(body) };
+}
+
+function apiErr(status: number, detail: string) {
+  return { status, body: JSON.stringify({ detail }) };
+}
 
 function createWrapper(initialEntries: string[]) {
   const qc = new QueryClient({
@@ -66,70 +71,43 @@ const vehicleStatus = {
   last_synced: null,
 };
 
-let commandCalls: Array<{ url: string; method: string }> = [];
+let commandCalls: Array<{ path: string; method: string }> = [];
 
 function setupMocks() {
   commandCalls = [];
 
-  mockFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    const method = init?.method ?? "GET";
+  mockInvoke.mockImplementation(async (cmd: string, args?: unknown) => {
+    if (cmd === "is_project_dir_configured") return true;
+    if (cmd === "docker_status") return { services: [], compose_available: true };
+    if (cmd === "docker_check") return { docker_running: true, compose_available: true };
+    if (cmd === "api_request") {
+      const path = (((args as Record<string, unknown>)?.["path"]) as string) ?? "";
+      const method = ((((args as Record<string, unknown>)?.["method"]) as string) ?? "GET").toUpperCase();
 
-    // Track POST calls (commands)
-    if (method === "POST") {
-      commandCalls.push({ url, method });
-      if (url.endsWith("/vehicles/ev9/intent")) {
-        return new Response(
-          JSON.stringify({
+      if (method === "POST") {
+        commandCalls.push({ path, method });
+        if (path === "/vehicles/ev9/intent") {
+          return apiOk({
             intent_id: "intent-1",
             policy: "owner_confirm",
             expires_in: 60,
             status: "pending",
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      }
-      if (url.endsWith("/vehicles/ev9/intent/intent-1/approve")) {
-        return new Response(
-          JSON.stringify({
+          });
+        }
+        if (path === "/vehicles/ev9/intent/intent-1/approve") {
+          return apiOk({
             confirm_token: "ct-1",
             expires_in: 60,
             policy: "owner_confirm",
             status: "approved",
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
+          });
+        }
+        return apiOk({ status: "ok", message: "Command sent" });
       }
-      return new Response(
-        JSON.stringify({ status: "ok", message: "Command sent" }),
-        { status: 200, headers: { "content-type": "application/json" } },
-      );
-    }
 
-    if (url.endsWith("/vehicles") && !url.includes("/status")) {
-      return new Response(JSON.stringify(vehicleSummary), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    }
-    if (url.includes("/vehicles/ev9/status")) {
-      return new Response(JSON.stringify(vehicleStatus), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    }
-    return new Response("Not Found", { status: 404 });
-  });
-
-  globalThis.fetch = mockFetch as unknown as typeof fetch;
-
-  mockInvoke.mockImplementation(async (cmd: string) => {
-    if (cmd === "is_project_dir_configured") return true;
-    if (cmd === "docker_status") {
-      return { services: [], compose_available: true };
-    }
-    if (cmd === "docker_check") {
-      return { docker_running: true, compose_available: true };
+      if (path === "/vehicles") return apiOk(vehicleSummary);
+      if (path === "/vehicles/ev9/status") return apiOk(vehicleStatus);
+      return apiErr(404, "Not Found");
     }
     return null;
   });
@@ -153,7 +131,6 @@ describe("Vehicle detail integration flow", () => {
   });
 
   afterEach(() => {
-    globalThis.fetch = originalFetch;
     mockInvoke.mockReset();
     mockStore.get.mockReset();
     useAuthStore.setState({
@@ -221,9 +198,9 @@ describe("Vehicle detail integration flow", () => {
       expect(commandCalls.length).toBe(3);
     });
 
-    expect(commandCalls[0].url).toContain("/vehicles/ev9/intent");
-    expect(commandCalls[1].url).toContain("/vehicles/ev9/intent/intent-1/approve");
-    expect(commandCalls[2].url).toContain("/vehicles/ev9/lock");
+    expect(commandCalls[0].path).toContain("/vehicles/ev9/intent");
+    expect(commandCalls[1].path).toContain("/vehicles/ev9/intent/intent-1/approve");
+    expect(commandCalls[2].path).toContain("/vehicles/ev9/lock");
     expect(commandCalls[2].method).toBe("POST");
 
     // Success feedback
@@ -233,8 +210,14 @@ describe("Vehicle detail integration flow", () => {
   });
 
   it("shows loading state initially", async () => {
-    // Override fetch to never resolve — keeps vehicle query in loading state
-    globalThis.fetch = vi.fn(() => new Promise(() => {})) as unknown as typeof fetch;
+    // Override api_request to never resolve — keeps vehicle query in loading state.
+    mockInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "is_project_dir_configured") return true;
+      if (cmd === "docker_status") return { services: [], compose_available: true };
+      if (cmd === "docker_check") return { docker_running: true, compose_available: true };
+      if (cmd === "api_request") return new Promise(() => {}); // never resolves
+      return null;
+    });
 
     renderApp(["/vehicles/ev9"]);
 

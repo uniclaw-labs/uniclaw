@@ -1,4 +1,4 @@
-const API_BASE = "http://127.0.0.1:8100";
+import { invoke } from "@tauri-apps/api/core";
 
 interface RequestOptions {
   method?: string;
@@ -18,50 +18,60 @@ export class ApiError extends Error {
   }
 }
 
+interface ApiResponse {
+  status: number;
+  body: string;
+}
+
+/**
+ * Route all vehicle-service calls through the Rust `api_request` Tauri command
+ * so the mTLS client certificate is presented automatically.  WKWebView's
+ * native `fetch()` cannot present client certificates, so this indirection is
+ * required when mTLS is active (default in Docker mode).
+ */
 export async function apiFetch<T>(
   path: string,
   opts: RequestOptions = {},
 ): Promise<T> {
-  const { method = "GET", body, token, timeout = 10_000, headers: extraHeaders } = opts;
-  const controller = new AbortController();
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeout);
+  const { method = "GET", body, token, headers: extraHeaders } = opts;
 
-  const headers: Record<string, string> = { ...(extraHeaders ?? {}) };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  if (body) headers["Content-Type"] = "application/json";
+  // Convert headers object to the Vec<(String, String)> expected by Rust.
+  const headerPairs: [string, string][] = Object.entries(extraHeaders ?? {});
 
+  let result: ApiResponse;
   try {
-    const resp = await fetch(`${API_BASE}${path}`, {
+    result = await invoke<ApiResponse>("api_request", {
       method,
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
-      signal: controller.signal,
+      path,
+      token: token ?? null,
+      body: body !== undefined ? JSON.stringify(body) : null,
+      headers: headerPairs.length > 0 ? headerPairs : null,
     });
-
-    if (!resp.ok) {
-      const text = await resp.text().catch(() => "");
-      throw new ApiError(resp.status, text || resp.statusText);
-    }
-
-    const contentType = resp.headers.get("content-type") ?? "";
-    if (contentType.includes("application/json")) {
-      return (await resp.json()) as T;
-    }
-    return (await resp.text()) as unknown as T;
   } catch (e) {
-    // Surface timeout aborts as user-friendly API errors.
-    if ((e instanceof DOMException && e.name === "AbortError") || timedOut) {
-      throw new ApiError(
-        0,
-        `Request timed out after ${Math.ceil(timeout / 1000)}s. Please retry.`,
-      );
-    }
-    throw e;
-  } finally {
-    clearTimeout(timer);
+    throw new ApiError(0, `Request failed: ${String(e)}`);
   }
+
+  if (result.status >= 200 && result.status < 300) {
+    if (!result.body) return undefined as unknown as T;
+    try {
+      return JSON.parse(result.body) as T;
+    } catch {
+      return result.body as unknown as T;
+    }
+  }
+
+  // Surface a structured error matching what the old fetch()-based path threw.
+  let errMsg = `HTTP ${result.status}`;
+  try {
+    const parsed = JSON.parse(result.body) as Record<string, unknown>;
+    errMsg =
+      (parsed.detail as string) ??
+      (parsed.message as string) ??
+      (parsed.error as string) ??
+      errMsg;
+  } catch {
+    /* body is not JSON — use the raw text */
+    if (result.body) errMsg = result.body;
+  }
+  throw new ApiError(result.status, errMsg);
 }

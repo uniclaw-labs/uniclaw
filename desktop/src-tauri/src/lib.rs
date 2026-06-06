@@ -44,6 +44,7 @@ pub fn run() {
             // API + auth
             api_commands::api_health_check,
             api_commands::acquire_oauth_token,
+            api_commands::api_request,
             tesla_oauth_commands::start_tesla_oauth_window,
             tesla_oauth_commands::start_tesla_fleet_oauth_window,
             // AI model discovery

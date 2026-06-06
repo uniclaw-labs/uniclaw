@@ -8,15 +8,78 @@ pub struct TokenResponse {
     pub scope: String,
 }
 
+/// Resolve the mTLS certificate directory.
+///
+/// Checks `UNICLAW_MTLS_DIR` first, then falls back to `secrets/mtls` relative
+/// to the current working directory (the project root when run via `tauri dev`
+/// or from the install directory in production).
+fn mtls_dir() -> std::path::PathBuf {
+    if let Ok(d) = std::env::var("UNICLAW_MTLS_DIR") {
+        return std::path::PathBuf::from(d);
+    }
+    std::path::PathBuf::from("secrets/mtls")
+}
+
+/// Return true when the mTLS CA cert is present on disk.
+fn mtls_enabled() -> bool {
+    mtls_dir().join("ca.crt").exists()
+}
+
+/// Build a reqwest Client that presents the mTLS client certificate when the
+/// cert files are present, or a plain HTTP client when they are not.
+///
+/// Used by every Rust command that talks to the vehicle service so that Docker
+/// (mTLS default-ON) and local (mTLS opt-in) modes are handled identically.
+pub fn build_mtls_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
+    let dir = mtls_dir();
+    let mut builder = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(timeout_secs));
+
+    let ca_path = dir.join("ca.crt");
+    if ca_path.exists() {
+        let ca_bytes = std::fs::read(&ca_path).map_err(|e| format!("CA cert read: {e}"))?;
+        let cert =
+            reqwest::Certificate::from_pem(&ca_bytes).map_err(|e| format!("CA cert parse: {e}"))?;
+        builder = builder.add_root_certificate(cert);
+
+        let client_cert = dir.join("client.crt");
+        let client_key = dir.join("client.key");
+        if client_cert.exists() && client_key.exists() {
+            let cert_pem =
+                std::fs::read(&client_cert).map_err(|e| format!("client cert read: {e}"))?;
+            let key_pem =
+                std::fs::read(&client_key).map_err(|e| format!("client key read: {e}"))?;
+            // reqwest::Identity::from_pem accepts a single buffer containing
+            // both the certificate and the private key (concatenated PEM).
+            let mut combined = cert_pem;
+            combined.extend_from_slice(&key_pem);
+            let identity = reqwest::Identity::from_pem(&combined)
+                .map_err(|e| format!("mTLS identity build: {e}"))?;
+            builder = builder.identity(identity);
+        }
+    }
+
+    builder.build().map_err(|e| e.to_string())
+}
+
 /// Return the base URL for the vehicle API.
 ///
-/// Validates that the URL has an http/https scheme and a host to prevent
-/// SSRF or protocol-confusion attacks via a malicious `API_BASE` value.
+/// Checks `API_BASE` env var first.  If unset, auto-detects the scheme from
+/// cert presence: `https://` when the mTLS CA cert exists, `http://` otherwise.
+/// Validates that the resolved URL has a recognised scheme and host to prevent
+/// SSRF / protocol-confusion attacks via a malicious `API_BASE` value.
 pub fn api_base() -> String {
-    let raw = std::env::var("API_BASE").unwrap_or_else(|_| "http://127.0.0.1:8100".to_string());
+    let default = || {
+        if mtls_enabled() {
+            "https://127.0.0.1:8100".to_string()
+        } else {
+            "http://127.0.0.1:8100".to_string()
+        }
+    };
+    let raw = std::env::var("API_BASE").unwrap_or_else(|_| default());
     match url::Url::parse(&raw) {
         Ok(u) if (u.scheme() == "http" || u.scheme() == "https") && u.host().is_some() => raw,
-        _ => "http://127.0.0.1:8100".to_string(),
+        _ => default(),
     }
 }
 
@@ -55,8 +118,14 @@ mod tests {
     fn api_base_default_and_env_override() {
         let original = std::env::var("API_BASE").ok();
 
+        // Default without API_BASE set: scheme depends on cert presence.
+        // In the test environment there are no certs, so http:// is expected.
         std::env::remove_var("API_BASE");
-        assert_eq!(api_base(), "http://127.0.0.1:8100");
+        let base = api_base();
+        assert!(
+            base == "http://127.0.0.1:8100" || base == "https://127.0.0.1:8100",
+            "unexpected default: {base}"
+        );
 
         std::env::set_var("API_BASE", "http://10.0.0.1:9000");
         assert_eq!(api_base(), "http://10.0.0.1:9000");

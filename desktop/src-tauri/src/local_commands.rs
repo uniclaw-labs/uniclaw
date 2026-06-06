@@ -422,12 +422,10 @@ print('ok')
 
 #[tauri::command]
 pub async fn local_health_check() -> Result<bool, String> {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(3))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = crate::api::build_mtls_client(3)?;
+    let url = format!("{}/health", crate::api::api_base());
     let ok = client
-        .get("http://127.0.0.1:8100/health")
+        .get(&url)
         .send()
         .await
         .map(|r| r.status().is_success())
@@ -456,14 +454,12 @@ pub async fn local_status(install_dir: String) -> Result<crate::docker::DockerSt
     let zc_running = pid_is_running(&run_dir.join("zeroclaw.pid"));
     let tg_running = pid_is_running(&run_dir.join("telegram-fallback.pid"));
 
-    let health_client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(2))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let health_client = crate::api::build_mtls_client(2)?;
+    let veh_health_url = format!("{}/health", crate::api::api_base());
 
     let veh_healthy = if veh_running {
         health_client
-            .get("http://127.0.0.1:8100/health")
+            .get(&veh_health_url)
             .send()
             .await
             .map(|r| r.status().is_success())
