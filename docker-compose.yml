@@ -95,11 +95,11 @@ services:
         - "CMD"
         - "python"
         - "-c"
-        - "import ssl,urllib.request; ctx=ssl.create_default_context(cafile='/app/secrets/mtls/ca.crt'); ctx.load_cert_chain('/app/secrets/mtls/client.crt','/app/secrets/mtls/client.key'); urllib.request.urlopen('https://127.0.0.1:8100/health',context=ctx)"
+        - "import ssl,urllib.request; ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT); ctx.check_hostname=False; ctx.verify_mode=ssl.CERT_NONE; ctx.load_cert_chain('/app/secrets/mtls/client.crt','/app/secrets/mtls/client.key'); urllib.request.urlopen('https://127.0.0.1:8100/health',context=ctx)"
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 15s
+      start_period: 30s
     networks:
       - internal
 

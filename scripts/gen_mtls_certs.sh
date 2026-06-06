@@ -67,14 +67,20 @@ echo "mTLS: generating certificate material in $OUT_DIR"
 
 server_ext="$OUT_DIR/.server.ext"
 client_ext="$OUT_DIR/.client.ext"
+ca_ext="$OUT_DIR/.ca.ext"
+printf 'basicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n' >"$ca_ext"
 printf 'subjectAltName=DNS:%s,DNS:%s,IP:%s\nextendedKeyUsage=serverAuth\n' \
   "$SERVER_DNS_1" "$SERVER_DNS_2" "$SERVER_IP_1" >"$server_ext"
 printf 'extendedKeyUsage=clientAuth\n' >"$client_ext"
 
-# 1. Private certificate authority.
+# 1. Private certificate authority — generate key, then self-sign CSR with
+#    extensions so Python 3.14+ ssl accepts it (requires keyUsage on CA cert).
 openssl genrsa -out "$CA_KEY" 4096 2>/dev/null
-openssl req -x509 -new -nodes -key "$CA_KEY" -sha256 -days "$DAYS_CA" \
-  -subj "/CN=UniClaw Internal CA/O=UniClaw" -out "$CA_CERT" 2>/dev/null
+openssl req -new -key "$CA_KEY" \
+  -subj "/CN=UniClaw Internal CA/O=UniClaw" -out "$OUT_DIR/ca.csr" 2>/dev/null
+openssl x509 -req -in "$OUT_DIR/ca.csr" -signkey "$CA_KEY" -sha256 \
+  -days "$DAYS_CA" -out "$CA_CERT" -extfile "$ca_ext" 2>/dev/null
+rm -f "$OUT_DIR/ca.csr"
 
 # 2. Server certificate (vehicle-service) with SANs.
 openssl genrsa -out "$SERVER_KEY" 2048 2>/dev/null
@@ -92,7 +98,7 @@ openssl x509 -req -in "$OUT_DIR/client.csr" -CA "$CA_CERT" -CAkey "$CA_KEY" \
   -CAcreateserial -days "$DAYS_LEAF" -sha256 -out "$CLIENT_CERT" \
   -extfile "$client_ext" 2>/dev/null
 
-rm -f "$OUT_DIR/server.csr" "$OUT_DIR/client.csr" "$server_ext" "$client_ext"
+rm -f "$OUT_DIR/server.csr" "$OUT_DIR/client.csr" "$server_ext" "$client_ext" "$ca_ext"
 
 # The CA private key is the root of trust and is never read by a service, so it
 # stays owner-only. The server/client leaf keys must be readable by the
