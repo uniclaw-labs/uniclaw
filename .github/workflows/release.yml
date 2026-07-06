@@ -227,7 +227,7 @@ jobs:
       # Release build (macOS): produce .app + DMG bundles
       - name: Build Tauri app (release, macOS DMG)
         if: needs.create-release.outputs.release_id && runner.os == 'macOS'
-        uses: tauri-apps/tauri-action@action-v0.6.2
+        uses: tauri-apps/tauri-action@action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -239,7 +239,7 @@ jobs:
       # Release build (non-macOS)
       - name: Build Tauri app (release)
         if: needs.create-release.outputs.release_id && runner.os != 'macOS'
-        uses: tauri-apps/tauri-action@action-v0.6.2
+        uses: tauri-apps/tauri-action@action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -251,7 +251,7 @@ jobs:
       # Dev build (macOS): produce .app + DMG bundles
       - name: Build Tauri app (dev, macOS DMG)
         if: "!needs.create-release.outputs.release_id && runner.os == 'macOS'"
-        uses: tauri-apps/tauri-action@action-v0.6.2
+        uses: tauri-apps/tauri-action@action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -262,7 +262,7 @@ jobs:
       # Dev build (non-macOS)
       - name: Build Tauri app (dev)
         if: "!needs.create-release.outputs.release_id && runner.os != 'macOS'"
-        uses: tauri-apps/tauri-action@action-v0.6.2
+        uses: tauri-apps/tauri-action@action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
