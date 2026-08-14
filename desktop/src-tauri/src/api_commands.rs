@@ -1,4 +1,7 @@
-use crate::api::{api_base_with_app, build_mtls_client_with_app, build_oauth_params, parse_token_response, TokenResponse};
+use crate::api::{
+    api_base_with_app, build_mtls_client_with_app, build_oauth_params, parse_token_response,
+    TokenResponse,
+};
 use serde::Serialize;
 
 /// Response envelope returned to TypeScript by `api_request`.
@@ -36,7 +39,9 @@ pub async fn api_request(
         req = req.header("Authorization", format!("Bearer {t}"));
     }
     if let Some(ref b) = body {
-        req = req.header("Content-Type", "application/json").body(b.clone());
+        req = req
+            .header("Content-Type", "application/json")
+            .body(b.clone());
     }
     if let Some(hdrs) = headers {
         for (k, v) in hdrs {
