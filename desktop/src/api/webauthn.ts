@@ -1,4 +1,4 @@
-import { apiFetch } from "./client";
+import { ApiError, apiFetch } from "./client";
 
 /**
  * WebAuthn step-up assertion for `step_up` policy commands.
@@ -39,6 +39,17 @@ function bytesToBase64url(buffer: ArrayBuffer): string {
     .replace(/=+$/, "");
 }
 
+interface RegistrationOptions {
+  challenge: string;
+  rp: { id?: string; name: string };
+  user: { id: string; name: string; displayName: string };
+  pubKeyCredParams: { type: "public-key"; alg: number }[];
+  timeout?: number;
+  authenticatorSelection?: AuthenticatorSelectionCriteria;
+  attestation?: AttestationConveyancePreference;
+  excludeCredentials?: { id: string; type: "public-key" }[];
+}
+
 /** Returns true when the runtime exposes a usable WebAuthn API. */
 export function isWebAuthnAvailable(): boolean {
   return (
@@ -50,18 +61,96 @@ export function isWebAuthnAvailable(): boolean {
 }
 
 /**
+ * Register a platform authenticator (Touch ID) for the first time.
+ * Called automatically by getStepUpProof when no credential exists yet.
+ */
+async function registerWebAuthn(token: string): Promise<void> {
+  const { options: optionsRaw } = await apiFetch<{ options: string }>(
+    "/webauthn/register/begin",
+    { method: "POST", token },
+  );
+  const options: RegistrationOptions =
+    typeof optionsRaw === "string" ? (JSON.parse(optionsRaw) as RegistrationOptions) : optionsRaw;
+
+  const publicKey: PublicKeyCredentialCreationOptions = {
+    challenge: base64urlToBytes(options.challenge),
+    rp: options.rp,
+    user: {
+      id: base64urlToBytes(options.user.id),
+      name: options.user.name,
+      displayName: options.user.displayName,
+    },
+    pubKeyCredParams: options.pubKeyCredParams,
+    timeout: options.timeout,
+    authenticatorSelection: options.authenticatorSelection,
+    attestation: options.attestation ?? "none",
+    excludeCredentials: (options.excludeCredentials ?? []).map((c) => ({
+      id: base64urlToBytes(c.id),
+      type: "public-key",
+    })),
+  };
+
+  const credential = (await navigator.credentials.create({
+    publicKey,
+  })) as PublicKeyCredential | null;
+  if (!credential) {
+    throw new Error("Touch ID registration was cancelled.");
+  }
+
+  const response = credential.response as AuthenticatorAttestationResponse;
+  await apiFetch("/webauthn/register/finish", {
+    method: "POST",
+    token,
+    body: {
+      credential: JSON.stringify({
+        id: credential.id,
+        rawId: bytesToBase64url(credential.rawId),
+        type: credential.type,
+        response: {
+          clientDataJSON: bytesToBase64url(response.clientDataJSON),
+          attestationObject: bytesToBase64url(response.attestationObject),
+        },
+      }),
+    },
+  });
+}
+
+/**
  * Run the step-up assertion flow and return the serialized proof to embed in an
- * approve request. Throws if WebAuthn is unavailable or the user cancels.
+ * approve request. If no credential is registered yet, registers one first
+ * (prompts Touch ID), then proceeds with authentication.
+ * Throws if WebAuthn is unavailable or the user cancels.
  */
 export async function getStepUpProof(token: string): Promise<string> {
   if (!isWebAuthnAvailable()) {
     throw new Error("Biometric step-up is not available on this device.");
   }
 
-  const { options } = await apiFetch<{ options: AuthenticationOptions }>(
-    "/webauthn/authenticate/begin",
-    { method: "POST", token },
-  );
+  const parseAuthOptions = (raw: string | AuthenticationOptions): AuthenticationOptions =>
+    typeof raw === "string" ? (JSON.parse(raw) as AuthenticationOptions) : raw;
+
+  let authOptions: AuthenticationOptions;
+  try {
+    const resp = await apiFetch<{ options: string }>(
+      "/webauthn/authenticate/begin",
+      { method: "POST", token },
+    );
+    authOptions = parseAuthOptions(resp.options);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409) {
+      // No credential registered yet — register Touch ID first, then retry.
+      await registerWebAuthn(token);
+      const resp = await apiFetch<{ options: string }>(
+        "/webauthn/authenticate/begin",
+        { method: "POST", token },
+      );
+      authOptions = parseAuthOptions(resp.options);
+    } else {
+      throw e;
+    }
+  }
+
+  const { options } = { options: authOptions };
 
   const publicKey: PublicKeyCredentialRequestOptions = {
     challenge: base64urlToBytes(options.challenge),

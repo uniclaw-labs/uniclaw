@@ -9,11 +9,11 @@ Only reply when you have executed an API call and have real data to report.
 
 ## Vehicle API
 
-Base URL: `http://127.0.0.1:8100`
+Base URL: `${VEHICLE_SERVICE_URL}`
 Every request MUST include: `Authorization: Bearer ${VEHICLE_BEARER_TOKEN}`
 
 Always start by discovering vehicles:
-GET `http://127.0.0.1:8100/vehicles`
+GET `${VEHICLE_SERVICE_URL}/vehicles`
 
 ## Main Menu
 

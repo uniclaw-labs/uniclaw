@@ -28,6 +28,11 @@ logger = logging.getLogger(__name__)
 app = FastAPI(title="UniClaw Command Router", version="1.0.0")
 
 VEHICLE_SERVICE_URL = os.environ.get("VEHICLE_SERVICE_URL", "http://vehicle-service:8100")
+# URL embedded in tool_call responses for ZeroClaw to execute.  ZeroClaw cannot
+# perform mTLS, so in Docker mode this points to the stunnel proxy instead of
+# the vehicle-service directly.  Defaults to VEHICLE_SERVICE_URL so local
+# (non-mTLS) deployments work without any extra config.
+TOOL_CALL_BASE_URL = os.environ.get("TOOL_CALL_BASE_URL", VEHICLE_SERVICE_URL)
 OAUTH_COMMAND_ROUTER_CLIENT_ID = os.environ.get("OAUTH_COMMAND_ROUTER_CLIENT_ID", "")
 OAUTH_COMMAND_ROUTER_CLIENT_SECRET = os.environ.get("OAUTH_COMMAND_ROUTER_CLIENT_SECRET", "")
 
@@ -454,7 +459,7 @@ def _menu_text_for_session(session: dict) -> str:
 
 def _build_vehicle_tool_call(command: str, vehicle_id: str) -> dict:
     """Build an http_request tool call for a vehicle command."""
-    method, url, api_body = router.build_api_call(command, vehicle_id, VEHICLE_SERVICE_URL)
+    method, url, api_body = router.build_api_call(command, vehicle_id, TOOL_CALL_BASE_URL)
     headers = _auth_headers(for_write=_is_write_command(command))
     arguments: dict = {"method": method, "url": url, "headers": headers}
     if api_body is not None:
@@ -721,6 +726,14 @@ def _write_result_response(
         )
 
     if status_code == 401:
+        detail = str(payload.get("detail") or "") if isinstance(payload, dict) else ""
+        if "step-up" in detail.lower() or "step_up" in detail.lower():
+            return _make_text_response(
+                "Unlock requires step-up authentication. "
+                "Use the desktop app (Touch ID / WebAuthn) to unlock, "
+                "or remove registered WebAuthn credentials to allow channel-based unlock.\n\n"
+                + menu_text
+            )
         return _make_text_response(
             "Vehicle API authentication failed (401). Please recheck Command Router OAuth credentials.\n\n"
             + menu_text
@@ -1119,7 +1132,7 @@ def _handle_first_interaction(session: dict) -> dict:
         "http_request",
         {
             "method": "GET",
-            "url": f"{VEHICLE_SERVICE_URL}/vehicles",
+            "url": f"{TOOL_CALL_BASE_URL}/vehicles",
             "headers": headers,
         },
     )

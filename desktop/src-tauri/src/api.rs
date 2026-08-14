@@ -43,8 +43,8 @@ fn build_mtls_client_from_dir(
     dir: &std::path::Path,
     timeout_secs: u64,
 ) -> Result<reqwest::Client, String> {
-    let mut builder = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(timeout_secs));
+    let mut builder =
+        reqwest::Client::builder().timeout(std::time::Duration::from_secs(timeout_secs));
 
     let ca_path = dir.join("ca.crt");
     if ca_path.exists() {
@@ -97,8 +97,9 @@ pub fn build_mtls_client_with_app(
 /// Validates that the resolved URL has a recognised scheme and host to prevent
 /// SSRF / protocol-confusion attacks via a malicious `API_BASE` value.
 pub fn api_base() -> String {
+    let mtls_on = mtls_dir().join("ca.crt").exists();
     let default = || {
-        if mtls_dir().join("ca.crt").exists() {
+        if mtls_on {
             "https://127.0.0.1:8100".to_string()
         } else {
             "http://127.0.0.1:8100".to_string()
@@ -106,7 +107,12 @@ pub fn api_base() -> String {
     };
     let raw = std::env::var("API_BASE").unwrap_or_else(|_| default());
     match url::Url::parse(&raw) {
-        Ok(u) if (u.scheme() == "http" || u.scheme() == "https") && u.host().is_some() => raw,
+        Ok(u)
+            if u.host().is_some()
+                && (u.scheme() == "https" || (!mtls_on && u.scheme() == "http")) =>
+        {
+            raw
+        }
         _ => default(),
     }
 }
@@ -115,8 +121,9 @@ pub fn api_base() -> String {
 /// app resolves the correct project directory instead of relying on cwd.
 pub fn api_base_with_app(app: &tauri::AppHandle) -> String {
     let dir = mtls_dir_with_app(app);
+    let mtls_on = dir.join("ca.crt").exists();
     let default = || {
-        if dir.join("ca.crt").exists() {
+        if mtls_on {
             "https://127.0.0.1:8100".to_string()
         } else {
             "http://127.0.0.1:8100".to_string()
@@ -124,7 +131,12 @@ pub fn api_base_with_app(app: &tauri::AppHandle) -> String {
     };
     let raw = std::env::var("API_BASE").unwrap_or_else(|_| default());
     match url::Url::parse(&raw) {
-        Ok(u) if (u.scheme() == "http" || u.scheme() == "https") && u.host().is_some() => raw,
+        Ok(u)
+            if u.host().is_some()
+                && (u.scheme() == "https" || (!mtls_on && u.scheme() == "http")) =>
+        {
+            raw
+        }
         _ => default(),
     }
 }

@@ -71,6 +71,10 @@ def decrypt_env():
             original_name = var_name[: -len("_ENCRYPTED")]
             if maybe_set_decrypted(original_name, value):
                 decrypted_count += 1
+            # Remove the _ENCRYPTED form from process env so the spawned uvicorn
+            # process doesn't inherit a stale container-env value that could cause
+            # resolve_secret to return the wrong secret.
+            os.environ.pop(var_name, None)
 
     # Also decrypt *_ENCRYPTED variables already present in the process env
     # (e.g. values injected by docker compose env interpolation).
@@ -80,6 +84,7 @@ def decrypt_env():
         original_name = var_name[: -len("_ENCRYPTED")]
         if maybe_set_decrypted(original_name, value):
             decrypted_count += 1
+        os.environ.pop(var_name, None)
 
     if decrypted_count > 0:
         print(

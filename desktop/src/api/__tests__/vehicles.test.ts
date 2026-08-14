@@ -6,7 +6,6 @@ import {
   deleteVehicle,
 } from "../vehicles";
 import * as client from "../client";
-import * as webauthn from "../webauthn";
 
 vi.mock("../client", () => ({
   apiFetch: vi.fn(),
@@ -19,11 +18,14 @@ vi.mock("../client", () => ({
   },
 }));
 
-vi.mock("../webauthn", () => ({
-  getStepUpProof: vi.fn(),
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(),
 }));
 
+import { invoke } from "@tauri-apps/api/core";
+
 const mockApiFetch = vi.mocked(client.apiFetch);
+const mockInvoke = vi.mocked(invoke);
 
 describe("vehicles API", () => {
   beforeEach(() => {
@@ -133,15 +135,13 @@ describe("vehicles API", () => {
 });
 
 describe("vehicles API step-up", () => {
-  const mockGetStepUpProof = vi.mocked(webauthn.getStepUpProof);
-
   beforeEach(() => {
     mockApiFetch.mockReset();
-    mockGetStepUpProof.mockReset();
+    mockInvoke.mockReset();
   });
 
-  it("attaches a WebAuthn proof when policy is step_up", async () => {
-    mockGetStepUpProof.mockResolvedValue("proof-json");
+  it("invokes touch_id_authenticate when policy is step_up", async () => {
+    mockInvoke.mockResolvedValue("touch_id:12345:abcdef");
     mockApiFetch
       .mockResolvedValueOnce({ intent_id: "intent-9", policy: "step_up" })
       .mockResolvedValueOnce({ confirm_token: "ct-9" })
@@ -149,19 +149,22 @@ describe("vehicles API step-up", () => {
 
     await sendVehicleCommand("tok", "v1", "unlock");
 
-    expect(mockGetStepUpProof).toHaveBeenCalledWith("tok");
+    expect(mockInvoke).toHaveBeenCalledWith("touch_id_authenticate", {
+      intentId: "intent-9",
+      reason: "Authenticate to confirm: unlock",
+    });
     expect(mockApiFetch).toHaveBeenNthCalledWith(
       2,
       "/vehicles/v1/intent/intent-9/approve",
       {
         method: "POST",
         token: "tok",
-        body: { approval_method: "step_up", step_up_proof: "proof-json" },
+        body: { approval_method: "step_up", step_up_proof: "touch_id:12345:abcdef" },
       },
     );
   });
 
-  it("does not request a proof for owner_confirm policy", async () => {
+  it("does not invoke touch_id_authenticate for owner_confirm policy", async () => {
     mockApiFetch
       .mockResolvedValueOnce({ intent_id: "intent-1", policy: "owner_confirm" })
       .mockResolvedValueOnce({ confirm_token: "ct-1" })
@@ -169,7 +172,7 @@ describe("vehicles API step-up", () => {
 
     await sendVehicleCommand("tok", "v1", "lock");
 
-    expect(mockGetStepUpProof).not.toHaveBeenCalled();
+    expect(mockInvoke).not.toHaveBeenCalled();
     expect(mockApiFetch).toHaveBeenNthCalledWith(
       2,
       "/vehicles/v1/intent/intent-1/approve",
@@ -181,17 +184,12 @@ describe("vehicles API step-up", () => {
     );
   });
 
-  it("propagates a cancelled biometric prompt", async () => {
-    mockGetStepUpProof.mockRejectedValue(
-      new Error("Biometric verification was cancelled."),
-    );
-    mockApiFetch.mockResolvedValueOnce({
-      intent_id: "intent-9",
-      policy: "step_up",
-    });
+  it("propagates a cancelled Touch ID prompt", async () => {
+    mockInvoke.mockRejectedValue(new Error("Touch ID was cancelled or is unavailable"));
+    mockApiFetch.mockResolvedValueOnce({ intent_id: "intent-9", policy: "step_up" });
 
     await expect(sendVehicleCommand("tok", "v1", "unlock")).rejects.toThrow(
-      "Biometric verification was cancelled.",
+      "Touch ID was cancelled or is unavailable",
     );
   });
 });

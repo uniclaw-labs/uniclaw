@@ -1,5 +1,5 @@
 import { apiFetch } from "./client";
-import { getStepUpProof } from "./webauthn";
+import { invoke } from "@tauri-apps/api/core";
 
 /** Summary returned by GET /vehicles */
 export interface VehicleSummary {
@@ -130,7 +130,10 @@ async function getConfirmToken(
     approval_method: intent.policy,
   };
   if (intent.policy === "step_up") {
-    approveBody.step_up_proof = await getStepUpProof(token);
+    approveBody.step_up_proof = await invoke<string>("touch_id_authenticate", {
+      intentId: intent.intent_id,
+      reason: `Authenticate to confirm: ${action.replaceAll("_", " ")}`,
+    });
   }
   const approved = await apiFetch<VehicleIntentApprovalResponse>(
     `/vehicles/${vehicleId}/intent/${encodeURIComponent(intent.intent_id)}/approve`,

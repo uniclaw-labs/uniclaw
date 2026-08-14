@@ -180,10 +180,18 @@ def httpx_client_kwargs(config: MTLSConfig) -> dict[str, object]:
 
     Returns an empty mapping when mTLS is disabled so callers can pass
     ``**httpx_client_kwargs(cfg)`` unconditionally.
+
+    Uses an explicit ``ssl.SSLContext`` rather than passing ``cert=tuple`` and
+    ``verify=str`` separately.  On Python 3.12+ / OpenSSL 3.x the tuple+string
+    path triggers ``UNEXPECTED_EOF_WHILE_READING`` because httpx builds the
+    context internally without loading the client cert before the TLS handshake
+    initiates.  Building the context ourselves guarantees the client cert is
+    present before the first record is sent.
     """
     if not config.enabled:
         return {}
-    return {
-        "cert": (str(config.client_cert), str(config.client_key)),
-        "verify": str(config.ca_cert),
-    }
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    ctx.load_verify_locations(str(config.ca_cert))
+    ctx.load_cert_chain(str(config.client_cert), str(config.client_key))
+    ctx.check_hostname = False
+    return {"verify": ctx}

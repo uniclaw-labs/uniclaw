@@ -61,7 +61,7 @@ pub fn run() {
             local_commands::local_write_env_entries,
             local_commands::local_read_env_values,
             // WebAuthn / biometric step-up
-            webauthn_commands::webauthn_assert,
+            webauthn_commands::touch_id_authenticate,
         ])
         .setup(|app| {
             // Extract bundled resources to app data dir on first launch so that

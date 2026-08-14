@@ -66,6 +66,10 @@ def decrypt_env():
             original_name = var_name[: -len("_ENCRYPTED")]
             decrypted = decrypt_value(value, key)
             os.environ[original_name] = decrypted
+            # Remove the _ENCRYPTED form so the spawned uvicorn process inherits
+            # only the plaintext — prevents resolve_secret from re-decrypting a
+            # stale container-env value that differs from the current .env file.
+            os.environ.pop(var_name, None)
             decrypted_count += 1
 
     if decrypted_count > 0:

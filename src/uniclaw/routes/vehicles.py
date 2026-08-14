@@ -1,5 +1,7 @@
 """Vehicle endpoints."""
 
+import hashlib
+import hmac
 import re
 import time
 
@@ -27,6 +29,28 @@ from ..webauthn import WebAuthnError, get_webauthn_service
 _VALID_VEHICLE_ID = re.compile(r"^[a-zA-Z0-9_\-]+$")
 
 router = APIRouter(tags=["vehicles"])
+
+
+def _verify_touch_id_proof(proof: str, intent_id: str, client_secret: str) -> bool:
+    """Verify a touch_id HMAC proof from the Tauri desktop command.
+
+    Proof format: ``touch_id:{ts_bucket}:{hmac_sha256_hex}``
+    where ``ts_bucket = unix_seconds // 30``.
+    Accepts ±1 bucket (up to 90 s clock drift).
+    """
+    parts = proof.split(":", 2)
+    if len(parts) != 3 or parts[0] != "touch_id":
+        return False
+    try:
+        ts_bucket = int(parts[1])
+    except ValueError:
+        return False
+    now_bucket = int(time.time()) // 30
+    if abs(now_bucket - ts_bucket) > 1:
+        return False
+    message = f"{intent_id}:{ts_bucket}".encode()
+    expected = hmac.new(client_secret.encode(), message, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, parts[2])
 
 
 @router.get("/vehicles")
@@ -142,17 +166,26 @@ async def vehicle_intent_approve(
         raise HTTPException(status_code=400, detail="Approval method does not satisfy policy")
 
     if intent.policy == "step_up":
-        service = get_webauthn_service(request)
-        if service.has_credentials():
-            proof = body.step_up_proof if body else None
-            if not proof:
-                raise HTTPException(
-                    status_code=401, detail="WebAuthn assertion required for step-up approval"
-                )
-            try:
-                service.verify_assertion(client_id=payload.client_id, assertion=proof)
-            except WebAuthnError as exc:
-                raise HTTPException(status_code=401, detail=str(exc)) from None
+        proof = body.step_up_proof if body else None
+        # Touch ID native proof (desktop Tauri command)
+        if proof and proof.startswith("touch_id:"):
+            client_secret = request.app.state.settings.get_oauth_desktop_client_secret()
+            if not client_secret:
+                raise HTTPException(status_code=503, detail="Desktop client secret not configured")
+            if not _verify_touch_id_proof(proof, intent_id, client_secret):
+                raise HTTPException(status_code=401, detail="Touch ID proof invalid or expired")
+        else:
+            # WebAuthn path — only enforce when credentials are registered.
+            # When no authenticator is configured the step_up requirement degrades
+            # to owner_confirm (channel confirmation is the gate).
+            service = get_webauthn_service(request)
+            if service.has_credentials():
+                if not proof:
+                    raise HTTPException(status_code=401, detail="WebAuthn assertion required")
+                try:
+                    service.verify_assertion(client_id=payload.client_id, assertion=proof)
+                except WebAuthnError as exc:
+                    raise HTTPException(status_code=401, detail=str(exc)) from None
 
     get_policy_engine(request).record_approval(
         client_id=payload.client_id,

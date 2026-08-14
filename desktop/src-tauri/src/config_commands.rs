@@ -87,6 +87,29 @@ fn resolve_env_path(app: &tauri::AppHandle) -> PathBuf {
     resolve_project_dir(app).join(".env")
 }
 
+/// Read a single key from the project `.env`, decrypting `KEY_ENCRYPTED=` values
+/// transparently. Returns `None` when the key is absent or decryption fails.
+pub(crate) fn read_env_value(app: &tauri::AppHandle, key: &str) -> Option<String> {
+    let project_dir = resolve_project_dir(app);
+    let content = std::fs::read_to_string(project_dir.join(".env")).ok()?;
+    let fernet = crate::config::load_or_generate_fernet(&project_dir).ok();
+
+    let plain_prefix = format!("{key}=");
+    if let Some(line) = content.lines().find(|l| l.starts_with(&plain_prefix)) {
+        return Some(line[plain_prefix.len()..].to_string());
+    }
+    if let Some(fernet) = &fernet {
+        let enc_prefix = format!("{key}_ENCRYPTED=");
+        if let Some(line) = content.lines().find(|l| l.starts_with(&enc_prefix)) {
+            let token = &line[enc_prefix.len()..];
+            if let Ok(bytes) = fernet.decrypt(token) {
+                return String::from_utf8(bytes).ok();
+            }
+        }
+    }
+    None
+}
+
 fn resolve_template_path(app: &tauri::AppHandle) -> PathBuf {
     resolve_project_dir(app).join(".env.example")
 }
