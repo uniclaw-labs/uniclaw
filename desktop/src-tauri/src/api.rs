@@ -34,6 +34,7 @@ pub fn mtls_dir_with_app(app: &tauri::AppHandle) -> std::path::PathBuf {
 }
 
 /// Return true when the mTLS CA cert is present on disk.
+#[allow(dead_code)] // non-app counterpart kept alongside the AppHandle variant
 fn mtls_enabled() -> bool {
     mtls_dir().join("ca.crt").exists()
 }
@@ -76,6 +77,7 @@ fn build_mtls_client_from_dir(
 ///
 /// Used by every Rust command that talks to the vehicle service so that Docker
 /// (mTLS default-ON) and local (mTLS opt-in) modes are handled identically.
+#[allow(dead_code)] // non-app counterpart kept alongside the AppHandle variant
 pub fn build_mtls_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
     build_mtls_client_from_dir(&mtls_dir(), timeout_secs)
 }
@@ -96,6 +98,7 @@ pub fn build_mtls_client_with_app(
 /// cert presence: `https://` when the mTLS CA cert exists, `http://` otherwise.
 /// Validates that the resolved URL has a recognised scheme and host to prevent
 /// SSRF / protocol-confusion attacks via a malicious `API_BASE` value.
+#[allow(dead_code)] // non-app counterpart kept alongside the AppHandle variant
 pub fn api_base() -> String {
     let mtls_on = mtls_dir().join("ca.crt").exists();
     let default = || {
