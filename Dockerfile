@@ -59,7 +59,7 @@ CMD ["pytest", "-v", "--cov=uniclaw", "--cov=providers", "--cov=extensions", "--
 
 # ── Rust Desktop Tests ────────────────────────────────────────────────
 
-FROM rust:1.95-slim AS rust-test
+FROM rust:1.98-slim AS rust-test
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config libssl-dev libwebkit2gtk-4.1-dev libgtk-3-dev \
@@ -91,7 +91,7 @@ CMD ["cargo", "test"]
 
 # ── ZeroClaw builder (Rust compilation) ──────────────────────────────
 
-FROM rust:1.95-slim AS zeroclaw-builder
+FROM rust:1.98-slim AS zeroclaw-builder
 
 ARG ZEROCLAW_REPO=https://github.com/zeroclaw-labs/zeroclaw.git
 ARG ZEROCLAW_COMMIT=09a5f7a4bb0738162bc9f0a34172d44775e505d7
